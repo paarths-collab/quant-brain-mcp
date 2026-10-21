@@ -201,3 +201,7 @@ The worker lock is held for the service lifetime by the first service call, incl
 Reports now include `execution_status` and `source_retrievals`. The server attempts bounded retrieval of allowlisted official HTML and PDF sources before the auditor reviews them. Records distinguish extracted source text from model-authored excerpts; failures, missing dates and truncation stay visible. A completed job with failed MCP calls is `partial_failure`, not an all-pass result. Failed calls or failed cited retrievals lower confidence and prevent a supported outcome. A source site may still deny automated retrieval; this is reported rather than bypassed or presented as verified evidence.
 
 The private MCP admits four calculation requests plus four independent GET streams, with eight bounded waiting slots for calculation bursts. Public admission limits remain unchanged. See [architecture](architecture.md#evidence-and-report-contract) for the exact retrieval scope and limits.
+
+## Setup diagnostics
+
+`research_cli.py diagnose` reports four separate checks: `authentication` (MCP_API_KEYS digests and QUANT_INTERNAL_TOKEN are present; values are never printed), `inner_mcp` (a bounded initialize request to QUANT_INTERNAL_MCP_URL), `market_data` (TCS.NS resolves as an NSE listing; `market_data_symbol_unknown` and `market_data_unavailable` are distinct), and `research_request` (only with `--include-request`, which starts one quick job and uses model and market-data quota). Add `--json` for machine-readable output. Exit code 0 means every non-skipped check passed.
