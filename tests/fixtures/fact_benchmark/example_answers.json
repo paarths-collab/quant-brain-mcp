@@ -1,0 +1,71 @@
+{
+  "system": "synthetic-pretend-system",
+  "answers": [
+    {
+      "question_id": "dev-a-revenue-q4",
+      "status": "answered",
+      "value": "120.5",
+      "unit": "USD_m",
+      "evidence_ids": ["ev-a-01", "ev-a-02"],
+      "derivation_calculation_id": "calc-001",
+      "claims_supported": true
+    },
+    {
+      "question_id": "dev-a-margin-ratio",
+      "status": "answered",
+      "value": "0.2512",
+      "unit": "ratio",
+      "evidence_ids": ["ev-a-03"],
+      "derivation_calculation_id": "calc-002",
+      "claims_supported": true
+    },
+    {
+      "question_id": "dev-b-cost-change",
+      "status": "answered",
+      "value": "47.2",
+      "unit": "USD_m",
+      "evidence_ids": ["ev-b-01"],
+      "derivation_calculation_id": "calc-003",
+      "claims_supported": false
+    },
+    {
+      "question_id": "dev-b-effective-rate",
+      "status": "answered",
+      "value": "8.4",
+      "unit": "pct",
+      "evidence_ids": ["ev-b-02"],
+      "derivation_calculation_id": null,
+      "claims_supported": null
+    },
+    {
+      "question_id": "dev-c-segment-sales",
+      "status": "refused",
+      "value": null,
+      "unit": null,
+      "error_code": "insufficient_evidence",
+      "evidence_ids": [],
+      "derivation_calculation_id": null,
+      "claims_supported": null
+    },
+    {
+      "question_id": "dev-c-basis-mismatch",
+      "status": "refused",
+      "value": null,
+      "unit": null,
+      "error_code": "basis_mismatch",
+      "evidence_ids": ["ev-c-02"],
+      "derivation_calculation_id": null,
+      "claims_supported": null
+    },
+    {
+      "question_id": "heldout-d-as-of-exclusion",
+      "status": "refused",
+      "value": null,
+      "unit": null,
+      "error_code": "not_available_as_of",
+      "evidence_ids": ["ev-d-02"],
+      "derivation_calculation_id": null,
+      "claims_supported": null
+    }
+  ]
+}

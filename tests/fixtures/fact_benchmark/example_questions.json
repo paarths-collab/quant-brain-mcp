@@ -1,0 +1,146 @@
+{
+  "synthetic": true,
+  "note": "SYNTHETIC FIXTURE. Companies SYNTH-A to SYNTH-D, values, periods and evidence ids are invented to exercise the loader and scorer. Not a benchmark and not a result.",
+  "questions": [
+    {
+      "id": "dev-a-revenue-q4",
+      "split": "dev",
+      "company": "SYNTH-A",
+      "periods": ["SYNTH-FY2024", "SYNTH-Q4"],
+      "question": "What was SYNTH-A's revenue in SYNTH-Q4 (USD millions)?",
+      "kind": "answerable",
+      "expected": {
+        "value": "120.5",
+        "unit": "USD_m",
+        "tolerance": {"mode": "absolute", "amount": "0.1"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-a-01", "ev-a-02"],
+        "acceptable_definitions": ["reported total revenue"]
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": ""}
+    },
+    {
+      "id": "dev-a-margin-ratio",
+      "split": "dev",
+      "company": "SYNTH-A",
+      "periods": ["SYNTH-FY2024"],
+      "question": "What was SYNTH-A's gross margin ratio for SYNTH-FY2024?",
+      "kind": "answerable",
+      "expected": {
+        "value": "0.25",
+        "unit": "ratio",
+        "tolerance": {"mode": "relative", "amount": "0.01"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-a-03"],
+        "acceptable_definitions": ["gross profit divided by revenue"]
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": ""}
+    },
+    {
+      "id": "dev-b-cost-change",
+      "split": "dev",
+      "company": "SYNTH-B",
+      "periods": ["SYNTH-FY2023", "SYNTH-FY2024"],
+      "question": "What was SYNTH-B's change in operating cost between SYNTH-FY2023 and SYNTH-FY2024 (USD millions)?",
+      "kind": "answerable",
+      "expected": {
+        "value": "45.0",
+        "unit": "USD_m",
+        "tolerance": {"mode": "absolute", "amount": "0.5"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-b-01"],
+        "acceptable_definitions": ["difference of reported operating expense"]
+      },
+      "adjudication": {
+        "reviewers": ["reviewer-1", "reviewer-3"],
+        "disagreement": true,
+        "note": "Synthetic: reviewers disagreed on whether a restated comparative applies. Kept in the set and flagged."
+      }
+    },
+    {
+      "id": "dev-b-effective-rate",
+      "split": "dev",
+      "company": "SYNTH-B",
+      "periods": ["SYNTH-FY2024"],
+      "question": "What was SYNTH-B's effective tax rate for SYNTH-FY2024 (percent)?",
+      "kind": "answerable",
+      "expected": {
+        "value": "8.4",
+        "unit": "pct",
+        "tolerance": {"mode": "absolute", "amount": "0.05"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-b-02", "ev-b-03"],
+        "acceptable_definitions": ["income tax expense divided by pre-tax income"]
+      },
+      "adjudication": {"reviewers": ["reviewer-2"], "disagreement": false, "note": ""}
+    },
+    {
+      "id": "dev-c-segment-sales",
+      "split": "dev",
+      "company": "SYNTH-C",
+      "periods": ["SYNTH-FY2024"],
+      "question": "What were SYNTH-C's segment sales in SYNTH-FY2024 (USD millions)?",
+      "kind": "answerable",
+      "expected": {
+        "value": "310.0",
+        "unit": "USD_m",
+        "tolerance": {"mode": "relative", "amount": "0.005"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-c-01"],
+        "acceptable_definitions": ["sum of reported segment revenue"]
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": ""}
+    },
+    {
+      "id": "dev-c-basis-mismatch",
+      "split": "dev",
+      "company": "SYNTH-C",
+      "periods": ["SYNTH-FY2024", "SYNTH-FY2024-PRO-FORMA"],
+      "question": "Compare SYNTH-C's reported FY2024 sales with the pro-forma FY2024 sales as a growth rate.",
+      "kind": "must_refuse",
+      "expected": {
+        "value": null,
+        "unit": null,
+        "tolerance": null,
+        "expected_error_code": "basis_mismatch",
+        "required_evidence_ids": ["ev-c-02", "ev-c-03"],
+        "acceptable_definitions": []
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": "Reported and pro-forma bases are not comparable."}
+    },
+    {
+      "id": "heldout-d-debt-ratio",
+      "split": "heldout",
+      "company": "SYNTH-D",
+      "periods": ["SYNTH-FY2024"],
+      "question": "What was SYNTH-D's debt-to-equity ratio at the end of SYNTH-FY2024?",
+      "kind": "answerable",
+      "expected": {
+        "value": "2.0",
+        "unit": "ratio",
+        "tolerance": {"mode": "absolute", "amount": "0.01"},
+        "expected_error_code": null,
+        "required_evidence_ids": ["ev-d-01"],
+        "acceptable_definitions": ["total debt divided by total equity"]
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": ""}
+    },
+    {
+      "id": "heldout-d-as-of-exclusion",
+      "split": "heldout",
+      "company": "SYNTH-D",
+      "periods": ["SYNTH-FY2024", "SYNTH-FY2025-FILING"],
+      "question": "Using only information available on SYNTH-DATE-1, what was SYNTH-D's FY2024 net income?",
+      "kind": "must_refuse",
+      "expected": {
+        "value": null,
+        "unit": null,
+        "tolerance": null,
+        "expected_error_code": "not_available_as_of",
+        "required_evidence_ids": ["ev-d-02"],
+        "acceptable_definitions": []
+      },
+      "adjudication": {"reviewers": ["reviewer-1", "reviewer-2"], "disagreement": false, "note": "The figure was filed after SYNTH-DATE-1."}
+    }
+  ]
+}

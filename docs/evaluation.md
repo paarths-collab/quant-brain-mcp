@@ -80,3 +80,58 @@ include delisted instruments where available, freeze the investable universe at
 each historical date, model fees and slippage, and compare with a declared index
 and simple equal-weight baseline. A single 70/30 holdout is a useful regression
 test, not a sufficient public performance benchmark.
+
+## Fact benchmark scorer
+
+`core/fact_benchmark.py` validates a question file and a system's answers, then
+scores them per split. Run it with:
+
+```
+.venv/bin/python scripts/score_fact_benchmark.py --questions Q.json --answers A.json [--json OUT]
+```
+
+The module ships no questions and no results. The fixtures in
+`tests/fixtures/fact_benchmark/` are synthetic and exist only to test the code.
+
+- Questions are adjudicated before any model run. Each question has a split
+  (`dev`, `heldout`, `release`), a kind (`answerable` or `must_refuse`), an
+  expected value with a tolerance, an expected error code for refusals, required
+  evidence ids, and reviewer ids (never email addresses).
+- Each question's expected value is an ASCII plain decimal string (`-?[0-9]+(.[0-9]+)?`,
+  at most 200 characters). Every answerable question must carry a `unit`. Tolerance
+  is `absolute` or `relative`; relative tolerance is scaled by the absolute expected
+  value, so zero expected with relative tolerance requires an exact match.
+- A company may appear in only one split. Names are normalised with NFKC, format
+  characters (zero-width spaces, soft hyphens) removed, casefolded, punctuation
+  turned into spaces, and trailing corporate suffixes (inc, corp, ltd, plc, pvt,
+  llc and their long forms) dropped. Each question's optional `aliases` list joins
+  the same check. Unlisted aliases are NOT detected: `Tata Consultancy Services`
+  and `TCS` are unrelated names unless the question declares `TCS` as an alias.
+  Dotted acronyms (`A.C.M.E.`) are also not matched to `ACME`.
+- Every split that is present needs at least one `must_refuse` question.
+- JSON is read as strict UTF-8. `NaN`, `Infinity` and duplicate object keys are
+  rejected. Files nested too deeply to parse produce a clean error.
+- The scaffold does not enforce the 60-question size, the 10-company minimum or
+  the presence of a heldout split. Those are properties of the authored set and
+  must be checked when it is written.
+- A question with no answer counts as no answer. It lowers coverage and recall
+  and is never skipped.
+- Metrics are reported as numerator, denominator and ratio. A zero denominator
+  gives `null`, not 0 or 1. Metrics: `arithmetic_correctness`,
+  `compatible_fact_precision`, `required_evidence_recall`, `correct_refusal`,
+  `over_refusal_rate`, `answerable_abstention_rate`, `useful_answer_coverage`,
+  `unsupported_numeric_conclusions` and `supported_claim_rate`.
+- `answerable_abstention_rate` counts answerable questions that were refused, errored
+  or missing, over all answerable questions in the split.
+- `claims_supported` is self-reported by the system and is not checked by the scorer.
+  `supported_claim_rate` is only as trustworthy as that field. Unassessed (null)
+  claims count as not supported and are reported separately.
+- `refuse_everything_guard` fails a split that has answerable questions and no
+  correct answer.
+- `precision_gate.status` is `not_passed` when the abstention rate exceeds the
+  `BLANKET_REFUSAL_THRESHOLD` of 0.5, or when the guard fails. It is `undetermined`
+  when nothing was answered. `not_blocked` only means no blanket-abstention rule
+  fired. It is not a success verdict, and this scorer sets no precision threshold.
+- A top-level `"synthetic": true` in the question file is copied into the output.
+- Exit codes: `0` scored; `1` invalid, unreadable or unwritable input or output,
+  with a single `error:` line on stderr; `2` usage error from argparse.
