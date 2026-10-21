@@ -141,7 +141,7 @@ def scan_watchlist(tickers: list[str], period: str = "1y") -> dict:
             continue
         seen.add(resolved)
         if err or df is None or df.empty:
-            failed.append({"ticker": resolved, "error": err or "no data"})
+            failed.append({"ticker": resolved, "error": err or "no data", **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})})
         else:
             frames[resolved] = df
 

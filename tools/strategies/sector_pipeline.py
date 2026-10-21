@@ -151,6 +151,7 @@ def analyze_sector_intelligence(market: str = "india", timeframe: str = "1y") ->
                     "ticker": index_ticker,
                     "status": "failed",
                     "error": idx_err,
+                    **({"error_type": idx_err.error_type} if getattr(idx_err, "error_type", None) else {}),
                 }
             )
             continue
@@ -293,7 +294,7 @@ def find_sector_stock_pipeline(market: str = "india", top_n_sectors: int = 3, to
         for ticker in tickers[: max(top_n_stocks * 2, top_n_stocks)]:
             stock_df, stock_err = fetch_data(ticker, period="1y")
             if stock_err or stock_df is None or stock_df.empty:
-                data_trace.append({"stage": "stock", "ticker": ticker, "status": "failed", "error": stock_err})
+                data_trace.append({"stage": "stock", "ticker": ticker, "status": "failed", "error": stock_err, **({"error_type": stock_err.error_type} if getattr(stock_err, "error_type", None) else {})})
                 continue
 
             try:

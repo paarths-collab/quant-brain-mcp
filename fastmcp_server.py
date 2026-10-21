@@ -252,7 +252,7 @@ def build_trade_plan(
 
     df, err, resolved = resolve_ticker(ticker, period=period)
     if err:
-        return {"error": err}
+        return {"error": err, **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})}
     return serialize_output(
         compute_trade_plan(df, resolved, equity=equity, risk_pct=risk_pct, direction=direction)
     )
@@ -352,7 +352,7 @@ def _run_strategy_module(
 
     df, err = fetch_data(ticker, period=period)
     if err:
-        return {"error": err}
+        return {"error": err, **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})}
 
     try:
         module = importlib.import_module(module_path)

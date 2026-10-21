@@ -284,7 +284,7 @@ def run_generate_optimized_verdict(
             ohlc_frames[resolved] = df
             data_dict[resolved] = df[~df.index.duplicated(keep='last')]['Close']
         else:
-            excluded_tickers.append({"ticker": t, "error": err or "No data returned."})
+            excluded_tickers.append({"ticker": t, "error": err or "No data returned.", **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})})
 
     if not data_dict:
         return {"error": "Could not fetch data for provided tickers.", "excluded_tickers": excluded_tickers}
