@@ -35,7 +35,9 @@ from core.fact_store import FactStore, FactStoreError  # noqa: E402
 from core.financial_facts import FactContractError  # noqa: E402
 from core.research_store import ResearchStore  # noqa: E402
 
-PACK_VERSION = "1.0"
+PACK_VERSION = "1.1"
+SUPPORTED_VERSIONS = ("1.0", "1.1")
+V11_KEYS = ("as_of", "run_metadata", "claim_states")  # added in pack version 1.1
 DEFAULT_DB = "~/.local/share/quant-brain/research.sqlite3"
 PROGRAM = "export_evidence_pack"
 LIMITATIONS = [
@@ -48,7 +50,8 @@ LIMITATIONS = [
 PACK_KEYS = (
     "job_id", "status", "stage", "question", "tickers", "report_available",
     "evidence", "source_retrievals", "retrieval_counts", "claims", "verified_claim_ids",
-    "verification_basis", "execution_trace", "warnings", "facts", "calculations", "fact_coverage",
+    "verification_basis", "execution_trace", "warnings", "as_of", "run_metadata", "claim_states",
+    "facts", "calculations", "fact_coverage",
 )
 
 
@@ -78,6 +81,13 @@ def pack_digest(pack: dict[str, Any]) -> str:
 
 
 def verify_pack(pack: dict[str, Any]) -> bool:
+    """True when the digest matches the body. Version 1.0 packs (no as_of, run_metadata or
+    claim_states) verify as they are; a 1.1 pack must carry those keys."""
+    version = pack.get("pack_version")
+    if version not in SUPPORTED_VERSIONS:
+        return False
+    if version == "1.1" and any(key not in pack for key in V11_KEYS):
+        return False
     return isinstance(pack.get("sha256"), str) and pack["sha256"] == pack_digest(pack)
 
 
@@ -110,6 +120,13 @@ def _table(header: list[str], body: list[list[Any]]) -> list[str]:
 def _absent(pack: dict[str, Any]) -> str:
     """What to say for a null section: 'not available' without a report, 'none recorded' with one."""
     return "none recorded" if pack["report_available"] else "not available (no report)"
+
+
+def _missing(pack: dict[str, Any]) -> str:
+    """Like _absent, but says so when the pack predates the field (version 1.0)."""
+    if pack.get("pack_version") == "1.0":
+        return "not recorded in pack version 1.0"
+    return _absent(pack)
 
 
 def _retrieval_state(pack: dict[str, Any], item: dict[str, Any]) -> str:
@@ -151,6 +168,16 @@ def render_markdown(pack: dict[str, Any]) -> str:
                   [[c["id"], c["kind"], "yes" if c["id"] in verified else "NO", ", ".join(c["evidence_ids"]),
                     c["method"], c["text"]] for c in pack["claims"] or []])
 
+    out += ["### Claim states", ""]
+    states = pack.get("claim_states")
+    if states is None:
+        out += [f"- {_missing(pack)}", ""]
+    else:
+        out += _table(["claim", "state", "reasons", "evidence retrieval"],
+                      [[cid, s["state"], "; ".join(s["reasons"]) or "none",
+                        ", ".join(f"{k}: {v}" for k, v in s["evidence_retrieval"].items()) or "none"]
+                       for cid, s in states.items()])
+
     out += ["## Facts", "", "Values are shown as stored: raw text as extracted, then the normalized value in ones.", ""]
     fact_rows = []
     for view in pack["facts"]:
@@ -189,7 +216,18 @@ def render_markdown(pack: dict[str, Any]) -> str:
         out += [f"- {_absent(pack)}"]
     else:
         out += [f"- {w}" for w in pack["warnings"]] or ["- none recorded"]
-    out += ["", "## Execution trace", ""]
+    out += ["", "## Run metadata and not checked", ""]
+    out += [f"- Report as_of: {pack['as_of']}" if pack.get("as_of") else f"- Report as_of: {_missing(pack)}"]
+    meta = pack.get("run_metadata")
+    if meta is None:
+        out += [f"- Run metadata: {_missing(pack)}", ""]
+    else:
+        out += [f"- Model invocations: {meta.get('invocation_count')} of at most {meta.get('max_invocations')}",
+                f"- Cost: not reported (basis: {meta.get('cost_basis', 'not recorded')})", "", "Not checked:"]
+        out += [f"- Not checked: {item}" for item in meta.get("not_checked", [])] or \
+               ["- Not checked: the report lists no items"]
+        out += [""]
+    out += ["## Execution trace", ""]
     if pack["execution_trace"] is None:
         out += [f"- {_absent(pack)}", ""]
     else:

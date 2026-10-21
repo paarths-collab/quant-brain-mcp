@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Literal, Protocol
 
@@ -57,6 +58,26 @@ class Findings(StrictModel):
     confidence: Literal["low", "moderate", "high"] = "low"
 
 
+MAX_INVOCATIONS = 10
+
+ClaimStateName = Literal["model_reviewed_verified", "unverified", "downgraded_failed_source",
+                         "downgraded_tool_failure", "downgraded_unretrieved_source", "withheld"]
+RetrievalState = Literal["retrieved", "failed", "not_attempted", "no_record", "tool_evidence"]
+
+NOT_CHECKED = [
+    "as_of is not enforced on model web research: the research workflow does not filter web pages or model "
+    "recall by as_of. Only the fact engine (core.fact_engine, via recorded facts) enforces as-of availability.",
+    "Claim verification is an AI reviewer assessment; claim support and calculation execution are not independently attested.",
+]
+
+
+class ClaimState(StrictModel):
+    """Server-computed standing of one report claim. Never emitted by, or sent to, the model."""
+    state: ClaimStateName
+    reasons: list[str] = Field(default_factory=list)
+    evidence_retrieval: dict[str, RetrievalState] = Field(default_factory=dict)
+
+
 class ResearchReport(StrictModel):
     question: str
     tickers: list[str]
@@ -79,7 +100,36 @@ class ResearchReport(StrictModel):
     warnings: list[str]
     disagreements: list[str]
     agent_findings: dict[str, Findings]
-    invocation_count: int = Field(le=10)
+    invocation_count: int = Field(le=MAX_INVOCATIONS)
+    # Server-computed, optional so reports stored before these fields existed still validate.
+    # None means unknown; as_of defaults to created_at (see report_provenance).
+    as_of: datetime | None = None
+    run_metadata: dict = Field(default_factory=dict)
+    claim_states: dict[str, ClaimState] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def report_provenance(self):
+        if self.as_of is None:
+            created = self.created_at
+            self.as_of = created if created.tzinfo is not None else created.replace(tzinfo=timezone.utc)
+        elif self.as_of.tzinfo is None:
+            raise ValueError("as_of must be timezone-aware")
+        if self.claim_states:  # empty/absent stays valid for reports stored before claim states existed
+            claims_by_id = {c.id: c for c in self.claims}
+            if set(self.claim_states) - claims_by_id.keys():
+                raise ValueError("Claim state for unknown claim")
+            if set(claims_by_id) - set(self.claim_states):
+                raise ValueError("claim_states must cover every claim in the report")
+            verified = set(self.verified_claim_ids)
+            for cid, state in self.claim_states.items():
+                if set(state.evidence_retrieval) - set(claims_by_id[cid].evidence_ids):
+                    raise ValueError("Claim state evidence_retrieval cites evidence the claim does not cite")
+                if state.state == "model_reviewed_verified":
+                    if cid not in verified:
+                        raise ValueError("A claim outside verified_claim_ids cannot be model_reviewed_verified")
+                    if "failed" in state.evidence_retrieval.values():
+                        raise ValueError("A claim with failed evidence retrieval cannot be model_reviewed_verified")
+        return self
 
     @model_validator(mode="after")
     def references(self):
@@ -147,7 +197,7 @@ async def run_research(
     async def invoke(role: str, label: str | None = None) -> Findings:
         nonlocal calls, source_retrievals
         calls += 1
-        if calls > 10:
+        if calls > MAX_INVOCATIONS:
             raise RuntimeError("Research invocation budget exhausted")
         key = label or role
         if role == "auditor":
@@ -259,15 +309,97 @@ async def run_research(
         summary = f"Research outcome: {outcome}; confidence: {confidence}. The final assessment was limited by audit or evidence checks. Review the claims and warnings; the original agent synthesis is retained in agent_findings."
     else:
         summary = synthesis.summary
+    verified_ids = [c.id for c in selected if c.id in verified]
+    claim_states = _claim_states(
+        selected, set(verified_ids), evidence, source_retrievals, failed_sources=set(failed_sources),
+        unavailable=set(unavailable), missing_dates=set(missing_dates), outcome=outcome,
+        failed_tools={event["tool"] for event in failures if isinstance(event.get("tool"), str)})
+    created_at = datetime.now(timezone.utc)
+    run_metadata = {
+        "workflow": {"depth": depth, "roles": list(findings)},
+        "invocation_count": calls, "max_invocations": MAX_INVOCATIONS,
+        "tool_allowlist_size": len(ALLOWED_TOOLS),
+        "runtime": _runtime_info(runtime),
+        "cost_usd": None, "cost_basis": "not_measured",
+        "not_checked": list(NOT_CHECKED),
+    }
     return ResearchReport(
-        question=question, tickers=tickers or [], created_at=datetime.now(timezone.utc), depth=depth,
+        as_of=created_at, run_metadata=run_metadata, claim_states=claim_states,
+        question=question, tickers=tickers or [], created_at=created_at, depth=depth,
         summary=summary, outcome=outcome, confidence=confidence, claims=selected,
-        evidence=list(evidence.values()), verified_claim_ids=[c.id for c in selected if c.id in verified],
+        evidence=list(evidence.values()), verified_claim_ids=verified_ids,
         assumptions=list(dict.fromkeys(a for f in findings.values() for a in f.assumptions)),
         warnings=list(dict.fromkeys(warnings)), disagreements=list(dict.fromkeys(d for f in findings.values() for d in f.disagreements)),
         agent_findings=findings, invocation_count=calls,
         execution_trace=execution_trace, execution_status=execution_status, source_retrievals=source_retrievals,
     )
+
+
+_MODEL_NAME = re.compile(r"[A-Za-z0-9._:/@+-]{1,100}")
+_RUNTIME_KINDS = {"CodexResearchRuntime": "codex", "ScriptedRuntime": "scripted"}
+
+
+def _runtime_info(runtime) -> dict:
+    """What the runtime object truthfully exposes: its kind by class, and a configured model name if any."""
+    model = getattr(runtime, "model", None)
+    if not (isinstance(model, str) and _MODEL_NAME.fullmatch(model)):
+        model = None  # unknown, or not a plain model identifier: never echo arbitrary text
+    return {"kind": _RUNTIME_KINDS.get(type(runtime).__name__, "unknown"), "model": model}
+
+
+def _claim_states(claims, verified: set[str], evidence: dict[str, Evidence], source_retrievals: dict[str, dict],
+                  *, failed_sources: set[str], unavailable: set[str], missing_dates: set[str],
+                  outcome: str, failed_tools: set[str] = frozenset()) -> dict[str, ClaimState]:
+    """Per-claim standing from facts already decided by final assembly; changes no outcome or warning.
+
+    Precedence: unverified, then withheld (final outcome insufficient_evidence), then failed source,
+    then failed tool call (same failed MCP events as the partial-execution warning), then unretrieved source, otherwise model_reviewed_verified. All applicable reasons are kept.
+    """
+    states: dict[str, ClaimState] = {}
+    for claim in claims:
+        retrieval: dict[str, str] = {}
+        for eid in claim.evidence_ids:
+            record = source_retrievals.get(eid)
+            item = evidence.get(eid)
+            if record is not None:
+                status = record.get("status")
+                retrieval[eid] = status if status in ("retrieved", "failed") else "not_attempted"
+            elif item is not None and str(item.url).startswith("urn:"):
+                retrieval[eid] = "tool_evidence"
+            else:
+                retrieval[eid] = "no_record"
+        failed = sorted(set(claim.evidence_ids) & failed_sources)
+        unretrieved = sorted(set(claim.evidence_ids) & unavailable)
+        tool_failed = sorted({tool for eid in claim.evidence_ids if eid in evidence
+                              for tool in [str(evidence[eid].url).removeprefix("urn:tool:quant_internal:")]
+                              if str(evidence[eid].url).startswith("urn:tool:quant_internal:") and tool in failed_tools})
+        undated = sorted(set(claim.evidence_ids) & missing_dates)
+        reasons = []
+        if claim.id not in verified:
+            state = "unverified"
+            reasons.append("Not in the auditor's verified_claim_ids.")
+        elif outcome == "insufficient_evidence":
+            state = "withheld"
+            reasons.append("Report outcome is insufficient_evidence, so no supported conclusion is offered.")
+        elif failed:
+            state = "downgraded_failed_source"
+        elif tool_failed:
+            state = "downgraded_tool_failure"
+        elif unretrieved:
+            state = "downgraded_unretrieved_source"
+        else:
+            state = "model_reviewed_verified"
+            reasons.append("Marked supported by the AI reviewer; not independently attested.")
+        if failed:
+            reasons.append("Server retrieval failed for cited evidence: " + ", ".join(failed) + ".")
+        if tool_failed:
+            reasons.append("An observed MCP call failed or did not complete for cited tool evidence: " + ", ".join(tool_failed) + ".")
+        if unretrieved:
+            reasons.append("Cited web evidence has no server-retrieved text: " + ", ".join(unretrieved) + ".")
+        if undated:
+            reasons.append("Publication date unknown for cited evidence: " + ", ".join(undated) + ".")
+        states[claim.id] = ClaimState(state=state, reasons=reasons, evidence_retrieval=retrieval)
+    return states
 
 
 def schema_for_role(role: str) -> dict:

@@ -491,3 +491,43 @@ def test_run_evidence_ignores_a_stored_report_unless_job_is_completed(service, r
     for key in ("evidence", "source_retrievals", "retrieval_counts", "claims", "verified_claim_ids",
                 "verification_basis", "execution_trace", "warnings"):
         assert out[key] is None, key
+
+
+# -- run record and claim states in run evidence --------------------------------------------
+
+def test_run_evidence_exposes_run_record_fields_for_completed_job(service, research_store):
+    from core.research_workflow import ClaimState
+    report = research_report()
+    report = report.model_copy(update={
+        "as_of": report.created_at,
+        "run_metadata": {"workflow": {"depth": "quick", "roles": ["lead"]}, "cost_usd": None,
+                         "cost_basis": "not_measured"},
+        "claim_states": {"c1": ClaimState(state="model_reviewed_verified", reasons=["ok"],
+                                          evidence_retrieval={"e1": "retrieved"}),
+                         "c2": ClaimState(state="unverified"), "c3": ClaimState(state="unverified")},
+    })
+    job = research_store.create("alice", "Evaluate TCS", ["TCS.NS"], "quick")
+    research_store.update("alice", job["id"], status="completed", stage="completed",
+                          report=report.model_dump(mode="json"))
+    out = service.get_run_evidence("alice", job["id"])
+    assert out["as_of"] == report.model_dump(mode="json")["as_of"]
+    assert out["run_metadata"]["cost_basis"] == "not_measured" and out["run_metadata"]["cost_usd"] is None
+    assert out["claim_states"]["c1"] == {"state": "model_reviewed_verified", "reasons": ["ok"],
+                                         "evidence_retrieval": {"e1": "retrieved"}}
+    assert out["claim_states"]["c2"]["state"] == "unverified"
+
+
+def test_run_evidence_for_older_stored_report_defaults_new_fields(service, research_store):
+    out = service.get_run_evidence("alice", new_job(research_store))  # report built without run-record fields
+    assert out["run_metadata"] == {} and out["claim_states"] == {}
+    assert out["as_of"] is not None  # defaults to the report's created_at
+
+
+@pytest.mark.parametrize("status,stage", [("running", "quant"), ("failed", "failed"), ("cancelled", "cancelled")])
+def test_run_record_fields_are_null_unless_job_is_completed(service, research_store, status, stage):
+    job = research_store.create("alice", "Q", ["TCS.NS"], "quick")
+    research_store.update("alice", job["id"], status=status, stage=stage,
+                          report=research_report().model_dump(mode="json"))
+    out = service.get_run_evidence("alice", job["id"])
+    for key in ("as_of", "run_metadata", "claim_states"):
+        assert out[key] is None, key

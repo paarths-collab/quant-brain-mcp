@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from core.fact_service import FactService
 from core.fact_store import FactStore
 from core.research_store import ResearchStore
-from tests.test_fact_service import fact, new_job, snapshot
+from tests.test_fact_service import fact, new_job, research_report, snapshot
 
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "export_evidence_pack.py"
 
@@ -62,7 +63,8 @@ def test_completed_job_writes_verifiable_pack_with_raw_normalized_and_zero(seede
     code, _, err = run(["--db", str(db), "--owner", "alice", "--job-id", seeded["job_id"], "--out", str(out)], capsys)
     assert code == 0 and err == ""
     pack = read_pack(out)
-    assert pack["pack_version"] == "1.0" and pack["job_id"] == seeded["job_id"]
+    assert pack["pack_version"] == "1.1" and pack["job_id"] == seeded["job_id"]
+    assert pack["as_of"] and pack["run_metadata"] == {} and pack["claim_states"] == {}  # new in 1.1
     assert (pack["status"], pack["report_available"]) == ("completed", True)
     assert pack["generated_at"].endswith("+00:00")
     assert pack["limitations"] == pack_module.LIMITATIONS and len(pack["limitations"]) == 5
@@ -290,3 +292,81 @@ def test_null_warnings_say_not_available_only_without_a_report(seeded, db, tmp_p
     pack["report_available"] = True
     text = pack_module.render_markdown(pack)
     assert "- none recorded" in text.splitlines() and "not available" not in text.split("## Execution trace")[0].split("## Uncertainty and warnings")[1]
+
+
+# -- pack version 1.1: as_of, run_metadata, claim_states ----------------------------------------
+
+def rich_job(research_store, owner="alice"):
+    """A completed job whose report carries claim states and a not_checked list."""
+    base = research_report().model_dump(mode="json")
+    base["run_metadata"] = {
+        "workflow": {"depth": "quick", "roles": []}, "invocation_count": 4, "max_invocations": 12,
+        "cost_usd": None, "cost_basis": "not_measured",
+        "not_checked": ["Claim verification is an AI reviewer assessment; claim support is not independently attested."],
+    }
+    base["claim_states"] = {
+        "c1": {"state": "model_reviewed_verified", "reasons": ["reviewer verified"], "evidence_retrieval": {"e1": "retrieved"}},
+        "c2": {"state": "downgraded_failed_source", "reasons": ["source retrieval failed"],
+               "evidence_retrieval": {"e2": "failed"}},
+        "c3": {"state": "unverified", "reasons": ["not reviewed by the model"], "evidence_retrieval": {"e3": "tool_evidence"}},
+    }
+    job = research_store.create(owner, "Evaluate TCS", ["TCS.NS"], "quick")
+    research_store.update(owner, job["id"], status="completed", stage="completed", report=base)
+    return job["id"]
+
+
+def export(db, job_id, out, capsys, *extra):
+    return run(["--db", str(db), "--owner", "alice", "--job-id", job_id, "--out", str(out), *extra], capsys)
+
+
+def test_new_fields_are_forwarded_and_covered_by_the_digest(db, tmp_path, capsys):
+    job_id = rich_job(ResearchStore(db))
+    out = tmp_path / "pack.json"
+    code, _, _ = export(db, job_id, out, capsys)
+    assert code == 0
+    pack = read_pack(out)
+    assert pack["pack_version"] == "1.1" and pack_module.verify_pack(pack)
+    assert pack["claim_states"]["c2"]["state"] == "downgraded_failed_source"
+    assert pack["run_metadata"]["not_checked"][0].startswith("Claim verification is an AI reviewer")
+    assert datetime.fromisoformat(pack["as_of"].replace("Z", "+00:00")).tzinfo is not None
+
+
+def test_tampering_with_claim_states_fails_verification(db, tmp_path, capsys):
+    job_id = rich_job(ResearchStore(db))
+    out = tmp_path / "pack.json"
+    export(db, job_id, out, capsys)
+    tampered = read_pack(out)
+    tampered["claim_states"]["c2"]["state"] = "model_reviewed_verified"
+    assert not pack_module.verify_pack(tampered)
+
+
+def test_hand_built_1_0_pack_still_verifies_and_renders(tmp_path):
+    body = {
+        "pack_version": "1.0", "generated_at": "2026-01-01T00:00:00+00:00",
+        "job_id": "j1", "status": "completed", "stage": "completed", "question": "Q", "tickers": ["TCS.NS"],
+        "report_available": False, "evidence": None, "source_retrievals": None, "retrieval_counts": None,
+        "claims": None, "verified_claim_ids": None, "verification_basis": None, "execution_trace": None,
+        "warnings": None, "facts": [], "calculations": [],
+        "fact_coverage": {"total": 0, "with_value": 0, "missing": 0, "coverage": None, "missing_reasons": {}},
+        "limitations": list(pack_module.LIMITATIONS),
+    }
+    body["sha256"] = pack_module.pack_digest(body)
+    assert pack_module.verify_pack(body)
+    body["question"] = "edited"
+    assert not pack_module.verify_pack(body)
+    body["question"] = "Q"
+    text = pack_module.render_markdown(body)
+    assert "not recorded in pack version 1.0" in text
+
+
+def test_markdown_shows_claim_states_and_what_was_not_checked(db, tmp_path, capsys):
+    job_id = rich_job(ResearchStore(db))
+    out, md = tmp_path / "pack.json", tmp_path / "pack.md"
+    code, _, _ = export(db, job_id, out, capsys, "--markdown", str(md))
+    assert code == 0
+    text = md.read_text(encoding="utf-8")
+    assert "| c2 | downgraded_failed_source | source retrieval failed | e2: failed |" in text
+    assert "| c1 | model_reviewed_verified | reviewer verified | e1: retrieved |" in text
+    assert "- Not checked: Claim verification is an AI reviewer assessment" in text
+    assert "Cost: not reported (basis: not_measured)" in text
+    assert "Report as_of:" in text

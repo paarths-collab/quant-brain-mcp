@@ -186,13 +186,43 @@ longer validates raises `insufficient_evidence` "stored report is invalid". Cach
 failures are rebuilt from their code with the base `Provider*` class, so provider subclasses
 with custom constructors are safe.
 
+## Run record and claim states
+
+`ResearchReport` carries three server-computed, optional fields (reports stored earlier still
+validate; the model-facing `Findings`/`Claim` schemas are unchanged and never contain them):
+
+- `as_of`: aware datetime, defaults to `created_at`. The research workflow does **not** enforce
+  as-of on model web research; only the fact engine does. `run_metadata.not_checked` says so.
+- `run_metadata`: server-known facts only: `workflow` (depth, role labels run), `invocation_count`,
+  `max_invocations`, `tool_allowlist_size`, `runtime` (`kind` codex/scripted/unknown by runtime
+  class, `model` only if the runtime exposes one, else null), `cost_usd: null` with
+  `cost_basis: "not_measured"`. No code version is recorded. Null means unknown.
+- `claim_states`: claim id -> `state`, `reasons`, `evidence_retrieval` (`retrieved`, `failed`,
+  `not_attempted`, `no_record`, `tool_evidence`). States, in precedence order: `unverified` (not in
+  the auditor's `verified_claim_ids`), `withheld` (verified, but the final outcome is
+  `insufficient_evidence`), `downgraded_failed_source`, `downgraded_tool_failure` (the claim cites a
+  `urn:tool:quant_internal:<tool>` whose observed MCP call failed or did not complete, from the
+  same execution events as the partial-execution warning; the reason names the tool),
+  `downgraded_unretrieved_source`, `model_reviewed_verified`. The last is still an AI reviewer assessment, not attestation. A claim
+  outside `verified_claim_ids`, or one with a `failed` retrieval, cannot hold it. Validation also
+  requires `evidence_retrieval` keys to be evidence the claim cites, and a non-empty
+  `claim_states` to cover every claim (empty stays valid for older reports). `as_of` may be
+  earlier than `created_at` (historical questions). `runtime.model` is kept only if it matches
+  `[A-Za-z0-9._:/@+-]{1,100}`, else null. States are derived after the existing
+  outcome/confidence/warning logic and change none of it.
+
+`get_run_evidence` returns all three as `as_of`, `run_metadata`, `claim_states`; they are null
+unless the job is `completed`. The evidence pack export forwards all three (`pack_version` 1.1).
+
 ## Evidence pack export
 
 `scripts/export_evidence_pack.py --owner OWNER --job-id ID --out PATH [--markdown PATH] [--db PATH] [--force]`
-writes the output of `get_run_evidence` for one job as a JSON pack (`pack_version` "1.0"). It
+writes the output of `get_run_evidence` for one job as a JSON pack (`pack_version` "1.1"). It
 adds `generated_at` (UTC), a `limitations` list and a `sha256` over the canonical JSON of the
 body (sorted keys, compact separators, without the `sha256` field), so edits are detectable.
 Nothing is recomputed or fetched. Unknown jobs, other owners' jobs (same "not found" message)
 and jobs that are not `completed` write no files and exit non-zero. Existing output files are
 refused unless `--force`. The optional Markdown is a view of the same data, with the sources'
-retrieval state, calculations in their original units, and coverage as numerator/denominator.
+retrieval state, calculations in their original units, coverage as numerator/denominator, and the report's `claim_states`
+and `run_metadata.not_checked` stated plainly. Version 1.1 adds `as_of`, `run_metadata` and `claim_states`
+(null for jobs without a report); `verify_pack` still verifies version 1.0 packs, which lack them.

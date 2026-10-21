@@ -196,7 +196,7 @@ class FactService:
             "report_available": False,
             "evidence": None, "source_retrievals": None, "retrieval_counts": None, "claims": None,
             "verified_claim_ids": None, "verification_basis": None, "execution_trace": None,
-            "warnings": None,
+            "warnings": None, "as_of": None, "run_metadata": None, "claim_states": None,
             "facts": [self._fact_view(owner, fact) for fact in facts],
             "calculations": [calculation.model_dump(mode="json") for calculation in calculations],
             "fact_coverage": fact_engine.fact_coverage(facts),
@@ -227,5 +227,8 @@ class FactService:
                 verification_basis=data["verification_basis"],
                 execution_trace=data["execution_trace"],
                 warnings=data["warnings"],
+                as_of=data["as_of"],
+                run_metadata=data["run_metadata"],
+                claim_states=data["claim_states"],
             )
         return out
