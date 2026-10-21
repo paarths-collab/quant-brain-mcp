@@ -19,7 +19,8 @@ class ResearchRuntimeError(RuntimeError):
     """A safe-to-display runtime failure without provider output or credentials."""
 
 
-ResearchConfigurationError = ResearchRuntimeError
+class ResearchConfigurationError(ResearchRuntimeError, ValueError):
+    """Invalid local configuration. Messages are static: they never include environment values."""
 
 
 def _strict_schema(schema: dict) -> dict:
@@ -92,15 +93,26 @@ class CodexResearchRuntime:
     def __init__(self, *, sdk_factory=None, timeout_seconds: float | None = None):
         self.home = Path(os.environ.get("QUANT_CODEX_HOME", "~/.quant-brain/codex")).expanduser().resolve()
         self.url = os.environ.get("QUANT_INTERNAL_MCP_URL", "http://127.0.0.1:8001/mcp")
-        parsed = urlsplit(self.url)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
-            raise ValueError("QUANT_INTERNAL_MCP_URL must be an HTTP(S) URL without credentials, query or fragment")
+        try:
+            parsed = urlsplit(self.url)
+            parsed.port  # raises ValueError for a malformed port
+            valid = (parsed.scheme in {"http", "https"} and parsed.hostname and not parsed.username
+                     and not parsed.password and not parsed.query and not parsed.fragment)
+        except ValueError:
+            valid = False  # never echo the exception: it can embed the configured URL
+        if not valid:
+            raise ResearchConfigurationError(
+                "QUANT_INTERNAL_MCP_URL must be an HTTP(S) URL without credentials, query or fragment") from None
         if parsed.scheme == "http" and parsed.hostname not in {"127.0.0.1", "localhost", "::1"}:
-            raise ValueError("Remote internal MCP connections require HTTPS")
+            raise ResearchConfigurationError("Remote internal MCP connections require HTTPS")
         self.model = os.environ.get("QUANT_CODEX_MODEL") or None
-        self.timeout_seconds = float(timeout_seconds if timeout_seconds is not None else os.environ.get("QUANT_CODEX_ROLE_TIMEOUT", "120"))
+        timeout_message = "QUANT_CODEX_ROLE_TIMEOUT must be a number between 1 and 600 seconds"
+        try:
+            self.timeout_seconds = float(timeout_seconds if timeout_seconds is not None else os.environ.get("QUANT_CODEX_ROLE_TIMEOUT", "120"))
+        except (TypeError, ValueError):
+            raise ResearchConfigurationError(timeout_message) from None
         if not 1 <= self.timeout_seconds <= 600:
-            raise ValueError("QUANT_CODEX_ROLE_TIMEOUT must be between 1 and 600 seconds")
+            raise ResearchConfigurationError(timeout_message)
         self.sdk_factory = sdk_factory
         self.executions: list[dict] = []
 

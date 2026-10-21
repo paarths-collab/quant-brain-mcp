@@ -14,6 +14,8 @@ from core.instrument_resolver import (InstrumentResolver, SymbolCheckUnavailable
 from core.research_store import ResearchStore
 from core.research_workflow import run_research
 
+CONFIGURATION_ERROR = 'Research runtime configuration is invalid; check the server configuration'
+
 
 class ResearchService:
     def __init__(self, store=None, runtime_factory: Callable | None = None, timeout=900,
@@ -29,9 +31,14 @@ class ResearchService:
         self._futures = {}
         self._closing = False
 
-    def _initialize(self):
+    def _initialize(self, required=True):
+        """Take the worker lock, recover orphaned jobs and start the executor (once, lazily).
+
+        Read paths pass required=False: if another live worker holds the lock they must not
+        interrupt its jobs, so recovery is skipped and they simply read.
+        """
         if self._executor is not None:
-            return
+            return True
         path = self.store.path
         path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         fd = os.open(str(path) + '.worker.lock', os.O_CREAT | os.O_RDWR, 0o600)
@@ -40,10 +47,25 @@ class ResearchService:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             lock.close()
+            if not required:
+                return False
             raise ValueError('Research worker already active. Run one outer server worker per research database.') from None
+        try:
+            self.store.recover_interrupted()
+            executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='quant-research')
+        except BaseException:
+            # Do not keep the lock after a failed initialization: a later call must be able to retry
+            # instead of failing forever with "already active" against our own leaked lock.
+            lock.close()
+            raise
         self._file_lock = lock
-        self.store.recover_interrupted()
-        self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix='quant-research')
+        self._executor = executor
+        return True
+
+    def _recover_before_read(self):
+        with self._guard:
+            if not self._closing:
+                self._initialize(required=False)
 
     @staticmethod
     def normalize_tickers(tickers):
@@ -107,8 +129,21 @@ class ResearchService:
                 job = self.store.get(owner, job_id)
                 if job['status'] == 'cancelled':
                     return
-                self.store.update(owner, job_id, status='running', stage='initializing')
-                runtime = factory()
+                # A cancel can land after the check above; the store then ignores this update.
+                # Its result is the row as written inside the same transaction, so trust it
+                # rather than assuming the job is running before building a runtime.
+                current = self.store.update(owner, job_id, status='running', stage='initializing')
+                if current is None or current['status'] != 'running':
+                    return
+                try:
+                    runtime = factory()
+                except ValueError as exc:
+                    # Only ResearchConfigurationError carries a static, secret-free message. Any other
+                    # ValueError (e.g. a parser error echoing an environment value) is never surfaced.
+                    from core.research_runtime import ResearchConfigurationError
+                    message = str(exc) if isinstance(exc, ResearchConfigurationError) else CONFIGURATION_ERROR
+                    self.store.update(owner, job_id, status='failed', stage='configuration', error=message)
+                    return
                 async def event(role, payload):
                     if self.store.get(owner, job_id)['status'] == 'cancelled':
                         raise asyncio.CancelledError
@@ -122,10 +157,10 @@ class ResearchService:
             except TimeoutError:
                 self.store.update(owner, job_id, status='failed', stage='timeout', error='Research time budget exceeded. Try quick mode or fewer companies.')
             except Exception as exc:
-                # Preserve safe actionable configuration errors only. Upstream
+                # Surface ResearchRuntimeError messages (curated, safe) only. Upstream
                 # exceptions may contain request data or credential-bearing URLs.
-                from core.research_runtime import ResearchConfigurationError
-                message = str(exc) if isinstance(exc, ResearchConfigurationError) else 'Research failed: provider, tool, or evidence validation error. Check local runtime setup and retry.'
+                from core.research_runtime import ResearchRuntimeError
+                message = str(exc) if isinstance(exc, ResearchRuntimeError) else 'Research failed: provider, tool, or evidence validation error. Check local runtime setup and retry.'
                 self.store.update(owner, job_id, status='failed', stage='failed', error=message)
             finally:
                 with self._guard:
@@ -133,12 +168,14 @@ class ResearchService:
         asyncio.run(work())
 
     def status(self, owner, job_id):
+        self._recover_before_read()
         job = self.store.get(owner, job_id)
         if job is None:
             return {'error': 'Research job not found'}
         return {k: job[k] for k in ('id', 'status', 'stage', 'created', 'updated', 'tickers', 'depth', 'error')}
 
     def report(self, owner, job_id):
+        self._recover_before_read()
         job = self.store.get(owner, job_id)
         if job is None:
             return {'error': 'Research job not found'}
@@ -147,6 +184,7 @@ class ResearchService:
         return {'id': job_id, 'status': 'completed', 'report': job['report'], 'events': job['events']}
 
     def cancel(self, owner, job_id):
+        self._recover_before_read()
         with self._guard:
             job = self.store.cancel(owner, job_id)
             if job is None:

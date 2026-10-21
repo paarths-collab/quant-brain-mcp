@@ -173,6 +173,28 @@ Quick research uses company and quant analysts, an auditor, and a synthesizer. S
 
 The test suite checks orchestration, schemas, citation references, owner isolation, cancellation, and HTTP polling with simulated model responses. It does not establish investment accuracy. Citations and auditor judgments are model-generated; schema validation does not prove a source was fetched or a claim is true. Free market data can be delayed or unavailable. Reports include runtime-owned execution traces (tool names and statuses, without arguments or response payloads). These establish that calls occurred, not that every claim is correct. Before relying on the product, run broader authenticated end-to-end jobs, compare calculations and claims against independent sources, and evaluate a fixed set of Indian-stock questions. Preserve source timestamps and unresolved disagreements in the final answer.
 
+### Lifecycle verification
+
+`tests/test_research_lifecycle.py` drives the real `ResearchService`, store, workflow, LangGraph graph and RSI calculation end to end, with only the model (`ScriptedRuntime`), Yahoo (`FakeMarketData`) and official-site retrieval faked (`tests/research_fakes.py`). Every data-fetch function the quant path calls is monkeypatched (a Python-socket guard additionally catches stray attempts; it cannot see libcurl, which yfinance uses, so the monkeypatching is the real protection). Covered paths:
+
+- success (`queued` → `running` → `completed`, ordered stages and events, full report with a calculation claim cross-checked against an independent RSI, execution trace and source retrievals), progress while running, and the not-ready report for queued and running jobs;
+- a failing company, quant, auditor or synthesizer role (generic safe error, no report, parallel sibling cancelled, other owners' jobs untouched, worker not wedged);
+- provider failure versus valid-empty market data (never a zero or empty success; both downgrade the report);
+- cancellation while queued, running, during runtime construction, between the status check and the `running` write, after completion, twice, and by another owner;
+- job timeout, restart recovery of `queued`/`running` jobs (on the first use of any service method, skipped by read-only calls when another live worker holds the lock), the single-worker lock, owner scoping, the MCP tools with and without an authenticated owner, queue admission (4 total, 2 per owner), symbol validation, configuration failures (a `ResearchConfigurationError` from the runtime constructor fails the job at stage `configuration` with its static message, any other constructor `ValueError` gets a fixed configuration message, and later errors keep the generic message), and invalid store transitions.
+
+These tests establish that the lifecycle behaves as designed, not that any real model or data source is accurate. To inspect one simulated run, produce a dated report (labelled "SIMULATION", with sources, calculations, claim verification, uncertainty and an explicit list of what was not verified):
+
+```bash
+.venv/bin/python scripts/run_fake_research_report.py --out /tmp/fake_report.md --json /tmp/fake_report.json
+```
+
+Choose any path outside the repository for the outputs; they are not gitignored.
+
+Without `--out` the Markdown goes to stdout; `--json` writes the raw report and its `evaluate_report` scorecard. It makes no model, Yahoo or network call.
+
+The worker lock is held for the service lifetime by the first service call, including read-only ones (`status`, `report`, `cancel`), so run one worker process per database.
+
 
 ## Source and execution quality
 

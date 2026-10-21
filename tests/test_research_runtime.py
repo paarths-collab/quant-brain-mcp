@@ -242,3 +242,22 @@ async def test_runtime_executions_are_separate_from_model_json(runtime):
     response = await runner.run("company", "request")
     assert response == {"summary": "Test"}
     assert runner.executions == [{"role": "company", "tool_events": []}]
+
+
+@pytest.mark.parametrize("variable,bad_value,secret", [
+    ("QUANT_INTERNAL_MCP_URL", "http://op:hunter2@127.0.0.1:8001/mcp", "hunter2"),
+    ("QUANT_INTERNAL_MCP_URL", "http://[op:hunter2@host/mcp", "hunter2"),
+    ("QUANT_INTERNAL_MCP_URL", "http://127.0.0.1:notaport/mcp", "notaport"),
+    ("QUANT_CODEX_ROLE_TIMEOUT", "abc-secret-value", "abc-secret-value"),
+    ("QUANT_CODEX_ROLE_TIMEOUT", "nan", "nan"),
+])
+def test_configuration_errors_are_static_and_never_echo_the_configured_value(monkeypatch, variable, bad_value, secret):
+    from core.research_runtime import ResearchConfigurationError
+
+    monkeypatch.setenv(variable, bad_value)
+    with pytest.raises(ResearchConfigurationError) as caught:
+        CodexResearchRuntime()
+    message = str(caught.value)
+    assert message.startswith(variable) and secret not in message and bad_value not in message
+    assert caught.value.__cause__ is None and (caught.value.__context__ is None or caught.value.__suppress_context__)
+    assert isinstance(caught.value, ValueError)
