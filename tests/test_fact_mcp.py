@@ -420,7 +420,7 @@ def test_unwritable_database_gives_a_generic_error_without_paths(tmp_path, monke
 
 def test_unexpected_exceptions_are_not_echoed(service, monkeypatch):
     def explode(*_args, **_kwargs):
-        raise RuntimeError("password=hunter2 at /private/path")
+        raise RuntimeError("SYNTHETIC_SECRET_MARKER at SYNTHETIC_PATH_MARKER")
     monkeypatch.setattr(service, "get_fact", explode)
     result = call("get_fact", {"fact_id": "f1"})
     assert result == {"error": "Fact storage is unavailable; no data was returned"}
