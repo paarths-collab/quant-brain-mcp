@@ -185,3 +185,14 @@ on reads as on writes; an empty id is a `ValueError`. A completed job whose stor
 longer validates raises `insufficient_evidence` "stored report is invalid". Cached provider
 failures are rebuilt from their code with the base `Provider*` class, so provider subclasses
 with custom constructors are safe.
+
+## Evidence pack export
+
+`scripts/export_evidence_pack.py --owner OWNER --job-id ID --out PATH [--markdown PATH] [--db PATH] [--force]`
+writes the output of `get_run_evidence` for one job as a JSON pack (`pack_version` "1.0"). It
+adds `generated_at` (UTC), a `limitations` list and a `sha256` over the canonical JSON of the
+body (sorted keys, compact separators, without the `sha256` field), so edits are detectable.
+Nothing is recomputed or fetched. Unknown jobs, other owners' jobs (same "not found" message)
+and jobs that are not `completed` write no files and exit non-zero. Existing output files are
+refused unless `--force`. The optional Markdown is a view of the same data, with the sources'
+retrieval state, calculations in their original units, and coverage as numerator/denominator.
