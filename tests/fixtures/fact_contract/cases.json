@@ -1,0 +1,511 @@
+{
+  "synthetic": true,
+  "note": "Every entity, value, filing, source, FX rate and availability timestamp in this file is invented for the contract suite. This is synthetic data, not market data, and it is not an accuracy benchmark for any company, filing or provider.",
+  "cases": [
+    {
+      "id": "ratio_same_basis_consolidated_crore",
+      "description": "Same period, basis and currency, both in crore: 120 / 400 = 0.3.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-1 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-1 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.3", "inputs_echo": [{"fact_id": "n", "raw_value": "120", "raw_unit": "INR crore"}, {"fact_id": "d", "raw_value": "400", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "ratio_lakh_over_crore_units_echoed",
+      "description": "50 lakh / 1 crore = 5,000,000 / 10,000,000 = 0.5; both raw units must be echoed.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "other_income", "value": "50", "scale": "lakh", "kind": "monetary", "currency": "INR", "raw_value": "50", "raw_unit": "INR lakh", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-1 row 3"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "1", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "1", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-1 row 4"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.5", "inputs_echo": [{"fact_id": "n", "raw_value": "50", "raw_unit": "INR lakh"}, {"fact_id": "d", "raw_value": "1", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "ratio_million_over_billion_scale",
+      "description": "2500 million / 1.25 billion = 2.5e9 / 1.25e9 = 2.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "2500", "scale": "million", "kind": "monetary", "currency": "INR", "raw_value": "2500", "raw_unit": "INR million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-2 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "1.25", "scale": "billion", "kind": "monetary", "currency": "INR", "raw_value": "1.25", "raw_unit": "INR billion", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-2 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "2", "inputs_echo": [{"fact_id": "n", "raw_value": "2500", "raw_unit": "INR million"}, {"fact_id": "d", "raw_value": "1.25", "raw_unit": "INR billion"}]}
+    },
+    {
+      "id": "ratio_thousand_over_million_scale",
+      "description": "1500 thousand / 1.5 million = 1,500,000 / 1,500,000 = 1.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "1500", "scale": "thousand", "kind": "monetary", "currency": "INR", "raw_value": "1500", "raw_unit": "INR thousand", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-3 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "1.5", "scale": "million", "kind": "monetary", "currency": "INR", "raw_value": "1.5", "raw_unit": "INR million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-3 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "1", "inputs_echo": [{"fact_id": "n", "raw_value": "1500", "raw_unit": "INR thousand"}, {"fact_id": "d", "raw_value": "1.5", "raw_unit": "INR million"}]}
+    },
+    {
+      "id": "ratio_confirmed_zero_numerator",
+      "description": "A value of 0 with no missing_reason is a confirmed zero: 0 / 400 crore = 0.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "impairment_charge", "value": "0", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "0", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-4 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-4 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "0", "inputs_echo": [{"fact_id": "n", "raw_value": "0", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "ratio_count_facts_same_basis",
+      "description": "Counts carry no currency and basis not_applicable: 30 / 120 = 0.25.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "branches_opened", "value": "30", "scale": "ones", "kind": "count", "raw_value": "30", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-5 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "branches_total", "value": "120", "scale": "ones", "kind": "count", "raw_value": "120", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-5 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.25", "inputs_echo": [{"fact_id": "n", "raw_value": "30", "raw_unit": "count"}, {"fact_id": "d", "raw_value": "120", "raw_unit": "count"}]}
+    },
+    {
+      "id": "ratio_available_exactly_at_as_of",
+      "description": "Numerator becomes public at exactly as_of; availability is inclusive, so the calculation is computed.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-06-01T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-6 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-6 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.3", "inputs_echo": [{"fact_id": "n", "raw_value": "120", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "pct_change_consecutive_fy",
+      "description": "FY2023 (FY_C) to FY2024 (FY_B), adjacent periods: (230 - 200) / 200 * 100 = 15.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "200", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "200", "raw_unit": "INR crore", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-7 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "230", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "230", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-7 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "15", "inputs_echo": [{"fact_id": "old", "raw_value": "200", "raw_unit": "INR crore"}, {"fact_id": "new", "raw_value": "230", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "pct_change_leap_year_fy_366_day_base",
+      "description": "Old period FY2024 spans 366 days (includes 29 Feb 2024) and is in the same year duration class as FY2025: (430 - 400) / 400 * 100 = 7.5.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-8 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "430", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "430", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-8 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "7.5", "inputs_echo": [{"fact_id": "old", "raw_value": "400", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "pct_change_negative_old_value_uses_absolute_base",
+      "description": "Old value -200 crore, new 100 crore: (100 - (-200)) / |-200| * 100 = 300 / 200 * 100 = 150.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "operating_profit", "value": "-200", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "-200", "raw_unit": "INR crore", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-9 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "operating_profit", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-9 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "150", "inputs_echo": [{"fact_id": "old", "raw_value": "-200", "raw_unit": "INR crore"}, {"fact_id": "new", "raw_value": "100", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "pct_change_non_adjacent_periods_warns",
+      "description": "FY2023 to FY2025 skips a year: (150 - 100) / 100 * 100 = 50, computed with a non-adjacency warning.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-10 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "150", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "150", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-10 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "50", "inputs_echo": [{"fact_id": "new", "raw_value": "150", "raw_unit": "INR crore"}], "warnings_contain": ["not adjacent"]}
+    },
+    {
+      "id": "pct_change_adjacent_quarters",
+      "description": "Q1 (91 days) to Q2 (92 days) of one fiscal year, both quarter class and adjacent: (60 - 50) / 50 * 100 = 20.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "50", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "50", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2024-06-30", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-08-14T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-11 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "60", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "60", "raw_unit": "INR crore", "period_start": "2024-07-01", "period_end": "2024-09-30", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-11-14T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-11 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "20", "inputs_echo": [{"fact_id": "old", "raw_value": "50", "raw_unit": "INR crore"}, {"fact_id": "new", "raw_value": "60", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "compare_periods_monetary_pct_and_difference",
+      "description": "compare_periods over FY2024 (400) to FY2025 (430): pct_change 7.5 and difference 30 crore = 300000000 ones.",
+      "operation": "compare_periods",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-12 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "430", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "430", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-12 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "7.5", "difference_value": "300000000", "inputs_echo": [{"fact_id": "old", "raw_value": "400", "raw_unit": "INR crore"}, {"fact_id": "new", "raw_value": "430", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "difference_two_metrics_same_period",
+      "description": "Revenue 500 crore minus total expenses 320 crore, same period: 180 crore = 1800000000 ones.",
+      "operation": "difference",
+      "facts": [
+        {"id": "a", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "500", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "500", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-13 row 1"},
+        {"id": "b", "entity_id": "SYNTH-A", "metric": "total_expenses", "value": "320", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "320", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-13 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "1800000000", "inputs_echo": [{"fact_id": "a", "raw_value": "500", "raw_unit": "INR crore"}, {"fact_id": "b", "raw_value": "320", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "difference_percent_points",
+      "description": "Two percent facts with different metrics: 18.5 - 12.25 = 6.25 percentage points.",
+      "operation": "difference",
+      "facts": [
+        {"id": "a", "entity_id": "SYNTH-A", "metric": "gross_margin_pct", "value": "18.5", "scale": "ones", "kind": "percent", "raw_value": "18.5", "raw_unit": "percent", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-14 row 1"},
+        {"id": "b", "entity_id": "SYNTH-A", "metric": "net_margin_pct", "value": "12.25", "scale": "ones", "kind": "percent", "raw_value": "12.25", "raw_unit": "percent", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-14 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "6.25", "inputs_echo": [{"fact_id": "a", "raw_value": "18.5", "raw_unit": "percent"}]}
+    },
+    {
+      "id": "difference_counts",
+      "description": "Two count facts: 1520 - 1498 = 22.",
+      "operation": "difference",
+      "facts": [
+        {"id": "a", "entity_id": "SYNTH-A", "metric": "headcount_closing", "value": "1520", "scale": "ones", "kind": "count", "raw_value": "1520", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-15 row 1"},
+        {"id": "b", "entity_id": "SYNTH-A", "metric": "headcount_contractors", "value": "1498", "scale": "ones", "kind": "count", "raw_value": "1498", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-15 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "22", "inputs_echo": [{"fact_id": "b", "raw_value": "1498", "raw_unit": "count"}]}
+    },
+    {
+      "id": "difference_same_metric_reversed_periods_signed",
+      "description": "Same metric supplied older first then newer: 400 - 430 = -30 crore = -300000000 ones; difference is signed and allowed in either order.",
+      "operation": "difference",
+      "facts": [
+        {"id": "a", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-16 row 1"},
+        {"id": "b", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "430", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "430", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-16 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "computed", "value": "-300000000", "inputs_echo": [{"fact_id": "a", "raw_value": "400", "raw_unit": "INR crore"}, {"fact_id": "b", "raw_value": "430", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "fx_explicit_rate_recorded_for_usd_numerator",
+      "description": "2 million USD at an explicit 83.5 INR per USD = 167000000 INR; divided by 100 crore = 0.167. The rate and converted value must be echoed.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "export_revenue", "value": "2", "scale": "million", "kind": "monetary", "currency": "USD", "raw_value": "2", "raw_unit": "USD million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-17 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-17 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": {"fx_rates": {"USD->INR": "83.5"}, "source": "synthetic rate table", "as_of": "2025-05-01T00:00:00+00:00"},
+      "expect": {"result": "computed", "value": "0.167", "inputs_echo": [{"fact_id": "n", "raw_value": "2", "raw_unit": "USD million", "fx_rate": "83.5", "converted_currency": "INR", "converted_value": "167000000"}, {"fact_id": "d", "raw_value": "100", "raw_unit": "INR crore"}]}
+    },
+    {
+      "id": "coverage_zero_counts_present",
+      "description": "Three facts, all confirmed zeros: a confirmed zero is a present value, so coverage is 1.",
+      "operation": "coverage",
+      "facts": [
+        {"id": "c1", "entity_id": "SYNTH-A", "metric": "defects_open", "value": "0", "scale": "ones", "kind": "count", "raw_value": "0", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-18 row 1"},
+        {"id": "c2", "entity_id": "SYNTH-A", "metric": "complaints", "value": "0", "scale": "ones", "kind": "count", "raw_value": "0", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-18 row 2"},
+        {"id": "c3", "entity_id": "SYNTH-A", "metric": "lawsuits", "value": "0", "scale": "ones", "kind": "count", "raw_value": "0", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-18 row 3"}
+      ],
+      "as_of": null,
+      "policy": null,
+      "expect": {"result": "computed", "value": "1", "counts": {"total": 3, "with_value": 3, "missing": 0}, "inputs_echo": []}
+    },
+    {
+      "id": "coverage_missing_reduces_share",
+      "description": "Four facts, one missing with a reason: 3 / 4 = 0.75.",
+      "operation": "coverage",
+      "facts": [
+        {"id": "c1", "entity_id": "SYNTH-A", "metric": "defects_open", "value": "5", "scale": "ones", "kind": "count", "raw_value": "5", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-19 row 1"},
+        {"id": "c2", "entity_id": "SYNTH-A", "metric": "complaints", "value": "0", "scale": "ones", "kind": "count", "raw_value": "0", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-19 row 2"},
+        {"id": "c3", "entity_id": "SYNTH-A", "metric": "lawsuits", "value": null, "missing_reason": "not reported in filing", "scale": "ones", "kind": "count", "raw_value": "", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-19 row 3"},
+        {"id": "c4", "entity_id": "SYNTH-A", "metric": "recalls", "value": "7", "scale": "ones", "kind": "count", "raw_value": "7", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-19 row 4"}
+      ],
+      "as_of": null,
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.75", "counts": {"total": 4, "with_value": 3, "missing": 1}, "inputs_echo": []}
+    },
+    {
+      "id": "coverage_one_third_rounds_down",
+      "description": "One of three facts has a value: 1 / 3 truncated to six places = 0.333333.",
+      "operation": "coverage",
+      "facts": [
+        {"id": "c1", "entity_id": "SYNTH-A", "metric": "defects_open", "value": "1", "scale": "ones", "kind": "count", "raw_value": "1", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-20 row 1"},
+        {"id": "c2", "entity_id": "SYNTH-A", "metric": "complaints", "value": null, "missing_reason": "segment not disclosed", "scale": "ones", "kind": "count", "raw_value": "", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-20 row 2"},
+        {"id": "c3", "entity_id": "SYNTH-A", "metric": "lawsuits", "value": null, "missing_reason": "not reported in filing", "scale": "ones", "kind": "count", "raw_value": "", "raw_unit": "count", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-20 row 3"}
+      ],
+      "as_of": null,
+      "policy": null,
+      "expect": {"result": "computed", "value": "0.333333", "counts": {"total": 3, "with_value": 1, "missing": 2}, "inputs_echo": []}
+    },
+    {
+      "id": "coverage_empty_is_null",
+      "description": "No facts: coverage is unknown (null), not zero.",
+      "operation": "coverage",
+      "facts": [],
+      "as_of": null,
+      "policy": null,
+      "expect": {"result": "computed", "value": null, "counts": {"total": 0, "with_value": 0, "missing": 0}, "inputs_echo": []}
+    },
+    {
+      "id": "refused_fx_required_without_policy",
+      "description": "USD numerator and INR denominator with no conversion policy: refused, no guessed rate.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "export_revenue", "value": "2", "scale": "million", "kind": "monetary", "currency": "USD", "raw_value": "2", "raw_unit": "USD million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-21 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-21 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "fx_required", "inputs_echo": []}
+    },
+    {
+      "id": "refused_fx_policy_has_no_pair_for_operands",
+      "description": "The policy supplies EUR->INR only; a USD/INR pair still requires an explicit rate.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "export_revenue", "value": "2", "scale": "million", "kind": "monetary", "currency": "USD", "raw_value": "2", "raw_unit": "USD million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-22 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-22 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": {"fx_rates": {"EUR->INR": "90"}, "source": "synthetic rate table", "as_of": "2025-05-01T00:00:00+00:00"},
+      "expect": {"result": "refused", "error_code": "fx_required", "inputs_echo": []}
+    },
+    {
+      "id": "refused_fx_rate_dated_after_as_of",
+      "description": "The explicit USD->INR rate is dated 2025-07-01, after the 2025-06-01 as_of: refused as not available.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "export_revenue", "value": "2", "scale": "million", "kind": "monetary", "currency": "USD", "raw_value": "2", "raw_unit": "USD million", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-23 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-23 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": {"fx_rates": {"USD->INR": "83.5"}, "source": "synthetic rate table", "as_of": "2025-07-01T00:00:00+00:00"},
+      "expect": {"result": "refused", "error_code": "not_available_as_of", "inputs_echo": []}
+    },
+    {
+      "id": "refused_filing_public_after_as_of_though_period_predates",
+      "description": "The period ended 2025-03-31, before as_of, but the filing only became public 2025-07-15.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-07-15T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-24 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-24 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "not_available_as_of", "inputs_echo": []}
+    },
+    {
+      "id": "refused_available_at_null_with_as_of",
+      "description": "A fact with no availability timestamp cannot be shown public as of any requested time.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-25 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": null, "source_id": "synthetic-src-1", "source_locator": "synthetic-table-25 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "not_available_as_of", "inputs_echo": []}
+    },
+    {
+      "id": "refused_unavailable_missing_fact_reports_availability_first",
+      "description": "A missing fact with unknown availability is refused as unavailable, so its missing state is not leaked.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": null, "missing_reason": "not reported in filing", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": null, "source_id": "synthetic-src-1", "source_locator": "synthetic-table-26 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-26 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "not_available_as_of", "inputs_echo": []}
+    },
+    {
+      "id": "refused_missing_numerator",
+      "description": "Missing numerator with a reason: insufficient evidence, no inferred value.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": null, "missing_reason": "not reported in filing", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-27 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-27 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "insufficient_evidence", "inputs_echo": []}
+    },
+    {
+      "id": "refused_missing_new_value_in_compare_periods",
+      "description": "The newer year has no disclosed value: compare_periods refuses rather than inferring a change.",
+      "operation": "compare_periods",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-28 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": null, "missing_reason": "segment not disclosed", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-28 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "insufficient_evidence", "inputs_echo": []}
+    },
+    {
+      "id": "refused_zero_denominator",
+      "description": "A confirmed zero denominator: 120 / 0 is refused.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-29 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "0", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "0", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-29 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "insufficient_evidence", "inputs_echo": []}
+    },
+    {
+      "id": "refused_zero_old_value_in_pct_change",
+      "description": "pct_change divides by the old value; a zero old value is refused.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "0", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "0", "raw_unit": "INR crore", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-30 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "230", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "230", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-30 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "insufficient_evidence", "inputs_echo": []}
+    },
+    {
+      "id": "refused_standalone_vs_consolidated",
+      "description": "Standalone numerator over consolidated denominator: basis_mismatch, no silent reconciliation.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "standalone", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-31 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-31 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "basis_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_unspecified_basis",
+      "description": "An unspecified basis on one operand is refused rather than guessed.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "unspecified", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-32 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-32 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "basis_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_entity_mismatch",
+      "description": "Operands from two different entities without the cross-entity flag: entity_mismatch.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-33 row 1"},
+        {"id": "d", "entity_id": "SYNTH-B", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-33 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "entity_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_percent_vs_monetary_ratio",
+      "description": "A percent operand divided by a monetary operand: unit_mismatch.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "gross_margin_pct", "value": "18.5", "scale": "ones", "kind": "percent", "raw_value": "18.5", "raw_unit": "percent", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-34 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-34 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "unit_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_pct_change_of_percent_fact",
+      "description": "pct_change of a percent fact is ambiguous (use difference for points): unit_mismatch.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "gross_margin_pct", "value": "18.5", "scale": "ones", "kind": "percent", "raw_value": "18.5", "raw_unit": "percent", "period_start": "2022-04-01", "period_end": "2023-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2023-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-35 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "gross_margin_pct", "value": "21", "scale": "ones", "kind": "percent", "raw_value": "21", "raw_unit": "percent", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "not_applicable", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-35 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "unit_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_quarter_vs_year_pct_change",
+      "description": "A 91-day quarter compared with a 365-day fiscal year: different duration classes, period_mismatch.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-36 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2025-04-01", "period_end": "2025-06-30", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-08-14T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-36 row 2"}
+      ],
+      "as_of": "2025-12-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "period_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_ratio_different_fiscal_years",
+      "description": "A ratio requires identical periods; two different fiscal years: period_mismatch.",
+      "operation": "ratio",
+      "facts": [
+        {"id": "n", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-37 row 1"},
+        {"id": "d", "entity_id": "SYNTH-A", "metric": "total_assets", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-37 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "period_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_overlapping_periods_pct_change",
+      "description": "FY2025 and a 365-day window Oct 2024 to Sep 2025 overlap: period_mismatch.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "100", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "100", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-38 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "120", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "120", "raw_unit": "INR crore", "period_start": "2024-10-01", "period_end": "2025-09-30", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-11-14T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-38 row 2"}
+      ],
+      "as_of": "2025-12-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "period_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_reversed_period_order_pct_change",
+      "description": "pct_change requires old before new; the FY2025 fact supplied as old and FY2024 as new is refused.",
+      "operation": "pct_change",
+      "facts": [
+        {"id": "old", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "430", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "430", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-39 row 1"},
+        {"id": "new", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "400", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "400", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-39 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "period_mismatch", "inputs_echo": []}
+    },
+    {
+      "id": "refused_difference_different_metrics_different_periods",
+      "description": "Different metrics are compared only over identical periods: period_mismatch.",
+      "operation": "difference",
+      "facts": [
+        {"id": "a", "entity_id": "SYNTH-A", "metric": "revenue_from_operations", "value": "500", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "500", "raw_unit": "INR crore", "period_start": "2024-04-01", "period_end": "2025-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2025-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-40 row 1"},
+        {"id": "b", "entity_id": "SYNTH-A", "metric": "total_expenses", "value": "320", "scale": "crore", "kind": "monetary", "currency": "INR", "raw_value": "320", "raw_unit": "INR crore", "period_start": "2023-04-01", "period_end": "2024-03-31", "fiscal_convention": "FY Apr-Mar", "basis": "consolidated", "available_at": "2024-05-20T00:00:00+00:00", "source_id": "synthetic-src-1", "source_locator": "synthetic-table-40 row 2"}
+      ],
+      "as_of": "2025-06-01T00:00:00+00:00",
+      "policy": null,
+      "expect": {"result": "refused", "error_code": "period_mismatch", "inputs_echo": []}
+    }
+  ]
+}
