@@ -5,6 +5,8 @@ import time
 
 import pytest
 
+from core.instrument_resolver import (UNAVAILABLE, UNKNOWN, VALID, InstrumentCheck, StaticInstrumentResolver,
+                                       SymbolCheckUnavailableError, UnsupportedSymbolError, YahooNseResolver)
 from core.research_service import ResearchService
 from core.research_store import ResearchStore
 
@@ -29,7 +31,8 @@ class WaitingRuntime:
 
 @pytest.fixture
 def service(tmp_path):
-    instance = ResearchService(ResearchStore(tmp_path / "jobs.sqlite3"), EmptyRuntime, timeout=3)
+    instance = ResearchService(ResearchStore(tmp_path / "jobs.sqlite3"), EmptyRuntime, timeout=3,
+                               instrument_resolver=StaticInstrumentResolver(["TCS"]))
     yield instance
     instance.close()
 
@@ -97,7 +100,7 @@ def test_cancel_running_cleans_up_runtime(service):
 def test_worker_lock_prevents_second_service_and_releases(service):
     first = start(service)
     wait_terminal(service, first["id"])
-    other = ResearchService(ResearchStore(service.store.path), EmptyRuntime)
+    other = ResearchService(ResearchStore(service.store.path), EmptyRuntime, instrument_resolver=StaticInstrumentResolver(["TCS"]))
     try:
         with pytest.raises(ValueError, match="already active"):
             start(other)
@@ -218,3 +221,156 @@ def test_worker_entering_during_close_does_not_start_runtime(service, monkeypatc
     assert not errors
     assert not runtime.started.is_set()
     assert service.status("alice", job["id"])["stage"] == "interrupted"
+
+
+# --- Pre-job NSE symbol validation -------------------------------------------------
+
+class CountingResolver:
+    """Resolver fake with a scripted status per symbol; records every lookup."""
+
+    def __init__(self, statuses):
+        self.statuses = statuses
+        self.calls = []
+
+    def check(self, symbol):
+        self.calls.append(symbol)
+        return InstrumentCheck(symbol, self.statuses.get(symbol, UNKNOWN))
+
+
+def guarded_service(tmp_path, resolver):
+    factory_calls = []
+
+    def factory():
+        factory_calls.append(1)
+        return EmptyRuntime()
+
+    return ResearchService(ResearchStore(tmp_path / "guarded.sqlite3"), factory, timeout=3,
+                           instrument_resolver=resolver), factory_calls
+
+
+def assert_nothing_created(service, factory_calls):
+    assert factory_calls == []
+    assert service._executor is None
+    assert not service.store.path.exists()
+    with service._guard:
+        assert not service._futures
+
+
+@pytest.mark.parametrize("raw", ["TCS", "tcs.ns", "RELIANCE.NS", " reliance "])
+def test_valid_nse_symbols_are_accepted_and_normalized(service, raw):
+    service.instrument_resolver = StaticInstrumentResolver(["TCS", "RELIANCE.NS"])
+    job = start(service, tickers=[raw])
+    expected = raw.strip().upper().removesuffix(".NS") + ".NS"
+    assert job["tickers"] == [expected]
+    assert wait_terminal(service, job["id"])["status"] == "completed"
+
+
+def test_unknown_symbol_is_rejected_before_any_job_or_runtime(tmp_path):
+    resolver = CountingResolver({})
+    svc, factory_calls = guarded_service(tmp_path, resolver)
+    try:
+        with pytest.raises(UnsupportedSymbolError) as caught:
+            svc.start("alice", "Review this company", ["AAPL"])
+        assert caught.value.code == "unsupported_symbol"
+        assert "AAPL.NS" in str(caught.value)
+        assert "not supported" in str(caught.value)
+        assert resolver.calls == ["AAPL.NS"]
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+def test_unknown_symbol_consumes_no_admission_slot(service):
+    service.instrument_resolver = StaticInstrumentResolver(["TCS"])
+    job = start(service)
+    before = (service.store.active_count(), service.store.active_count("alice"))
+    for _ in range(3):
+        with pytest.raises(UnsupportedSymbolError):
+            start(service, tickers=["AAPL"])
+    assert (service.store.active_count(), service.store.active_count("alice")) == before
+    wait_terminal(service, job["id"])
+
+
+def test_mixed_list_is_rejected_as_a_whole(tmp_path):
+    resolver = StaticInstrumentResolver(["TCS"])
+    svc, factory_calls = guarded_service(tmp_path, resolver)
+    try:
+        with pytest.raises(UnsupportedSymbolError) as caught:
+            svc.start("alice", "Compare", ["TCS", "FAKESYM"])
+        assert "FAKESYM.NS" in str(caught.value)
+        assert caught.value.symbols == ["FAKESYM.NS"]
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+def test_unavailable_check_fails_closed_with_distinct_error(tmp_path):
+    resolver = CountingResolver({"TCS.NS": UNAVAILABLE})
+    svc, factory_calls = guarded_service(tmp_path, resolver)
+    try:
+        with pytest.raises(SymbolCheckUnavailableError) as caught:
+            svc.start("alice", "Review this company", ["TCS"])
+        assert not isinstance(caught.value, UnsupportedSymbolError)
+        assert caught.value.code == "symbol_check_unavailable"
+        message = str(caught.value)
+        assert "TCS.NS" in message and "provider unavailable" in message and "no research job was started" in message
+        assert "Unknown NSE symbol" not in message
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+def test_unknown_outranks_unavailable_when_both_present(tmp_path):
+    resolver = CountingResolver({"TCS.NS": UNAVAILABLE})
+    svc, factory_calls = guarded_service(tmp_path, resolver)
+    try:
+        with pytest.raises(UnsupportedSymbolError):
+            svc.start("alice", "Compare", ["TCS", "AAPL"])
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+def test_resolver_that_raises_fails_closed(tmp_path):
+    class Exploding:
+        def check(self, symbol):
+            raise RuntimeError("provider blew up")
+
+    svc, factory_calls = guarded_service(tmp_path, Exploding())
+    try:
+        with pytest.raises(SymbolCheckUnavailableError):
+            svc.start("alice", "Review this company", ["TCS"])
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+@pytest.mark.parametrize("symbol", ["AAPL.US", "RELIANCE.BO", "^NSEI"])
+def test_foreign_and_index_symbols_rejected_before_resolver_is_called(tmp_path, symbol):
+    resolver = CountingResolver({"AAPL.NS": VALID})
+    svc, factory_calls = guarded_service(tmp_path, resolver)
+    try:
+        with pytest.raises(ValueError, match="other markets are not supported") as caught:
+            svc.start("alice", "Review this company", [symbol])
+        assert not isinstance(caught.value, (UnsupportedSymbolError, SymbolCheckUnavailableError))
+        assert resolver.calls == []
+        assert_nothing_created(svc, factory_calls)
+    finally:
+        svc.close()
+
+
+def test_duplicates_normalize_and_resolve_once(tmp_path):
+    resolver = CountingResolver({"TCS.NS": VALID})
+    svc, _ = guarded_service(tmp_path, resolver)
+    try:
+        job = svc.start("alice", "Review this company", ["tcs", "TCS.NS", " TCS "])
+        assert job["tickers"] == ["TCS.NS"]
+        assert resolver.calls == ["TCS.NS"]
+        assert wait_terminal(svc, job["id"])["status"] == "completed"
+    finally:
+        svc.close()
+
+
+def test_default_resolver_is_the_live_yahoo_resolver(tmp_path):
+    svc = ResearchService(ResearchStore(tmp_path / "default.sqlite3"))
+    assert isinstance(svc.instrument_resolver, YahooNseResolver)

@@ -24,7 +24,7 @@ These optional tools require `QUANT_RESEARCH_ENABLED=1`, the research dependenci
 | `tickers` | `string[]` **required** | 1–5 NSE stock symbols; trimmed, uppercased, deduplicated, with `.NS` appended if absent |
 | `depth` | `"quick"` \| `"standard"` \| `"deep"` | Default `standard` |
 
-Symbols such as `TCS` and `RELIANCE.NS` are accepted. Other exchange suffixes are rejected. Bare symbols are interpreted as NSE symbols, so confirm the company identity in the findings.
+Symbols such as `TCS` and `RELIANCE.NS` are accepted. Other exchange suffixes are rejected. Before a job is created, every symbol is also checked against the market-data provider to confirm it is a real NSE listing (a bare `AAPL` would otherwise become `AAPL.NS`). An unknown symbol rejects the whole request with `{"error": "Unknown NSE symbol(s): ...", "code": "unsupported_symbol"}`. If the provider cannot be reached or rate-limits the check, the request fails closed with `"code": "symbol_check_unavailable"` and no job is started; retry shortly. Neither failure creates a job or uses model allowance. The `code` key is additive; clients that read only `error` are unaffected. Bare symbols are interpreted as NSE symbols, so confirm the company identity in the findings.
 
 | Depth | Workflow | Maximum role invocations |
 |---|---|---|

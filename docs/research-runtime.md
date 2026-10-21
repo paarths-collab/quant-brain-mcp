@@ -165,7 +165,7 @@ Keep the internal endpoint private and credentials on the server.
 
 ## Research jobs
 
-Ask Claude to call `start_research` with `question`, one to five `tickers` (for example `["TCS.NS"]`), and `depth` (`quick`, `standard`, or `deep`). It returns a job ID immediately. Poll `get_research_status`, then fetch `get_research_report` when completed. `cancel_research` stops an unwanted job. Jobs and reports are isolated by authenticated owner and persisted in SQLite. Set `QUANT_RESEARCH_DB` to choose the database location.
+Ask Claude to call `start_research` with `question`, one to five `tickers` (for example `["TCS.NS"]`), and `depth` (`quick`, `standard`, or `deep`). Each symbol is verified as an NSE listing first; unknown symbols (`unsupported_symbol`) or an unreachable provider (`symbol_check_unavailable`) are rejected before any job or model call. It returns a job ID immediately. Poll `get_research_status`, then fetch `get_research_report` when completed. `cancel_research` stops an unwanted job. Jobs and reports are isolated by authenticated owner and persisted in SQLite. Set `QUANT_RESEARCH_DB` to choose the database location.
 
 Quick research uses company and quant analysts, an auditor, and a synthesizer. Standard adds a lead and skeptic, with at most one correction round. Deep allows two correction rounds. Specialist calls have timeouts, and the complete job has a fifteen-minute timeout. There is no automatic trading.
 

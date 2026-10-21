@@ -47,3 +47,58 @@ def test_research_not_enabled_by_default(monkeypatch):
     monkeypatch.delenv('QUANT_RESEARCH_ENABLED', raising=False)
     with pytest.raises(ValueError, match='disabled'):
         get_research_service()
+
+
+def _unknown_symbol_service(tmp_path, resolver):
+    from core.research_service import ResearchService
+    from core.research_store import ResearchStore
+    built = []
+    return ResearchService(ResearchStore(tmp_path / 'jobs.sqlite3'), lambda: built.append(1), instrument_resolver=resolver), built
+
+
+def test_mcp_start_research_reports_unsupported_symbol_code(tmp_path, monkeypatch):
+    import fastmcp_server as server
+    from core import research_service
+    from core.instrument_resolver import StaticInstrumentResolver
+    service, built = _unknown_symbol_service(tmp_path, StaticInstrumentResolver(['TCS']))
+    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
+    token = authenticated_owner.set('test-owner')
+    try:
+        result = server._research_call('start', question='Analyze Apple', tickers=['AAPL'], depth='quick')
+        through_mcp = asyncio.run(server.mcp.call_tool('start_research', {'question': 'Analyze Apple', 'tickers': ['AAPL']}))
+    finally:
+        authenticated_owner.reset(token)
+    assert result['code'] == 'unsupported_symbol'
+    assert 'AAPL.NS' in result['error']
+    assert set(result) == {'error', 'code'}
+    assert 'unsupported_symbol' in str(through_mcp)
+    assert built == [] and service._executor is None
+
+
+def test_mcp_start_research_reports_unavailable_check_code(tmp_path, monkeypatch):
+    import fastmcp_server as server
+    from core import research_service
+    from core.instrument_resolver import UNAVAILABLE, InstrumentCheck
+    class Down:
+        def check(self, symbol):
+            return InstrumentCheck(symbol, UNAVAILABLE)
+    service, built = _unknown_symbol_service(tmp_path, Down())
+    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
+    token = authenticated_owner.set('test-owner')
+    try:
+        result = server._research_call('start', question='Analyze TCS', tickers=['TCS'], depth='quick')
+    finally:
+        authenticated_owner.reset(token)
+    assert result['code'] == 'symbol_check_unavailable'
+    assert 'no research job was started' in result['error']
+    assert built == []
+
+
+def test_other_validation_errors_have_no_code(monkeypatch):
+    import fastmcp_server as server
+    token = authenticated_owner.set('test-owner')
+    try:
+        result = server._research_call('start', question='x', tickers=[], depth='quick')
+    finally:
+        authenticated_owner.reset(token)
+    assert set(result) == {'error'}

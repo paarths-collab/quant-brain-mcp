@@ -683,14 +683,20 @@ def _research_call(method: str, **kwargs) -> dict:
         return getattr(get_research_service(), method)(owner, **kwargs)
     except (ValueError, ImportError) as exc:
         # These are local validation/configuration errors, not provider output.
-        return {"error": str(exc) if isinstance(exc, ValueError) else "Install requirements_research.txt to enable research agents"}
+        result = {"error": str(exc) if isinstance(exc, ValueError) else "Install requirements_research.txt to enable research agents"}
+        if getattr(exc, "code", None):
+            # Additive machine-readable code (e.g. unsupported_symbol); `error` is unchanged.
+            result["code"] = exc.code
+        return result
 
 
 @tracked_tool("research")
 def start_research(question: str, tickers: list[str], depth: Literal["quick", "standard", "deep"] = "standard") -> dict:
     """Start private NSE equity research with internal Codex agents; returns a job ID.
 
-    Use 1–5 NSE symbols (e.g. RELIANCE.NS). Quick uses four model calls;
+    Use 1–5 NSE symbols (e.g. RELIANCE.NS); each is checked against NSE before any
+    job starts (error code unsupported_symbol, or symbol_check_unavailable if the
+    check could not be completed; retry). Quick uses four model calls;
     standard uses up to eight, deep up to ten. Jobs consume the configured
     Codex account allowance. Poll get_research_status, then retrieve the report.
     Prices may be delayed. No orders are placed. Research is not a guarantee.

@@ -9,13 +9,17 @@ import re
 import threading
 from typing import Callable
 
+from core.instrument_resolver import (InstrumentResolver, SymbolCheckUnavailableError,  # noqa: F401
+    UnsupportedSymbolError, YahooNseResolver, verify_symbols)
 from core.research_store import ResearchStore
 from core.research_workflow import run_research
 
 
 class ResearchService:
-    def __init__(self, store=None, runtime_factory: Callable | None = None, timeout=900):
+    def __init__(self, store=None, runtime_factory: Callable | None = None, timeout=900,
+                 instrument_resolver: InstrumentResolver | None = None):
         self.store = store or ResearchStore()
+        self.instrument_resolver = instrument_resolver or YahooNseResolver()
         self.runtime_factory = runtime_factory
         self.timeout = timeout
         self._guard = threading.RLock()
@@ -72,6 +76,10 @@ class ResearchService:
             runtime_factory = CodexResearchRuntime
         else:
             runtime_factory = self.runtime_factory
+        # Syntax is not existence ("AAPL" becomes "AAPL.NS"). Verify before any
+        # admission slot, job row or model call; blocking I/O is fine here because
+        # the MCP tool wrapper already runs start() off the event loop.
+        verify_symbols(self.instrument_resolver, tickers)
         with self._guard:
             if self._closing:
                 raise ValueError('Research service is closed; create a new service instance')
