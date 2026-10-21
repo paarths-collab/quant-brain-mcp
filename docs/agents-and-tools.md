@@ -69,9 +69,9 @@ The [tool reference](tools.md) contains arguments and response conventions.
 | Backtests | `backtest_macd_momentum`, `backtest_macd_trend_follower`, `backtest_mean_reversion_rsi_bb`, `backtest_rsi_mean_reversion`, `backtest_sma_crossover`, `backtest_trend_crossover`, `backtest_volatility_breakout` | Seven historical strategy tests |
 | Sector analysis | `find_sector_stock_pipeline_tool`, `analyze_sector_intelligence_tool` | Sector ranking and sector-to-stock investigation |
 
-### The eight additional outer tools
+### The thirteen additional outer tools
 
-These bring the outer catalog to 29. They are available to Claude or another
+These bring the outer catalog to 34. They are available to Claude or another
 authenticated outer client, but excluded from the internal agent catalog.
 
 | Group | Exact MCP tool names | Purpose |
@@ -79,10 +79,11 @@ authenticated outer client, but excluded from the internal agent catalog.
 | Research lifecycle | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` | Submit, poll, retrieve, or cancel owner-scoped jobs |
 | Charts | `generate_chart_pack`, `generate_charts`, `plot_charts` | Generate chart images; image export needs Chrome |
 | Alerts | `price_alert` | Store and check price alerts; requires PostgreSQL and an external polling/delivery process for notifications |
+| Fact tools | `record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence` | Store typed financial facts and compute deterministic results over them; facts stay unverified and are NOT exposed to the internal research agents. See the [fact contract](fact-contract.md) |
 
 ### Runtime capabilities outside the MCP catalog
 
-Codex live web search is enabled separately; it is not one of the 29 MCP tools.
+Codex live web search is enabled separately; it is not one of the 34 MCP tools.
 Browser/computer control, shell execution, inherited plugins/connectors, and
 nested agent spawning are disabled. Google authentication and order execution
 are not part of the current research flow. Web search does not establish a live

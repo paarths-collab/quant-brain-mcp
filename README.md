@@ -2,7 +2,8 @@
 
 **Market calculations and multi-agent research for Claude and other MCP clients.**
 
-Quant Brain combines 25 market tools with four research-job tools. Ask for a quote,
+Quant Brain combines 25 market tools with four research-job tools and five
+financial-fact tools (34 in total). Ask for a quote,
 run a backtest, size a hypothetical trade, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
 execution trace. Claude reviews the report and explains its judgment to you.
@@ -169,8 +170,9 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Backtests | Seven rule-based strategy tools |
 | Intelligence | Company profiles, sector ranking, sector-to-stock pipeline |
 | Charts | Chart packs returned as rendered images |
+| Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **29 tool names, parameters, and response conventions** are documented in the
+All **34 tool names, parameters, and response conventions** are documented in the
 [tool reference](docs/tools.md). The internal research MCP exposes only 21
 read-only tools; alerts, charts, and research orchestration are excluded.
 

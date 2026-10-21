@@ -7,6 +7,8 @@ import pytest
 
 EXPECTED_TOOLS = {
     "start_research", "get_research_status", "get_research_report", "cancel_research",
+    # financial facts
+    "record_fact", "get_fact", "compare_periods", "calculate_metric", "get_run_evidence",
     # grouped indicators
     "analyze_momentum",
     "analyze_technical_levels",
@@ -55,13 +57,16 @@ def _list_tools(server):
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 29
+    assert len(names) == 34
 
 
 def test_no_individual_indicator_tools_exposed(server):
     """get_* names are reserved for non-indicator tools; the 38 indicators
     must only surface through the 6 grouped analyze_* tools."""
-    allowed_get_tools = {"get_company_profile", "get_quote", "get_news", "get_research_status", "get_research_report"}
+    allowed_get_tools = {
+        "get_company_profile", "get_quote", "get_news", "get_research_status", "get_research_report",
+        "get_fact", "get_run_evidence",
+    }
     names = {tool.name for tool in _list_tools(server)}
     assert not any(name.startswith("get_") and name not in allowed_get_tools for name in names)
 

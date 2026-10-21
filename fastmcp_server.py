@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -724,6 +725,258 @@ def get_research_report(job_id: str) -> dict:
 def cancel_research(job_id: str) -> dict:
     """Cancel the owner's queued/running research. Already spent model usage is not refunded."""
     return _research_call("cancel", job_id=job_id)
+
+
+_fact_logger = logging.getLogger("mcp-quant-brain.facts")
+_FACT_OPERATIONS = ("ratio", "difference", "pct_change")
+_FACT_ID_MAX = 200
+_FACT_STRING_MAX = 2000
+_FACT_NODE_MAX = 200
+_FACT_FX_MAX = 20
+
+
+def _fact_bounded(value: Any, name: str, depth: int = 0, count: list[int] | None = None) -> None:
+    """Reject oversized or deeply nested JSON before any validation or storage work."""
+    count = count if count is not None else [0]
+    count[0] += 1
+    if count[0] > _FACT_NODE_MAX or depth > 3:
+        raise ValueError(f"{name} is too large or too deeply nested")
+    if isinstance(value, str):
+        if len(value) > _FACT_STRING_MAX:
+            raise ValueError(f"{name} contains a string longer than {_FACT_STRING_MAX} characters")
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if not isinstance(key, str) or len(key) > _FACT_ID_MAX:
+                raise ValueError(f"{name} has an invalid key")
+            _fact_bounded(item, name, depth + 1, count)
+    elif isinstance(value, (list, tuple)):
+        for item in value:
+            _fact_bounded(item, name, depth + 1, count)
+    elif not (value is None or isinstance(value, (bool, int, float))):
+        raise ValueError(f"{name} must contain only JSON values")
+
+
+def _fact_id(value: Any, name: str) -> str:
+    if not isinstance(value, str) or not value.strip() or len(value) > _FACT_ID_MAX:
+        raise ValueError(f"{name} must be a non-empty string of at most {_FACT_ID_MAX} characters")
+    return value
+
+
+def _fact_timestamp(value: Any, name: str):
+    """Parse ISO-8601 with an explicit offset; naive timestamps are refused, never assumed UTC."""
+    from datetime import datetime, timezone
+
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value) > 40:
+        raise ValueError(f"{name} must be an ISO-8601 timestamp with a UTC offset, e.g. 2025-05-11T00:00:00+05:30")
+    try:
+        parsed = datetime.fromisoformat(value.strip())
+    except ValueError:
+        raise ValueError(f"{name} must be an ISO-8601 timestamp with a UTC offset, e.g. 2025-05-11T00:00:00+05:30") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError(f"{name} must include an explicit UTC offset (e.g. +05:30 or Z); naive timestamps are not accepted")
+    try:
+        return parsed.astimezone(timezone.utc)
+    except (OverflowError, ValueError):
+        raise ValueError(f"{name} out of supported range") from None
+
+
+def _fact_arguments(method: str, kwargs: dict) -> dict:
+    """Bound and convert raw tool inputs into FactService arguments."""
+    args = dict(kwargs)
+    for name in ("fact_id", "old_fact_id", "new_fact_id"):
+        if name in args:
+            _fact_id(args[name], name)
+    if args.get("job_id") is not None or method == "get_run_evidence":
+        _fact_id(args.get("job_id"), "job_id")
+    if method == "record_fact":
+        for name in ("fact", "snapshot"):
+            value = args.get(name)
+            if value is None and name == "snapshot":
+                continue
+            if not isinstance(value, dict):
+                raise ValueError(f"{name} must be an object")
+            _fact_bounded(value, name)
+        if args["fact"].get("extraction_status", "unverified") != "unverified":
+            raise ValueError(
+                "extraction_status cannot be set through this tool: the server cannot verify a fact "
+                "against its source, so every recorded fact is 'unverified'"
+            )
+    if "operation" in args and args["operation"] not in _FACT_OPERATIONS:
+        raise ValueError("operation must be one of: " + ", ".join(_FACT_OPERATIONS))
+    if "fact_ids" in args:
+        ids = args["fact_ids"]
+        if not isinstance(ids, (list, tuple)) or len(ids) != 2:
+            raise ValueError("fact_ids must contain exactly two fact ids")
+        args["fact_ids"] = [_fact_id(item, "fact_ids entry") for item in ids]
+    if "save" in args and not isinstance(args["save"], bool):
+        raise ValueError("save must be true or false")
+    if "as_of" in args:
+        args["as_of"] = _fact_timestamp(args["as_of"], "as_of")
+        rates = args.pop("fx_rates", None)
+        source = args.pop("fx_rate_source", None)
+        rate_as_of = _fact_timestamp(args.pop("fx_rate_as_of", None), "fx_rate_as_of")
+        if rates is not None:
+            if not isinstance(rates, dict) or len(rates) > _FACT_FX_MAX:
+                raise ValueError(f"fx_rates must be an object of at most {_FACT_FX_MAX} entries")
+            for key, rate in rates.items():
+                if not isinstance(key, str) or len(key) > 20 or not isinstance(rate, str) or len(rate) > 40:
+                    raise ValueError("fx_rates must map pairs such as 'USD->INR' to decimal strings")
+        if source is not None and (not isinstance(source, str) or len(source) > _FACT_STRING_MAX):
+            raise ValueError("fx_rate_source must be a string")
+        if rates or source or rate_as_of is not None:
+            args["policy"] = {"fx_rates": rates or {}, "fx_rate_source": source, "fx_rate_as_of": rate_as_of}
+    return args
+
+
+def _fact_call(method: str, **kwargs) -> dict:
+    owner = authenticated_owner.get()
+    if not owner:
+        return {"error": "Authentication required for fact tools"}
+    import sqlite3
+
+    from pydantic import ValidationError
+
+    from core.fact_runtime import get_fact_service
+    from core.fact_store import FactStoreError
+    from core.financial_facts import FactContractError
+
+    try:
+        service = get_fact_service()
+        args = _fact_arguments(method, kwargs)
+        result = getattr(service, method)(owner, **args)
+        if method == "record_fact":
+            result = {"recorded": True, **service.get_fact(owner, result.id)}
+        return result
+    except FactContractError as exc:
+        # Typed refusal: the message and code are the answer; no value is ever supplied.
+        return {"error": exc.message, "code": exc.code, "details": exc.to_dict()["details"]}
+    except ValidationError as exc:
+        what = "fact" if method == "record_fact" else "input"
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in item['loc']) or what}: {item['msg'].removeprefix('Value error, ')}"
+            for item in exc.errors(include_url=False, include_input=False, include_context=False)[:10]
+        )
+        return {"error": f"Invalid {what}: {problems}"[:1000]}
+    except ValueError as exc:
+        return {"error": str(exc)[:1000]}
+    except (FactStoreError, sqlite3.Error, OSError):
+        _fact_logger.warning("fact storage failure in %s", method, exc_info=True)
+        return {"error": "Fact storage is unavailable or unreadable; no data was returned"}
+    except Exception:
+        # Never surface exception text: it can contain paths, SQL or credentials.
+        _fact_logger.exception("unexpected failure in fact tool %s", method)
+        return {"error": "Fact storage is unavailable; no data was returned"}
+
+
+@tracked_tool("facts")
+def record_fact(fact: dict, snapshot: dict | None = None, job_id: str | None = None) -> dict:
+    """Store one financial fact with its source snapshot for later deterministic calculation.
+
+    The server validates shape, units and consistency, NOT truth against the source: it
+    cannot open the filing. Every fact is therefore stored extraction_status "unverified"
+    (setting "verified" is rejected). Keep the original number and unit in raw_value/raw_unit;
+    value is a decimal string in `scale` units (ones, thousand, lakh, million, crore, billion);
+    floats are rejected. A confirmed zero is a value ("0"); an unknown value is null and needs
+    missing_reason. Monetary facts need an ISO currency; percent/ratio use scale "ones". Facts
+    are immutable per id. `snapshot` (id, provider or url, aware retrieved_at, optional
+    published_at) is required unless already stored; its id must equal fact.source_id.
+    available_at (aware ISO-8601) is when the figure became public; calculations with as_of
+    refuse a fact that is not provably public by then. Fact ids are per caller. Optional
+    job_id is a caller-chosen label that groups this fact for get_run_evidence; it is not
+    verified to be an existing research job. Errors: {"error", optional "code", "details"}.
+    """
+    return _fact_call("record_fact", fact=fact, snapshot=snapshot, job_id=job_id)
+
+
+@tracked_tool("facts")
+def get_fact(fact_id: str) -> dict:
+    """Return a stored fact: original raw_value/raw_unit, scale, currency, period, basis, availability,
+    source locator and snapshot, plus normalized_value (decimal string in base units: scale applied,
+    e.g. 2.5 crore -> "25000000") or missing_reason. Never a guessed number for a missing fact.
+    Unknown ids and other callers' ids both return code insufficient_evidence.
+    """
+    return _fact_call("get_fact", fact_id=fact_id)
+
+
+@tracked_tool("facts")
+def compare_periods(
+    old_fact_id: str,
+    new_fact_id: str,
+    as_of: str | None = None,
+    fx_rates: dict[str, str] | None = None,
+    fx_rate_source: str | None = None,
+    fx_rate_as_of: str | None = None,
+    job_id: str | None = None,
+    save: bool = True,
+) -> dict:
+    """Compare the same metric across two periods: returns {"pct_change", "difference"} calculations.
+
+    pct_change is (new - old) / |old| x 100 in percent; difference is new - old in base units
+    (percentage points for percent facts). Each calculation echoes both facts' original units.
+    `as_of` (ISO-8601 with explicit offset, e.g. 2025-05-11T00:00:00+05:30; naive is rejected)
+    refuses any fact not provably public by then. Currencies must match or be converted with
+    explicit fx_rates {"USD->INR": "83.5"} (decimal strings) plus fx_rate_source and fx_rate_as_of;
+    no rate is ever assumed. Results are saved (idempotent) unless save=false. job_id is a
+    caller-chosen label that groups the saved calculations for get_run_evidence; it is not
+    verified to be an existing research job.
+    Refusals return {"error", "code", "details"} with code: basis_mismatch (standalone vs
+    consolidated), period_mismatch (e.g. quarter vs year), fx_required, not_available_as_of,
+    insufficient_evidence (missing/unknown fact, zero old value), unit_mismatch, entity_mismatch.
+    """
+    return _fact_call(
+        "compare_periods", old_fact_id=old_fact_id, new_fact_id=new_fact_id, as_of=as_of,
+        fx_rates=fx_rates, fx_rate_source=fx_rate_source, fx_rate_as_of=fx_rate_as_of,
+        job_id=job_id, save=save,
+    )
+
+
+@tracked_tool("facts")
+def calculate_metric(
+    operation: Literal["ratio", "difference", "pct_change"],
+    fact_ids: list[str],
+    as_of: str | None = None,
+    fx_rates: dict[str, str] | None = None,
+    fx_rate_source: str | None = None,
+    fx_rate_as_of: str | None = None,
+    job_id: str | None = None,
+    save: bool = True,
+) -> dict:
+    """Deterministic arithmetic over exactly two stored facts, in exact decimals (no floats).
+
+    ratio = first / second (ratio, same period); difference = first - second (base units, or
+    percentage points); pct_change takes [old, new] -> (new - old) / |old| x 100 (percent).
+    Scales are normalized first (INR 100 crore / INR 20,000 lakh = "0.5") and the result's
+    `inputs` echo each fact's original raw value and unit beside the normalized one. `as_of`
+    (ISO-8601 with explicit offset; naive rejected) refuses facts not provably public by then.
+    Different currencies need explicit fx_rates {"USD->INR": "83.5"} (decimal strings) with
+    fx_rate_source and fx_rate_as_of; inverse rates are not derived. Saved unless save=false. job_id is a caller-chosen label that
+    groups the saved calculation for get_run_evidence; it is not verified to be an existing
+    research job.
+    Refusals return {"error", "code", "details"}: basis_mismatch, period_mismatch, fx_required,
+    not_available_as_of, insufficient_evidence (missing value, zero denominator, unknown fact),
+    unit_mismatch, entity_mismatch. A missing value is never treated as zero.
+    """
+    return _fact_call(
+        "calculate_metric", operation=operation, fact_ids=fact_ids, as_of=as_of,
+        fx_rates=fx_rates, fx_rate_source=fx_rate_source, fx_rate_as_of=fx_rate_as_of,
+        job_id=job_id, save=save,
+    )
+
+
+@tracked_tool("facts")
+def get_run_evidence(job_id: str) -> dict:
+    """Evidence behind one of your research jobs: sources, retrieval states and counts, claims,
+    verification basis, execution trace, linked facts (with normalized values) and calculations.
+
+    Report-derived sections (evidence, source_retrievals, retrieval_counts, claims,
+    verified_claim_ids, verification_basis, execution_trace, warnings) are null and
+    report_available is false until the job is completed. Verification is a model review, not
+    independent confirmation. Unknown job ids and other callers' jobs both return code
+    insufficient_evidence.
+    """
+    return _fact_call("get_run_evidence", job_id=job_id)
 
 
 if __name__ == "__main__":

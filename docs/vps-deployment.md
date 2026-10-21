@@ -165,7 +165,7 @@ not a browser dashboard; `/health` is only a liveness check.
 
 Before using the hosted deployment, verify:
 
-1. Missing and invalid client tokens are rejected; valid authentication discovers 29 tools.
+1. Missing and invalid client tokens are rejected; valid authentication discovers 34 tools.
 2. The private endpoint is unreachable from the public network and exposes 21 tools internally.
 3. The selected VPS Codex profile passes the account check.
 4. A real quote and representative indicator call return usable results or explicit provider errors.

@@ -1,6 +1,6 @@
 # Tool Reference
 
-The public MCP exposes **29 tools**: 25 analysis/alert/chart tools and four research job tools. The internal Codex agents receive only 21 read-only analysis tools; they cannot start research jobs recursively or manage alerts. Parameters marked **required** must be supplied.
+The public MCP exposes **34 tools**: 25 analysis/alert/chart tools, four research job tools and five fact tools. The internal Codex agents receive only 21 read-only analysis tools; they cannot start research jobs recursively or manage alerts. Parameters marked **required** must be supplied.
 
 For which agents use these tools, see the [agent and tool map](agents-and-tools.md).
 All six implemented roles share the same internal allowlist. The proposed browser,
@@ -76,6 +76,32 @@ Use one outer server worker per research SQLite database. Interrupted work becom
 Tool-level failures return an `error` object for disabled research, invalid input, queue capacity, or an unknown/inaccessible job. Another owner's job returns the same `Research job not found` error as a nonexistent ID. Failures after job creation appear in job status with a safe error message; failed jobs have no report. A timeout suggests quick mode or fewer companies. Do not repeatedly resubmit a failed job without checking its error.
 
 Transport failures are separate: missing/invalid bearer credentials return HTTP 401, missing server authentication configuration returns 503, and rate/concurrency limits return 429 with `Retry-After`. The HTTP middleware defaults to 60 requests per minute per owner and four concurrent requests per process; poll with a delay rather than a tight loop.
+
+---
+
+## Fact tools
+
+Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. They need the same `QUANT_RESEARCH_ENABLED=1` and bearer authentication as the research tools, use the research database (`QUANT_RESEARCH_DB`), and are not available to the internal Codex agents. Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](fact-contract.md) for the objects and check order.
+
+| Tool | Params | Returns |
+|---|---|---|
+| `record_fact` | `fact` object **required**, `snapshot` object, `job_id` | The stored fact view (as `get_fact`) with `recorded: true` |
+| `get_fact` | `fact_id` **required** | `fact` (raw value/unit, scale, currency, period, basis, `available_at`, source locator), `snapshot`, `normalized_value`, `missing_reason` |
+| `calculate_metric` | `operation` (`ratio` \| `difference` \| `pct_change`) **required**, `fact_ids` (exactly two) **required**, `as_of`, `fx_rates`, `fx_rate_source`, `fx_rate_as_of`, `job_id`, `save` (default true) | A calculation: `value` (decimal string), `output_unit`, `inputs` echoing each fact's original value and unit beside its normalized value, `checks_passed`, `warnings` |
+| `compare_periods` | `old_fact_id`, `new_fact_id` **required**, plus the same optional params | `{"pct_change": ..., "difference": ...}` calculations |
+| `get_run_evidence` | `job_id` **required** | Evidence, source retrievals and counts, claims, verification basis, execution trace, plus linked `facts`, `calculations` and `fact_coverage` |
+
+**Recording is not verification.** `record_fact` validates shape, units and consistency, not truth against the source, so every fact is stored `extraction_status: "unverified"`; supplying `"verified"` is rejected. A fact without a source snapshot (`id` equal to `fact.source_id`, aware `retrieved_at`) is refused with `insufficient_evidence`. `value` is a decimal string in `scale` units (`ones`, `thousand`, `lakh`, `million`, `crore`, `billion`); floats are rejected. Keep the source's own number and unit in `raw_value`/`raw_unit`. A confirmed zero is a value (`"0"`); an unknown value is `null` and requires `missing_reason`, and is never read as zero. Facts are immutable per ID.
+
+**`job_id`.** On `record_fact`, `calculate_metric` and `compare_periods`, `job_id` is a caller-chosen label that groups the fact or calculation for `get_run_evidence`; it is not verified to be an existing research job. Labels are stored under the caller's own owner scope, so linking to a nonexistent or another owner's job ID never exposes data to anyone else.
+
+**Timestamps.** `as_of`, `fx_rate_as_of`, `available_at` and snapshot times are ISO-8601 with an explicit offset (`2025-05-11T00:00:00+05:30` or `...Z`); naive timestamps, date-only strings and values outside the supported range are rejected (`as_of` is normalized to UTC). With `as_of`, any fact not provably public by then (`available_at` later, or unknown) is refused with `not_available_as_of`.
+
+**Currency.** Monetary operands in different currencies need explicit rates: `fx_rates` such as `{"USD->INR": "83.5"}` (decimal strings), with `fx_rate_source` and `fx_rate_as_of`. No rate is ever assumed, and inverse rates are not derived.
+
+**Errors.** Contract refusals return `{"error": <message>, "code": <code>, "details": {...}}` with no value; `details` names the offending fact IDs. Codes: `basis_mismatch`, `period_mismatch`, `fx_required`, `not_available_as_of`, `insufficient_evidence`, `unit_mismatch`, `entity_mismatch`. The provider codes `provider_rate_limited`, `provider_auth_failed` and `provider_unavailable` are reserved: these tools configure no provider. Malformed input (invalid fact, wrong `fact_ids` count, unknown `operation`, naive timestamp, oversized input) returns `{"error": ...}` without `code`. Inputs are bounded: IDs at most 200 characters, strings at most 2,000, at most 200 values and 3 levels of nesting per object, at most 20 FX rates.
+
+`get_run_evidence` report sections (`evidence`, `source_retrievals`, `retrieval_counts`, `claims`, `verified_claim_ids`, `verification_basis`, `execution_trace`, `warnings`) are `null` and `report_available` is `false` until the job is completed. Verification there is a model review, not independent confirmation.
 
 ---
 

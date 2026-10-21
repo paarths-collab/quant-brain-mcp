@@ -6,7 +6,7 @@ Build Quant Brain into an open-source research desk for India, the US, and other
 
 ## Current baseline
 
-The project exposes 29 outer MCP tools and 21 private read-only research tools. Its six research roles are lead, company researcher, quant analyst, skeptic, auditor, and synthesizer. Company and quant research can run in parallel; later review stages depend on those results. Separate research jobs currently execute one at a time.
+The project exposes 34 outer MCP tools and 21 private read-only research tools. Its six research roles are lead, company researcher, quant analyst, skeptic, auditor, and synthesizer. Company and quant research can run in parallel; later review stages depend on those results. Separate research jobs currently execute one at a time.
 
 The Codex runtime supports web search and restricted calculation tools. Browser control is disabled. Research jobs are NSE-only; individual market tools can use other provider-supported symbols. Evidence verification is model review, not independent proof of every claim. There is no broker live-feed integration or automated trading.
 

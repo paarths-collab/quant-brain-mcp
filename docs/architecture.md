@@ -16,7 +16,7 @@ flowchart TB
     Client["Claude or another MCP client"]
     subgraph Outer["Outer server: render_app:app · port 8000"]
         Auth["Bearer authentication<br/>owner identity and request limits"]
-        Public["29 public MCP tools<br/>25 analysis/alert tools + 4 research tools"]
+        Public["34 public MCP tools<br/>25 analysis/alert tools + 4 research tools + 5 fact tools"]
         Jobs["Research service<br/>one job worker and bounded queue"]
     end
     subgraph Local["Same-host research runtime: workstation or VPS"]
@@ -188,7 +188,7 @@ The latest auditor's assessment bounds the final report. Missing audit support, 
 
 Before each auditor pass, the server retrieves up to six unique official sources per job, two at a time. The initial allowlist covers NSE, BSE, SEBI, RBI, TCS, Infosys, Reliance and SEC domains. Retrieval validates public DNS addresses, pins the TLS connection to a checked address, and revalidates redirects. It forwards no application credentials or environment proxies. A whole-fetch worker has a 26-second deadline; network content is limited to 2 MiB. PDF parsing occurs in a separate resource-limited process (10 seconds, first 20 pages, at most 16,000 characters; CPU and Linux memory limits). Scanned PDFs requiring OCR, blocked sites, larger files and other domains remain explicit gaps. Cancellation can leave a bounded worker finishing until its deadline.
 
-`source_retrievals` retains server-owned retrieval times, document hashes, extracted text, truncation and failures separately from model-authored evidence. Explicit HTML publication metadata is labeled `publisher_metadata`; missing or conflicting dates remain null, and PDF creation dates are not treated as publication dates. Retrieved text does not establish that a claim is true. `execution_status` distinguishes `observed_calls_passed`, `partial_failure` and `not_observed`; tool payload errors count even when transport succeeds. Failed calls or failed cited retrievals lower confidence to low and prevent a supported outcome. Unknown source dates and unavailable official text prevent high confidence. Server-enforced summary wording reflects these downgrades; original model prose remains in `agent_findings`.
+`source_retrievals` retains server-owned retrieval times, document hashes, extracted text, truncation and failures separately from model-authored evidence. Explicit HTML publication metadata is labeled `publisher_metadata`; missing or conflicting dates remain null, and PDF creation dates are not treated as publication dates. Retrieved text does not establish that a claim is true. `execution_status` distinguishes `observed_calls_passed`, `partial_failure` and `not_observed`; tool payload errors count even when transport succeeds. Failed calls or failed cited retrievals lower confidence to low and prevent a supported outcome. Unknown source dates, and any cited web source without server-retrieved text (including one with no retrieval record), prevent high confidence. Server-enforced summary wording reflects these downgrades; original model prose remains in `agent_findings`.
 
 ## Data and calculation conventions
 
@@ -224,7 +224,7 @@ The research execution trace is separate from tool telemetry. It is saved with a
 
 ```text
 render_app.py              Outer authenticated ASGI app and server lifecycle
-fastmcp_server.py          29 public tools, health/metrics routes, bounded dispatch
+fastmcp_server.py          34 public tools, health/metrics routes, bounded dispatch
 internal_app.py            Restricted 21-tool internal MCP
 research_cli.py            Codex login and authentication-readiness helper
 core/
