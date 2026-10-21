@@ -270,6 +270,64 @@ def test_missing_publication_dates_and_unfetched_sources_prevent_high_confidence
     assert report.source_retrievals["company_e1"]["status"] == "not_attempted"
 
 
+class _DatedHighConfidence(FakeRuntime):
+    source_type = "company"
+
+    async def run(self, role, prompt):
+        result = await super().run(role, prompt)
+        if role == "company":
+            result["evidence"] = [{**EVIDENCE, "source_type": self.source_type, "published_at": "2026-01-01T09:00:00Z"}]
+        if role in ("auditor", "synthesizer"):
+            result["confidence"] = "high"
+        return result
+
+
+def test_cited_web_source_without_retrieval_record_prevents_high_confidence(monkeypatch):
+    import core.research_workflow as workflow
+    async def retrieve(evidence, cache):
+        return {e.id: {"status": "retrieved"} for e in evidence if e.source_type == "company"}
+    monkeypatch.setattr(workflow, "retrieve_sources", retrieve)
+    control = asyncio.run(run_research("Investigate", runtime=_DatedHighConfidence()))
+    assert control.confidence == "high"
+    assert not any("lacks server-retrieved text" in warning for warning in control.warnings)
+
+    runtime = _DatedHighConfidence()
+    runtime.source_type = "news"
+    report = asyncio.run(run_research("Investigate", runtime=runtime))
+    assert report.source_retrievals == {}
+    assert report.confidence == "moderate"
+    assert report.outcome == "supported"
+    assert any("lacks server-retrieved text: company_e1" in warning for warning in report.warnings)
+    # No retrieval record is a weaker state than a failed retrieval.
+    assert not any("Server source retrieval failed" in warning for warning in report.warnings)
+    assert not report.summary.startswith("Partial research")
+    assert report.summary.startswith("Research outcome: supported; confidence: moderate.")
+
+
+def test_cited_tool_urn_without_retrieval_record_does_not_prevent_high_confidence(monkeypatch):
+    import core.research_workflow as workflow
+    async def retrieve(evidence, cache):
+        return {e.id: {"status": "retrieved"} for e in evidence if e.source_type == "company"}
+    monkeypatch.setattr(workflow, "retrieve_sources", retrieve)
+    tool = {**EVIDENCE, "id": "quant_e1", "url": "urn:tool:quant_internal:get_quote",
+            "source_type": "market_data", "published_at": "2026-01-01T09:00:00Z"}
+    tool_claim = {**CLAIM, "id": "company_c1", "evidence_ids": ["company_e1", "quant_e1"]}
+
+    class WithToolEvidence(_DatedHighConfidence):
+        async def run(self, role, prompt):
+            result = await super().run(role, prompt)
+            if role == "company":
+                result["evidence"] = [*result["evidence"], tool]
+                result["claims"] = [tool_claim]
+            if role == "synthesizer":
+                result["claims"] = [tool_claim]
+            return result
+    report = asyncio.run(run_research("Investigate", runtime=WithToolEvidence()))
+    assert "quant_e1" not in report.source_retrievals
+    assert report.confidence == "high"
+    assert not any("lacks server-retrieved text" in warning for warning in report.warnings)
+
+
 @pytest.mark.parametrize("limitation", ["correction", "tool_failure", "audit_confidence", "audit_outcome", "missing_source"])
 def test_downgraded_summary_does_not_repeat_superseded_model_conclusion(monkeypatch, limitation):
     import core.research_workflow as workflow

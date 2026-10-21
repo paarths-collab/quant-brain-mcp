@@ -36,8 +36,10 @@ def evaluate_report(
     """Return a JSON-safe scorecard for one completed research report.
 
     A missing denominator is reported as ``None`` instead of a perfect zero or
-    one. Label-based metrics cover only IDs present in ``labels`` and publish
-    the sample size beside every score.
+    one. ``retrieved_source_coverage`` counts every cited web source, including
+    those without a retrieval record; ``attempted_source_success_rate`` covers
+    only sources whose retrieval was attempted. Label-based metrics cover only
+    IDs present in ``labels`` and publish the sample size beside every score.
     """
     parsed = report if isinstance(report, ResearchReport) else ResearchReport.model_validate(report)
     judged = labels if isinstance(labels, BenchmarkLabels) else BenchmarkLabels.model_validate(labels or {})
@@ -50,9 +52,23 @@ def evaluate_report(
     calculations = [claim for claim in claims if claim.kind == "calculation"]
     verified = set(parsed.verified_claim_ids)
 
-    retrieval_records = [parsed.source_retrievals.get(item.id) for item in web_evidence]
-    retrieval_records = [record for record in retrieval_records if record is not None]
-    retrieved = sum(record.get("status") == "retrieved" for record in retrieval_records)
+    # Every cited web source stays in the denominator. Sources that never get a
+    # retrieval record (news, market data, other) are not retrieved text either.
+    retrieval_counts = {
+        "cited_web_sources": len(web_evidence), "retrieved": 0, "failed": 0,
+        "not_attempted": 0, "no_retrieval_record": 0,
+    }
+    for item in web_evidence:
+        record = parsed.source_retrievals.get(item.id)
+        status = None if record is None else record.get("status")
+        if record is None:
+            retrieval_counts["no_retrieval_record"] += 1
+        elif status in ("retrieved", "failed"):
+            retrieval_counts[status] += 1
+        else:
+            retrieval_counts["not_attempted"] += 1
+    retrieved = retrieval_counts["retrieved"]
+    attempted = retrieved + retrieval_counts["failed"]
 
     tool_events = [
         event
@@ -84,7 +100,9 @@ def evaluate_report(
         "verified_claim_coverage": _ratio(sum(claim.id in verified for claim in claims), len(claims)),
         "calculation_method_coverage": _ratio(sum(bool(claim.method) for claim in calculations), len(calculations)),
         "publication_date_coverage": _ratio(sum(item.published_at is not None for item in web_evidence), len(web_evidence)),
-        "retrieved_source_coverage": _ratio(retrieved, len(retrieval_records)),
+        "retrieved_source_coverage": _ratio(retrieved, len(web_evidence)),
+        "attempted_source_success_rate": _ratio(retrieved, attempted),
+        "source_retrieval_counts": retrieval_counts,
         "tool_call_success_rate": _ratio(successful_tools, len(tool_events)),
         "failed_source_citation_rate": _ratio(
             sum(
@@ -110,7 +128,7 @@ def evaluate_report(
         "estimated_cost_usd": None if estimated_cost_usd is None else round(float(estimated_cost_usd), 6),
     }
     return {
-        "metric_version": "1.0",
+        "metric_version": "1.1",
         "automatic": automatic,
         "adjudicated": adjudicated,
         "operations": operations,

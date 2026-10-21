@@ -229,11 +229,15 @@ async def run_research(
     cited_ids = {eid for claim in selected for eid in claim.evidence_ids}
     missing_dates = [e.id for e in evidence.values() if e.id in cited_ids and e.published_at is None and not str(e.url).startswith("urn:")]
     failed_sources = [eid for eid, record in source_retrievals.items() if record.get("status") == "failed"]
-    unavailable = [eid for eid in cited_ids if eid in source_retrievals and source_retrievals[eid].get("status") != "retrieved"]
+    # A cited web source with no retrieval record has no server-retrieved text
+    # either, but it is not a failed retrieval: only status "failed" is that.
+    unavailable = [e.id for e in evidence.values() if e.id in cited_ids
+                   and (e.id in source_retrievals or str(e.url).startswith(("http://", "https://")))
+                   and source_retrievals.get(e.id, {}).get("status") != "retrieved"]
     if failed_sources:
         warnings.append("Server source retrieval failed for evidence: " + ", ".join(sorted(failed_sources)) + ". See source_retrievals for reasons; model excerpts are not retrieved document proof.")
     if unavailable:
-        warnings.append("Cited official evidence lacks server-retrieved text: " + ", ".join(sorted(unavailable)) + ". Audit remains model review.")
+        warnings.append("Cited web evidence lacks server-retrieved text: " + ", ".join(sorted(unavailable)) + ". Audit remains model review.")
     if missing_dates:
         warnings.append("Publication dates are unknown for cited evidence: " + ", ".join(sorted(missing_dates)) + ". Retrieval time must not be used as publication time.")
     if unavailable or missing_dates:
