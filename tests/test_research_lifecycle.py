@@ -313,7 +313,8 @@ def test_provider_failure_is_a_failed_tool_call_never_a_zero_or_empty_success(ma
     assert [c["outcome"] for c in offline.market.calls] == ["error"]
     assert_no_calculation_in(report)
     assert report.execution_trace[0]["tool_events"] == [
-        {"type": "mcpToolCall", "server": "quant_internal", "tool": "analyze_momentum", "status": "completed", "has_error": True}]
+        {"type": "mcpToolCall", "server": "quant_internal", "tool": "analyze_momentum", "status": "completed",
+         "has_error": True, "error_type": "provider_error"}]
     assert report.execution_status == "partial_failure"
     assert (report.outcome, report.confidence) == ("mixed", "low")
     assert report.summary.startswith("Partial research")
@@ -331,10 +332,12 @@ def test_valid_empty_market_data_is_reported_as_empty_not_as_a_provider_failure(
     assert any("valid but empty price history (0 rows) for TCS.NS" in w for w in report.warnings)
     assert not any("provider failed" in w.lower() for w in report.warnings)
     assert (report.outcome, report.confidence) == ("mixed", "low")
-    # Current production behaviour, pinned on purpose: the runtime's payload classifier flags the
-    # per-indicator error an empty frame produces, so execution_trace cannot tell "empty" from
-    # "provider failed"; only the (model-authored) warnings can. See the report to the maintainers.
-    assert report.execution_trace[0]["tool_events"][0]["has_error"] is True
+    # The empty answer is an error object with error_type "no_data" (per-indicator, from run_group),
+    # so has_error stays True but the trace tells it apart from a provider failure.
+    # FakeMarketData hands back the classified outcome directly, so it does not exercise the
+    # real per-ticker probe; tests/test_market_data_outcomes.py covers that.
+    event = report.execution_trace[0]["tool_events"][0]
+    assert event["has_error"] is True and event["error_type"] == "no_data"
     assert report.execution_status == "partial_failure"
 
 

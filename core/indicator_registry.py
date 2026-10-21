@@ -120,22 +120,34 @@ def run_group(
 
     df, err = data_loader.fetch_data(ticker, period=period)
     if err:
-        return {
+        failure = {
             "ticker": ticker,
             "group": group,
-            "error": err,
+            "error": str(err),
             "indicators": {},
             "unknown_indicators": unknown,
         }
+        error_type = getattr(err, "error_type", None)
+        if error_type is not None:  # omitted, not invented, when the fetch could not classify it
+            failure["error_type"] = error_type
+        return failure
 
     results: dict[str, object] = {}
-    metadata = history_metadata(df, period)
+    metadata = history_metadata(df, period) if df is not None else {}
+    has_rows = df is not None and not df.empty
+    no_data_message = f"no price data returned for {ticker}/{period}"
     calculations = {}
     for key in selected:
         module_path, func_name = available[key]
         try:
             func = _resolve(module_path, func_name)
             calculations[key] = indicator_metadata(key, func)
+            if not has_rows:
+                # The provider answered with zero rows: say so, rather than letting
+                # the indicator fail on a None/empty frame.
+                results[key] = {"error": no_data_message, "error_type": "no_data"}
+                calculations[key]["status"] = "error"
+                continue
             results[key] = serialize_output(func(df))
             count = finite_value_count(results[key])
             calculations[key]["finite_output_values"] = count

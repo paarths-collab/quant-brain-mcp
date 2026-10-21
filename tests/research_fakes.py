@@ -71,9 +71,10 @@ class FakeMarketData:
         ticker = ticker.strip().upper()
         mode = self.modes.get(ticker, self.mode)
         if period not in data_loader.VALID_PERIODS:
-            result, outcome = {"error": f"Invalid period '{period}'."}, "error"
+            result, outcome = {"error": f"Invalid period '{period}'.", "error_type": "invalid_input"}, "error"
         elif mode == "provider_error":
-            result, outcome = {"error": f"Failed to fetch data for {ticker}: provider failed"}, "error"
+            result, outcome = {"error": f"Failed to fetch data for {ticker}: provider failed",
+                               "error_type": "provider_error"}, "error"
         elif mode == "empty":
             result = pd.DataFrame({c: pd.Series(dtype=float) for c in ("Open", "High", "Low", "Close", "Volume")},
                                   index=pd.DatetimeIndex([]))
@@ -326,14 +327,18 @@ class ScriptedRuntime:
     def _quant(self, tickers):
         """REAL RSI via the repo's indicator code over FakeMarketData; cited as tool evidence."""
         from core.indicator_registry import run_group
-        from core.research_runtime import _payload_has_error
+        from core.research_runtime import _classified_error_type, _payload_error_types, _payload_has_error
 
         evidence, claims, warnings, events = [], [], [], []
         for ticker in tickers:
             payload = run_group("momentum", ticker, ["rsi"], period="1y")
-            # Same classification production applies to MCP tool results.
-            events.append({"type": "mcpToolCall", "server": "quant_internal", "tool": "analyze_momentum",
-                           "status": "completed", "has_error": _payload_has_error(payload)})
+            # Same classification production applies to MCP tool results (has_error and error_type).
+            event = {"type": "mcpToolCall", "server": "quant_internal", "tool": "analyze_momentum",
+                     "status": "completed", "has_error": _payload_has_error(payload)}
+            classified = _classified_error_type(_payload_error_types(payload))
+            if classified is not None:
+                event["error_type"] = classified
+            events.append(event)
             rsi = payload.get("indicators", {}).get("rsi")
             metadata = payload.get("metadata", {})
             if "error" in payload:

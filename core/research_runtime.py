@@ -58,17 +58,22 @@ def _execution_events(result) -> list[dict]:
             status = getattr(status, "value", status)
             tool_result = getattr(item, "result", None)
             payload = getattr(tool_result, "structured_content", None)
-            has_payload_error = _payload_has_error(payload)
+            error_types = _payload_error_types(payload)
             for block in getattr(tool_result, "content", ()):
                 text = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
                 if isinstance(text, str):
                     try:
-                        has_payload_error |= _payload_has_error(json.loads(text))
+                        error_types += _payload_error_types(json.loads(text))
                     except (ValueError, TypeError):
                         pass
-            events.append({"type": "mcpToolCall", "server": "quant_internal", "tool": item.tool,
-                           "status": status if status in {"completed", "failed", "inProgress"} else "unknown",
-                           "has_error": getattr(item, "error", None) is not None or has_payload_error})
+            has_error = getattr(item, "error", None) is not None or bool(error_types)
+            event = {"type": "mcpToolCall", "server": "quant_internal", "tool": item.tool,
+                     "status": status if status in {"completed", "failed", "inProgress"} else "unknown",
+                     "has_error": has_error}
+            classified = _classified_error_type(error_types)
+            if classified is not None:
+                event["error_type"] = classified
+            events.append(event)
         elif kind == "webSearch":
             events.append({"type": "webSearch"})
     return events
@@ -87,6 +92,37 @@ def _payload_has_error(payload) -> bool:
     if isinstance(payload, list):
         return any(_payload_has_error(value) for value in payload)
     return False
+
+
+def _payload_error_types(payload) -> list:
+    """One entry per error object in a tool payload (same test as _payload_has_error).
+
+    Each entry is that object's string error_type, or None when it carries none.
+    """
+    found: list = []
+    if isinstance(payload, dict):
+        if payload.get("error") or payload.get("isError") is True:
+            error_type = payload.get("error_type")
+            found.append(error_type if isinstance(error_type, str) else None)
+        for value in payload.values():
+            found += _payload_error_types(value)
+    elif isinstance(payload, list):
+        for value in payload:
+            found += _payload_error_types(value)
+    return found
+
+
+_CLASSIFIED_ERROR_TYPES = frozenset({"no_data", "provider_error", "invalid_input"})
+
+
+def _classified_error_type(found: list):
+    """The event's error_type: only when every error object carries one whitelisted label and they all agree.
+
+    Unknown strings, unclassified errors and mixed sets return None, so the caller omits the key.
+    """
+    if found and all(item in _CLASSIFIED_ERROR_TYPES for item in found) and len(set(found)) == 1:
+        return found[0]
+    return None
 
 
 class CodexResearchRuntime:
