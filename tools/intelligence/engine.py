@@ -115,7 +115,9 @@ def get_quant_analysis(df: pd.DataFrame, benchmark_ticker: str = "^NSEI") -> dic
 
     covariance = np.cov(asset_returns, bench_returns)[0][1]
     variance = float(np.var(bench_returns))
-    beta = float(covariance / variance) if variance > 0 else 0.0
+    if not variance > 0:
+        raise ValueError("Benchmark has zero variance; beta undefined")
+    beta = float(covariance / variance)
 
     # ADX proxy supports regime detection when Hurst is noisy.
     adx_df = ta.adx(df["High"], df["Low"], df["Close"], length=14)

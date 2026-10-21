@@ -32,7 +32,11 @@ def calculate_alpha_metrics(stock_df: pd.DataFrame, benchmark_ticker: str = "^NS
 
     matrix = np.cov(combined["stock"], combined["bench"])
     bench_var = float(matrix[1, 1])
-    beta = float(matrix[0, 1] / bench_var) if bench_var > 0 else 0.0
+    if not bench_var > 0:
+        # A flat benchmark leaves beta undefined; 0.0 would read as a real beta
+        # and make alpha equal the full stock return.
+        return {"error": "Benchmark has zero variance; beta undefined"}
+    beta = float(matrix[0, 1] / bench_var)
 
     stock_ann_ret = float(combined["stock"].mean() * 252)
     bench_ann_ret = float(combined["bench"].mean() * 252)

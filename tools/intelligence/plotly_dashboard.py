@@ -382,8 +382,16 @@ def build_chart_pack(
             ("max_drawdown_pct", "Max Drawdown %"),
             ("var_95_pct", "VaR 95%"),
         ]:
+            # Unavailable VaR is None, not 0: skip the trace rather than plot a fake zero.
+            if col == "var_95_pct" and compare_df[col].isna().all():
+                continue
             fig_compare.add_trace(go.Bar(name=label, x=compare_df["method"], y=compare_df[col]))
         fig_compare.update_layout(title="Optimization Method Comparison", barmode="group")
+        if compare_df["var_95_pct"].isna().all():
+            fig_compare.add_annotation(
+                text="VaR 95% unavailable: risk analysis could not be computed",
+                xref="paper", yref="paper", x=0.5, y=1.0, showarrow=False,
+            )
         charts["optimization_comparison_bars"] = _to_plotly_json(fig_compare)
 
         fig_scatter = px.scatter(
@@ -547,24 +555,31 @@ def build_chart_pack(
                 fig_beta.update_layout(title=f"Rolling Beta vs {benchmark}")
                 charts["rolling_beta"] = _to_plotly_json(fig_beta)
 
-                quant = get_quant_analysis(stock_df, benchmark_ticker=benchmark)
+                try:
+                    quant = get_quant_analysis(stock_df, benchmark_ticker=benchmark)
+                except ValueError as exc:
+                    quant = {}
+                    warnings.append(f"Quant analysis failed for {stock_ticker}: {exc}")
                 alpha = calculate_alpha_metrics(stock_df, benchmark_ticker=benchmark)
 
-                bench_ann = float(combo["bench"].mean() * 252)
-                beta_val = float(alpha.get("beta", 0.0)) if isinstance(alpha, dict) else 0.0
-                alpha_val = float(alpha.get("alpha_annualized", 0.0)) if isinstance(alpha, dict) else 0.0
-                contrib = [bench_ann, beta_val * bench_ann, alpha_val]
-                fig_wf = go.Figure(
-                    go.Waterfall(
-                        name="Alpha Decomposition",
-                        orientation="v",
-                        measure=["relative", "relative", "total"],
-                        x=["Benchmark Return", "Beta Contribution", "Alpha"],
-                        y=contrib,
+                if isinstance(alpha, dict) and "error" not in alpha:
+                    bench_ann = float(combo["bench"].mean() * 252)
+                    beta_val = float(alpha.get("beta", 0.0))
+                    alpha_val = float(alpha.get("alpha_annualized", 0.0))
+                    contrib = [bench_ann, beta_val * bench_ann, alpha_val]
+                    fig_wf = go.Figure(
+                        go.Waterfall(
+                            name="Alpha Decomposition",
+                            orientation="v",
+                            measure=["relative", "relative", "total"],
+                            x=["Benchmark Return", "Beta Contribution", "Alpha"],
+                            y=contrib,
+                        )
                     )
-                )
-                fig_wf.update_layout(title="Alpha Decomposition Waterfall")
-                charts["alpha_decomposition_waterfall"] = _to_plotly_json(fig_wf)
+                    fig_wf.update_layout(title="Alpha Decomposition Waterfall")
+                    charts["alpha_decomposition_waterfall"] = _to_plotly_json(fig_wf)
+                else:
+                    warnings.append(f"Alpha decomposition skipped for {stock_ticker}: {alpha.get('error') if isinstance(alpha, dict) else alpha}")
 
                 hurst = _rolling_hurst(close)
                 if not hurst.empty:

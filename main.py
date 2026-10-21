@@ -136,12 +136,23 @@ def _infer_benchmark_ticker(symbol: str) -> str:
     return "^GSPC"
 
 
-def _to_float_pct(value, default: float = 0.0) -> float:
+def _to_float_pct(value, default: float | None = 0.0) -> float | None:
     """Parse a value like '-2.50%' into -2.50. Returns `default` on failure."""
     try:
         return float(str(value).replace("%", "").strip())
     except Exception:
         return default
+
+
+def _finite_or_none(value) -> float | None:
+    """Coerce to float; missing, unparseable or non-finite values become None (never 0.0)."""
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
 
 
 def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benchmark):
@@ -156,7 +167,9 @@ def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benc
     analysis fails (insufficient history, benchmark fetch error, etc.) are
     still reported in per_ticker with their error, but excluded from the
     blend; blend weights are renormalized over the tickers that succeeded.
-    blended is None only when every held ticker's analysis failed.
+    blended is None only when every held ticker's analysis failed. Each
+    blended metric is further renormalized over the tickers that actually
+    report it (see `metric_coverage`); a metric no ticker reports is None.
     """
     from core.data_loader import fetch_data
     from tools.intelligence.alpha_engine import calculate_alpha_metrics
@@ -195,13 +208,27 @@ def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benc
     if not usable or total_weight <= 0:
         return per_ticker, None
 
-    def _weighted_avg(values):
-        return sum(e["weight"] * v for e, v in zip(usable, values)) / total_weight
+    def _blend(extract, ndigits):
+        """Weighted average over tickers that HAVE the metric (weights renormalized).
 
-    var_pcts = [_to_float_pct(e["quant_analysis"].get("one_day_var_95")) for e in usable]
-    betas = [float(e["alpha_analysis"].get("beta", 0.0)) for e in usable]
-    alphas = [float(e["alpha_analysis"].get("alpha_annualized", 0.0)) for e in usable]
-    r_squareds = [float(e["alpha_analysis"].get("r_squared", 0.0)) for e in usable]
+        A missing/unparseable metric is None, never 0.0: a confirmed 0.0 still
+        counts, but an absent one must not dilute the blend or masquerade as
+        zero risk. Returns (value | None, tickers that contributed).
+        """
+        pairs = [(e, extract(e)) for e in usable]
+        pairs = [(e, v) for e, v in pairs if v is not None]
+        metric_weight = sum(e["weight"] for e, _ in pairs)
+        if not pairs or metric_weight <= 0:
+            return None, []
+        value = sum(e["weight"] * v for e, v in pairs) / metric_weight
+        return round(value, ndigits), [e["ticker"] for e, _ in pairs]
+
+    var_pct, var_tickers = _blend(
+        lambda e: _finite_or_none(_to_float_pct(e["quant_analysis"].get("one_day_var_95"), default=None)), 2
+    )
+    beta, beta_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("beta")), 3)
+    alpha, alpha_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("alpha_annualized")), 4)
+    r_squared, r2_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("r_squared")), 3)
 
     from collections import Counter
 
@@ -209,13 +236,19 @@ def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benc
     dominant_regime = Counter(regimes).most_common(1)[0][0] if regimes else None
 
     blended = {
-        "one_day_var_95_pct": round(_weighted_avg(var_pcts), 2),
-        "beta": round(_weighted_avg(betas), 3),
-        "alpha_annualized": round(_weighted_avg(alphas), 4),
-        "r_squared": round(_weighted_avg(r_squareds), 3),
+        "one_day_var_95_pct": var_pct,
+        "beta": beta,
+        "alpha_annualized": alpha,
+        "r_squared": r_squared,
         "dominant_regime": dominant_regime,
         "coverage_weight": round(total_weight, 4),
         "tickers_used": [e["ticker"] for e in usable],
+        "metric_coverage": {
+            "one_day_var_95_pct": var_tickers,
+            "beta": beta_tickers,
+            "alpha_annualized": alpha_tickers,
+            "r_squared": r2_tickers,
+        },
     }
     return per_ticker, blended
 
@@ -354,28 +387,66 @@ def run_generate_optimized_verdict(
         alpha_value = blended_intel["alpha_annualized"] if blended_intel else None
         beta_value = blended_intel["beta"] if blended_intel else None
         r_squared = blended_intel["r_squared"] if blended_intel else None
-        one_day_var_pct = blended_intel["one_day_var_95_pct"] if blended_intel else 0.0
+        # Missing risk is NOT zero risk: None propagates so no capital-at-risk
+        # figure or capital plan is invented when VaR could not be computed.
+        one_day_var_pct = blended_intel["one_day_var_95_pct"] if blended_intel else None
+        risk_available = one_day_var_pct is not None
+        risk_unavailable_reason = None
+        if not risk_available:
+            if blended_intel:
+                risk_unavailable_reason = (
+                    f"1-day VaR was not reported by any of {len(blended_intel['tickers_used'])} analyzed held ticker(s)"
+                )
+            elif per_ticker_intel:
+                risk_unavailable_reason = (
+                    f"portfolio intelligence failed for "
+                    f"{len(per_ticker_intel)} of {len(per_ticker_intel)} held ticker(s)"
+                )
+            else:
+                risk_unavailable_reason = "no held ticker produced portfolio intelligence (0 tickers analyzed)"
 
         # Verdict is based exclusively on held-out performance. Full-history
         # alpha/risk diagnostics are descriptive and never upgrade this label.
         strategic_verdict = backtest_verdict
 
-        capital_at_risk = abs(one_day_var_pct) / 100 * float(amount)
-        capital_plan = "LUMP_SUM_ACCEPTABLE"
-        if float(amount) <= 5000 and capital_at_risk > (0.025 * float(amount)):
-            capital_plan = "SIP_PREFERRED"
+        capital_at_risk = None
+        capital_plan = "UNDETERMINED_RISK_UNAVAILABLE"
+        if risk_available:
+            capital_at_risk = abs(one_day_var_pct) / 100 * float(amount)
+            capital_plan = "LUMP_SUM_ACCEPTABLE"
+            if float(amount) <= 5000 and capital_at_risk > (0.025 * float(amount)):
+                capital_plan = "SIP_PREFERRED"
 
-        factor_exposure = "SYSTEMATIC_BETA"
-        if isinstance(alpha_value, (int, float)) and alpha_value > 0.05:
-            factor_exposure = "IDIOSYNCRATIC_ALPHA"
+        factor_exposure = "UNKNOWN"
+        if isinstance(alpha_value, (int, float)):
+            factor_exposure = "IDIOSYNCRATIC_ALPHA" if alpha_value > 0.05 else "SYSTEMATIC_BETA"
 
         risk_flags = []
         if isinstance(beta_value, (int, float)) and beta_value > 1.5:
             risk_flags.append("High systematic sensitivity (beta > 1.5)")
         if isinstance(r_squared, (int, float)) and r_squared > 0.9:
             risk_flags.append("Closet indexer risk (R-squared > 0.9)")
-        if one_day_var_pct < -3.0:
+        if risk_available and one_day_var_pct < -3.0:
             risk_flags.append("Tail risk elevated (95% 1-day VaR below -3%)")
+        if not risk_available:
+            risk_flags.append(
+                f"Risk analysis unavailable: {risk_unavailable_reason}; no capital-at-risk figure is implied"
+            )
+
+        # Partial coverage: VaR may come from only some of the analyzed tickers.
+        var_coverage = None
+        if risk_available:
+            analyzed = list(blended_intel["tickers_used"])
+            coverage = blended_intel.get("metric_coverage")
+            # A blend without per-metric coverage predates it: every analyzed ticker counted.
+            var_tickers = analyzed if coverage is None else list(coverage.get("one_day_var_95_pct") or [])
+            analyzed_weight = sum(e["weight"] for e in per_ticker_intel if e["ticker"] in analyzed)
+            used_weight = sum(e["weight"] for e in per_ticker_intel if e["ticker"] in var_tickers)
+            var_coverage = {
+                "tickers_used": var_tickers,
+                "tickers_analyzed": analyzed,
+                "weight_share": round(used_weight / analyzed_weight, 4) if analyzed_weight > 0 else None,
+            }
 
         reasoning = (
             f"Chronological holdout evaluation ({opt_key.upper()}, frozen training weights) produced Sharpe {actual_sharpe:.2f}, "
@@ -383,11 +454,18 @@ def run_generate_optimized_verdict(
         )
 
         if blended_intel:
+            def _fmt(value, scale=1.0, suffix=""):
+                return "unavailable" if value is None else f"{value * scale:.2f}{suffix}"
+
+            def _raw(value):
+                return "unavailable" if value is None else value
+
             reasoning += (
                 f" Portfolio-weighted risk (blended across {blended_intel['tickers_used']}, "
                 f"coverage {blended_intel['coverage_weight']*100:.0f}% of allocation): "
-                f"Beta={blended_intel['beta']}, Alpha={blended_intel['alpha_annualized']*100:.2f}%, "
-                f"R-squared={blended_intel['r_squared']}, VaR95={blended_intel['one_day_var_95_pct']:.2f}%, "
+                f"Beta={_raw(blended_intel['beta'])}, Alpha={_fmt(blended_intel['alpha_annualized'], 100, '%')}, "
+                f"R-squared={_raw(blended_intel['r_squared'])}, "
+                f"VaR95={_fmt(blended_intel['one_day_var_95_pct'], 1, '%')}, "
                 f"dominant regime={blended_intel['dominant_regime']}."
             )
             if intel_ticker:
@@ -395,10 +473,23 @@ def run_generate_optimized_verdict(
         elif per_ticker_intel:
             reasoning += " Institutional intelligence unavailable: analysis failed for every held ticker."
 
-        reasoning += (
-            f" Estimated 95% one-day capital-at-risk on notional {amount} is {capital_at_risk:.2f}. "
-            f"Capital plan: {capital_plan}."
-        )
+        if risk_available:
+            reasoning += (
+                f" Estimated 95% one-day capital-at-risk on notional {amount} is {capital_at_risk:.2f}. "
+                f"Capital plan: {capital_plan}."
+            )
+            if set(var_coverage["tickers_used"]) < set(var_coverage["tickers_analyzed"]):
+                share = var_coverage["weight_share"]
+                share_text = "" if share is None else f" (about {share * 100:.0f}% of analyzed allocation weight)"
+                reasoning += (
+                    f" Note: VaR covers only {var_coverage['tickers_used']} of the analyzed "
+                    f"{var_coverage['tickers_analyzed']}{share_text}; the other tickers did not report VaR."
+                )
+        else:
+            reasoning += (
+                f" Risk analysis was unavailable ({risk_unavailable_reason}); "
+                "no capital-at-risk figure or capital plan was derived."
+            )
 
         if risk_flags:
             reasoning += " Risk flags: " + "; ".join(risk_flags) + "."
@@ -433,8 +524,11 @@ def run_generate_optimized_verdict(
             "alpha_analysis": alpha_analysis,
             "factor_exposure": factor_exposure,
             "risk_assessment": {
-                "one_day_var_95_pct": f"{one_day_var_pct:.2f}%",
-                "one_day_var_95_amount": round(capital_at_risk, 2),
+                "status": "available" if risk_available else "unavailable",
+                "reason": risk_unavailable_reason,
+                "var_coverage": var_coverage,
+                "one_day_var_95_pct": f"{one_day_var_pct:.2f}%" if risk_available else None,
+                "one_day_var_95_amount": round(capital_at_risk, 2) if risk_available else None,
                 "capital_plan": capital_plan,
                 "risk_flags": risk_flags,
             },

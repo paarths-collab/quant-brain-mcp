@@ -296,7 +296,11 @@ def find_sector_stock_pipeline(market: str = "india", top_n_sectors: int = 3, to
                 data_trace.append({"stage": "stock", "ticker": ticker, "status": "failed", "error": stock_err})
                 continue
 
-            quant = get_quant_analysis(stock_df, benchmark_ticker=("^NSEI" if ticker.endswith((".NS", ".BO")) else "^GSPC"))
+            try:
+                quant = get_quant_analysis(stock_df, benchmark_ticker=("^NSEI" if ticker.endswith((".NS", ".BO")) else "^GSPC"))
+            except ValueError as exc:
+                data_trace.append({"stage": "stock", "ticker": ticker, "status": "failed", "error": str(exc)})
+                continue
             alpha = calculate_alpha_metrics(stock_df, benchmark_ticker=("^NSEI" if ticker.endswith((".NS", ".BO")) else "^GSPC"))
             stock_candidates.append(
                 {
