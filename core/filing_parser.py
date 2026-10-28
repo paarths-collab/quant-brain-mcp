@@ -1,0 +1,562 @@
+"""Bounded, deterministic document extraction for Indian and US company filings.
+
+No LLM, guessed currency, OCR, cross-filing 'latest' merge or custom XBRL tags.
+Extracted facts remain unverified: source binding is not an audit of the issuer.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
+from decimal import Decimal, localcontext
+from pathlib import Path
+from html.parser import HTMLParser
+from zoneinfo import ZoneInfo
+
+from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
+
+PARSER_VERSION = "3.1"
+MAX_TEXT_BYTES = 20 * 1024 * 1024
+MAX_BYTES = 40 * 1024 * 1024  # PDF acquisition ceiling; text formats retain 20 MiB
+MAX_FACTS = 250
+METRICS = {
+    "revenues": "revenue", "salesrevenuenet": "revenue",
+    "revenuefromcontractwithcustomerexcludingassessedtax": "revenue",
+    "revenuefromcontractwithcustomerincludingassessedtax": "revenue_including_tax",
+    "netincomeloss": "net_income", "profitloss": "net_income",
+    "operatingincomeloss": "operating_income", "assets": "total_assets",
+    "liabilities": "total_liabilities", "stockholdersequity": "stockholders_equity",
+    "cashandcashequivalentsatcarryingvalue": "cash_and_equivalents",
+    "netcashprovidedbyusedinoperatingactivities": "operating_cash_flow",
+    "netcashprovidedbyusedininvestingactivities": "investing_cash_flow",
+    "netcashprovidedbyusedinfinancingactivities": "financing_cash_flow",
+    "researchanddevelopmentexpense": "research_and_development",
+    "grossprofit": "gross_profit", "costofrevenue": "cost_of_revenue",
+    "costofgoodsandservicessold": "cost_of_revenue",
+    "earningspersharebasic": "basic_eps", "earningspersharediluted": "diluted_eps",
+}
+INSTANT_METRICS = {"total_assets", "total_liabilities", "stockholders_equity", "cash_and_equivalents"}
+PER_SHARE_METRICS = {"basic_eps", "diluted_eps"}
+PDF_METRICS = {
+    "revenue from operations": "revenue", "revenues": "revenue", "revenue": "revenue",
+    "net sales": "revenue", "total net sales": "revenue", "total revenue": "revenue",
+    "net income": "net_income", "profit for the year": "net_income",
+    "profit for the period": "net_income", "profit after tax": "profit_after_tax",
+    "operating income": "operating_income", "total assets": "total_assets",
+    "total liabilities": "total_liabilities",
+    "total equity": "stockholders_equity", "cash and cash equivalents": "cash_and_equivalents",
+    "net cash flow from operating activities": "operating_cash_flow",
+    "net cash generated from operating activities": "operating_cash_flow",
+    "net cash provided by operating activities": "operating_cash_flow",
+    "net cash from operating activities": "operating_cash_flow",
+    "net cash flow used in investing activities": "investing_cash_flow",
+    "net cash flow from investing activities": "investing_cash_flow",
+    "net cash flow used in financing activities": "financing_cash_flow",
+    "net cash flow from financing activities": "financing_cash_flow",
+    "research and development expense": "research_and_development",
+    "research and development expenses": "research_and_development",
+    "gross profit": "gross_profit", "cost of revenue": "cost_of_revenue",
+}
+REVENUE_COMPONENTS = {
+    "revenue from sale of products": "revenue_products",
+    "revenue from sale of services": "revenue_services",
+    "other operating revenue": "revenue_other_operating",
+}
+_NUMBER = re.compile(r"(?<![A-Za-z0-9])(?:\(?[-−]?[0-9][0-9,]*(?:\.[0-9]+)?\)?|[—–-])(?![A-Za-z0-9])")
+_MONTHS = "January February March April May June July August September October November December".split()
+_MONTH_RE = "(?:" + "|".join(_MONTHS) + ")"
+
+
+def timestamp(value: str | datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if not isinstance(value, (str, datetime)):
+        raise ValueError("timestamps must be timezone-aware ISO strings or datetimes")
+    parsed = datetime.fromisoformat(value.replace("Z", "+00:00")) if isinstance(value, str) else value
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise ValueError("timestamps must include a timezone")
+    return parsed.astimezone(timezone.utc)
+
+
+def _key(text: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def _json_pairs(pairs):
+    out = {}
+    for key, value in pairs:
+        if key in out: raise ValueError("duplicate JSON keys are ambiguous")
+        out[key] = value
+    return out
+
+
+def _number(raw: str) -> Decimal | None:
+    raw = raw.strip().replace("−", "-")
+    if raw in {"-", "—", "–"}:
+        return None  # a dash is unknown, never an invented zero
+    value = Decimal(raw.replace(",", "").strip("()"))
+    return -abs(value) if raw.startswith("(") else value
+
+
+@dataclass
+class ParsedFiling:
+    snapshot: SourceSnapshot
+    market: str
+    entity_id: str
+    entity_name: str
+    facts: list[FinancialFact] = field(default_factory=list)
+    excerpts: dict[str, str] = field(default_factory=dict)
+    warnings: list[str] = field(default_factory=list)
+    parser: str = ""
+    page_selection: dict = field(default_factory=dict)
+    derivations: dict = field(default_factory=dict)
+
+
+def _add(result: ParsedFiling, *, metric: str, definition: str, value: Decimal | None,
+         raw: str, scale: str, currency: str, start: date, end: date, basis: str,
+         locator: str, excerpt: str, available_at: datetime | None, fiscal: str,
+         period_type: str = "duration", kind: str = "monetary", fiscal_year: int | None = None) -> None:
+    identity = f"{PARSER_VERSION}|{result.snapshot.id}|{result.entity_id}|{metric}|{start}|{end}|{basis}|{currency}|{locator}"
+    fid = "fact-" + hashlib.sha256(identity.encode()).hexdigest()
+    fact = FinancialFact(
+        id=fid, entity_id=result.entity_id, metric=metric, metric_definition=definition,
+        value=value, missing_reason="source displays a dash; no numeric value established" if value is None else None,
+        scale=scale, kind=kind, currency=currency, raw_value=raw,
+        raw_unit=f"{currency}/share" if kind == "per_share" else f"{currency} {scale}",
+        period_start=start, period_end=end, period_type=period_type,
+        fiscal_convention=fiscal, fiscal_year=fiscal_year, basis=basis, available_at=available_at,
+        source_id=result.snapshot.id, source_locator=locator, extraction_status="unverified",
+    )
+    if len(result.facts) >= MAX_FACTS:
+        raise InsufficientEvidence("document exceeds the 250-fact extraction limit; narrow the selected pages or filing")
+    result.facts.append(fact)
+    result.excerpts[fid] = excerpt[:1500]
+
+
+def _pdf_pages(body: bytes, pages: list[int] | None, basis: str | None = None) -> list[dict]:
+    """Untrusted PDF parsing is isolated with fixed CPU, memory and wall bounds."""
+    if pages is not None and (not isinstance(pages, list) or not 1 <= len(pages) <= 100
+                             or any(type(p) is not int or p < 1 for p in pages) or len(set(pages)) != len(pages)):
+        raise ValueError("pages must contain 1 to 100 distinct positive PDF page numbers")
+    try:
+        run = subprocess.run([sys.executable, str(Path(__file__).with_name("filing_pdf_worker.py")),
+                              json.dumps({"pages": pages, "basis": basis})], input=body,
+                             capture_output=True, timeout=70, check=True, env={"LANG": "C.UTF-8"})
+        return json.loads(run.stdout)
+    except Exception as exc:
+        raise InsufficientEvidence("PDF extraction/discovery failed within bounds (40 MiB, 1000 automatic source pages, 100 statement pages, 70 seconds); use a text PDF with unambiguous primary statements") from exc
+
+
+def _derive_revenue(result: ParsedFiling, block: dict) -> None:
+    """Only sum the complete, closed products/services/other-operating block.
+
+    This is a calculation over source rows, never a claim that a total was printed.
+    Unknown, duplicated, missing or dash components prevent a derived total.
+    """
+    if not block.get("closed") or not block.get("valid"):
+        return
+    grouped = {}
+    for fact in block["facts"]:
+        grouped.setdefault((fact.period_start, fact.period_end, fact.basis, fact.currency, fact.scale), []).append(fact)
+    for key, inputs in grouped.items():
+        if len(inputs) != 3 or {f.metric for f in inputs} != set(REVENUE_COMPONENTS.values()) or any(f.value is None for f in inputs):
+            result.warnings.append("Revenue component block incomplete or ambiguous; no total derived")
+            continue
+        if any(f.metric == "revenue" and (f.period_start,f.period_end,f.basis,f.currency,f.scale)==key for f in result.facts):
+            continue  # an explicit reported total takes precedence
+        with localcontext() as context:
+            context.prec = 80
+            value = sum((f.value for f in inputs), Decimal(0))
+        expression = " + ".join(str(f.value) for f in inputs) + " = " + str(value)
+        template = inputs[0]
+        locator = "derived:revenue_components_v1;inputs=" + ",".join(f.id for f in inputs)
+        _add(result, metric="revenue", definition="derived revenue from operations (products + services + other operating revenue)",
+             value=value, raw=str(value), scale=template.scale, currency=template.currency,
+             start=template.period_start, end=template.period_end, basis=template.basis,
+             locator=locator, excerpt="Derived total, not a printed source row: " + expression + "; " + " | ".join(result.excerpts[f.id] for f in inputs),
+             available_at=template.available_at, fiscal=template.fiscal_convention, fiscal_year=template.fiscal_year)
+        derived = result.facts[-1]
+        result.derivations[derived.id] = {"rule_version": "revenue_components_v1", "operation": "sum",
+                                        "input_fact_ids": [f.id for f in inputs], "expression": expression,
+                                        "result": str(value), "unit": derived.raw_unit,
+                                        "status": "calculated_from_unverified_source_rows"}
+        result.warnings.append("Revenue from operations derived from three explicitly reported components; see derivations and input source locations")
+
+
+def _pdf(result: ParsedFiling, body: bytes, pages: list[int] | None, expected_name: str,
+         available_at: datetime | None, requested_basis: str | None = None) -> None:
+    extracted = _pdf_pages(body, pages) if requested_basis is None else _pdf_pages(body, pages, requested_basis)
+    result.page_selection = extracted[0].get("page_selection", {}) if extracted else {}
+    if result.page_selection.get("mode") == "automatic":
+        result.warnings.append("Automatic primary statement discovery used " + str(result.page_selection["selected_pages"]) + "; basis policy: " + result.page_selection["basis_policy"])
+    if not any(_key(expected_name) in _key(p["text"] + p.get("identity_text", "") + p.get("issuer_identity_text", "")) for p in extracted):
+        raise InsufficientEvidence("requested company name was not found in the selected document pages")
+    cover = re.sub(r"\s+", " ", extracted[0].get("identity_text", "")[:2000]) if extracted else ""
+    cover_bases = set(re.findall(r"Report on the Audit of the (Standalone|Consolidated) Financial Statements", cover, re.I))
+    for page in extracted:
+        lines = page["text"].splitlines()
+        # Admit statement pages only; a note, narrative or highlights table is not a primary statement.
+        heading = re.sub(r"\s+", " ", " ".join(lines[:8])).lower()
+        from core.filing_pdf_worker import statement_titles
+        company_prefix = re.compile(r"^" + re.escape(re.sub(r"\s+", " ", expected_name.strip())) + r"\s+", re.I)
+        title_lines = [company_prefix.sub("", re.sub(r"\s+", " ", line.strip())) for line in lines[:8]]
+        if not statement_titles(title_lines) or re.search(r"notes to (?:the )?(?:consolidated|standalone)?\s*financial statements", heading):
+            continue
+        bases = set(re.findall(r"\b(consolidated|standalone)\b", heading))
+        if not bases and len(cover_bases) == 1:
+            bases = {next(iter(cover_bases)).lower()}
+            result.warnings.append(f"PDF page {page['page']}: reporting basis taken from the document's explicit audit-cover heading")
+        if len(bases) != 1:
+            result.warnings.append(f"PDF page {page['page']}: reporting basis absent or ambiguous; skipped")
+            continue
+        basis = bases.pop()
+        if requested_basis and basis != requested_basis:
+            continue
+        header = " ".join(lines[:8])
+        currencies = set(page["font_currencies"])
+        if re.search(r"₹|\bINR\b|\brupees?\b", header, re.I): currencies.add("INR")
+        if re.search(r"\bUSD\b|US\s*\$|\bdollars?\b", header, re.I): currencies.add("USD")
+        scales = {s.lower().rstrip("s") for s in re.findall(r"\b(crores?|lakhs?|millions?|billions?|thousands?)\b", header, re.I)}
+        if len(currencies) != 1 or len(scales) != 1:
+            result.warnings.append(f"PDF page {page['page']}: currency or scale absent or ambiguous; skipped")
+            continue
+        currency, scale = currencies.pop(), scales.pop()
+        if re.search(r"discontinued operations", page["text"], re.I):
+            result.warnings.append("Statement distinguishes continuing and discontinued operations; total profit and cash conversion require review of that split; no recurring-profit adjustment was performed")
+        if page["font_currencies"]:
+            result.warnings.append(f"PDF page {page['page']}: INR identified from embedded rupee font")
+        # Headers may have a note column between "year ended" and the dates.
+        # Keep physical column positions; month-first and day-first labels are explicit.
+        instant = bool(re.search(r"balance sheets?", heading))
+        date_pattern = (r"(?:(?P<day>\d{1,2})(?:st|nd|rd|th)?\s+(?P<month>"+_MONTH_RE+r"),?\s+(?P<year>20\d{2})"
+                        r"|(?P<month2>"+_MONTH_RE+r")\s+(?P<day2>\d{1,2})(?:st|nd|rd|th)?,?\s+(?P<year2>20\d{2})"
+                        r"|(?P<day3>\d{1,2})\.(?P<month3>\d{1,2})\.(?P<year3>20\d{2}))")
+        def date_of(m):
+            if m["year3"]: return date(int(m["year3"]),int(m["month3"]),int(m["day3"]))
+            month_name=m["month"] or m["month2"]
+            month=next(i+1 for i,n in enumerate(_MONTHS) if n.lower()==month_name.lower())
+            return date(int(m["year"] or m["year2"]),month,int(m["day"] or m["day2"]))
+        dates=list(re.finditer(date_pattern,header,re.I))
+        if not dates or (not instant and not re.search(r"year\s+ended",header,re.I)):
+            result.warnings.append(f"PDF page {page['page']}: supported annual/instant period heading absent; skipped")
+            continue
+        first_date=date_of(dates[0]); month,day=first_date.month,first_date.day
+        pattern = date_pattern if instant else r"\b(20\d{2})[-–](\d{2})\b"
+        headers = [(i,list(re.finditer(pattern,line,re.I))) for i,line in enumerate(lines[:18])]
+        headers = [(i,ms) for i,ms in headers if len(ms)>=2 and (not instant or len({date_of(m) for m in ms})>=2)]
+        full_dates=instant;year_only=False
+        if not headers and not instant:
+            headers=[(i,list(re.finditer(date_pattern,line,re.I))) for i,line in enumerate(lines[:18])]
+            headers=[(i,ms) for i,ms in headers if len(ms)>=2 and len({date_of(m) for m in ms})>=2];full_dates=bool(headers)
+        if not headers and not instant:
+            headers=[(i,list(re.finditer(r"\b(20\d{2})\b",line))) for i,line in enumerate(lines[:18])]
+            headers=[(i,ms) for i,ms in headers if len(ms) in {2,3,4}];year_only=True
+        if not headers:
+            result.warnings.append(f"PDF page {page['page']}: dated column positions absent; skipped")
+            continue
+        hi,matches=headers[0]
+        groups=[matches] if len(matches)==3 else [matches[i:i+2] for i in range(0,len(matches),2)]
+        previous_end = 0
+        for columns in groups:
+            if len(columns) < 2: continue
+            if not full_dates and not year_only and any(int(m[1])+1 != int(m[1])//100*100+int(m[2]) for m in columns):
+                continue
+            centers = [(m.start()+m.end())/2 for m in columns]
+            radius = min(20, min(b-a for a,b in zip(centers,centers[1:]))/2)
+            label_start, label_end = previous_end, max(previous_end,int(centers[0]-radius))
+            previous_end = int(centers[-1]+radius)
+            block = {"started": False, "closed": False, "valid": True, "facts": []}
+            for line_no,line in enumerate(lines[hi+1:],hi+2):
+                label = re.sub(r"\s+", " ",line[label_start:label_end].strip()).lower()
+                label = re.sub(r"[ *†‡]+$", "",label)
+                label = re.sub(r"\s+\d+(?:\.\d+)?[a-z]?(?:\([ivx]+\))?(?:,\s*\d+[a-z]?)*$", "",label)
+                label = re.sub(r"^(?:\(?[ivxlc]+\)?[.)]?|\(?[a-z]\)[.)]?|\d+[.)])\s+", "",label)
+                label = re.sub(r"\s*\([a-z]+(?:[+–-][a-z]+)*\)\s*$", "",label)
+                if label == "revenue from operations" and not instant:
+                    block["started"] = True
+                elif block["started"] and not block["closed"]:
+                    if label == "other income" or label.startswith("total income"):
+                        block["closed"] = True
+                    elif label not in REVENUE_COMPONENTS and label:
+                        block["valid"] = False
+                metric = PDF_METRICS.get(label)
+                component = block["started"] and not block["closed"] and label in REVENUE_COMPONENTS
+                if component:
+                    metric = REVENUE_COMPONENTS[label]
+                kind, fact_scale = "monetary", scale
+                eps = re.fullmatch(r"(basic|diluted)(?:\s*\(in\s+(?:c|₹|inr|rs\.?|rupees?)\))?",label)
+                panel_context = " ".join(x[label_start:] for x in lines[max(0,line_no-12):line_no])
+                if eps and re.search(r"earnings per (?:equity )?share",panel_context,re.I) and not re.search(r"weighted average (?:number|equity)|number of (?:equity )?shares",panel_context,re.I):
+                    metric = "basic_eps" if eps[1] == "basic" else "diluted_eps"
+                    kind, fact_scale = "per_share", "ones"
+                if metric is None or (metric in INSTANT_METRICS) != instant:
+                    continue
+                candidates = list(_NUMBER.finditer(line))
+                for col,center in zip(columns,centers):
+                    values = [n for n in candidates if abs((n.start()+n.end())/2-center) < radius]
+                    if len(values) != 1:
+                        result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric column; skipped")
+                        continue
+                    if full_dates:
+                        end = date_of(col)
+                    else:
+                        end = date(int(col[1]) if year_only else int(col[1])+1,month,day)
+                    start = end if instant else date(end.year-1,month,day)+timedelta(days=1)
+                    raw = values[0].group()
+                    _add(result,metric=metric,definition=label,value=_number(raw),raw=raw,
+                         scale=fact_scale,currency=currency,start=start,end=end,basis=basis,
+                         locator=f"pdf:page={page['page']};line={line_no};column={col.group()}",
+                         excerpt=line.strip(),available_at=available_at,
+                         fiscal="annual_instant" if instant else f"annual_{month:02}_{day:02}",
+                         period_type="instant" if instant else "duration",kind=kind,
+                         fiscal_year=end.year if result.market=="IN" and (not instant or (month,day)==(3,31)) else None)
+                    if component:
+                        block["facts"].append(result.facts[-1])
+            if block["started"]:
+                _derive_revenue(result, block)
+    if result.page_selection:
+        result.page_selection["fact_pages"] = sorted({int(m[1]) for f in result.facts if (m := re.match(r"pdf:page=(\d+);", f.source_locator))})
+    result.parser = "annual_pdf_table"
+
+
+def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
+    if not accession or not re.fullmatch(r"\d{10}-\d{2}-\d{6}", accession):
+        raise InsufficientEvidence("SEC companyfacts JSON requires one explicit accession (##########-##-######); choose original or amended filing explicitly")
+    obj = json.loads(body, parse_float=Decimal, object_pairs_hook=_json_pairs)
+    cik = f"{int(obj['cik']):010}"
+    if result.entity_id != f"US:{cik}":
+        raise InsufficientEvidence("SEC CIK does not match the requested entity_id (use US:##########)")
+    if _key(result.entity_name) != _key(obj.get("entityName", "")):
+        raise InsufficientEvidence("SEC company name does not match the requested entity_name")
+    accepted_dates = set()
+    annual_ends = set()
+    annual_records=[]
+    for tag,concept in obj.get("facts", {}).get("us-gaap", {}).items():
+        if METRICS.get(tag.lower()) is None or METRICS.get(tag.lower()) in INSTANT_METRICS: continue
+        for records in concept.get("units", {}).values():
+            for r in records:
+                if r.get("accn") == accession and r.get("form") in {"10-K","10-K/A"} and r.get("start"):
+                    start,end = date.fromisoformat(r["start"]),date.fromisoformat(r["end"])
+                    if (end-start).days+1 in {364,365,366,371}:
+                        annual_ends.add(end);annual_records.append(r)
+    report_end=max(annual_ends) if annual_ends else None
+    focuses={r.get("fy") for r in annual_records if date.fromisoformat(r["end"])==report_end and type(r.get("fy")) is int}
+    report_year=next(iter(focuses)) if len(focuses)==1 else None
+    def fiscal_label(end):
+        if report_year is None or report_end is None: return None
+        days=(report_end-end).days
+        years=(days+183)//365
+        if years<0 or abs(days-years*365)>max(14,years*2): return None
+        return report_year-years
+    for tag,concept in obj.get("facts",{}).get("us-gaap",{}).items():
+        metric = METRICS.get(tag.lower())
+        if metric is None: continue
+        instant = metric in INSTANT_METRICS
+        kind = "per_share" if metric in PER_SHARE_METRICS else "monetary"
+        for unit,records in concept.get("units",{}).items():
+            if kind == "per_share":
+                if unit not in {"USD/shares","INR/shares"}: continue
+                currency = unit.split("/")[0]
+            else:
+                if unit not in {"USD","INR"}: continue
+                currency = unit
+            for index,record in enumerate(records):
+                if record.get("accn") != accession or record.get("form") not in {"10-K","10-K/A"}: continue
+                end = date.fromisoformat(record["end"])
+                if instant:
+                    if record.get("start") or end not in annual_ends: continue
+                    start,days = end,1
+                else:
+                    if not record.get("start"): continue
+                    start = date.fromisoformat(record["start"])
+                    days = (end-start).days+1
+                    if days not in {364,365,366,371}: continue
+                filed = date.fromisoformat(record["filed"])
+                available = datetime.combine(filed+timedelta(days=1),time(),ZoneInfo("America/New_York")).astimezone(timezone.utc)
+                accepted_dates.add(available)
+                raw = str(record["val"])
+                escaped_unit = unit.replace("~","~0").replace("/","~1")
+                _add(result,metric=metric,definition=f"us-gaap:{tag}",value=Decimal(raw),raw=raw,
+                     scale="ones",currency=currency,start=start,end=end,basis="consolidated",
+                     locator=f"json:/facts/us-gaap/{tag}/units/{escaped_unit}/{index};accession={accession}",
+                     excerpt=json.dumps(record,default=str,sort_keys=True),available_at=available,
+                     fiscal="annual_instant" if instant else "52_53_week" if days in {364,371} else "calendar_annual",
+                     period_type="instant" if instant else "duration",kind=kind,fiscal_year=fiscal_label(end))
+    if len(accepted_dates)>1:
+        raise InsufficientEvidence("SEC accession contains inconsistent filed dates; source availability is ambiguous")
+    if accepted_dates:
+        result.snapshot = result.snapshot.model_copy(update={"published_at": max(accepted_dates), "document_id": accession})
+    result.warnings.append("SEC availability uses the next midnight Eastern after filed date; intraday availability is not established")
+    result.parser = "sec_companyfacts_accession"
+
+
+@dataclass
+class _Node:
+    tag: str
+    attrs: dict
+    children: list = field(default_factory=list)
+    text: list = field(default_factory=list)
+
+    def all(self):
+        yield self
+        for c in self.children: yield from c.all()
+
+    def content(self):
+        return "".join(item.content() if isinstance(item, _Node) else item for item in self.text)
+
+
+class _Inline(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.root = _Node("root", {})
+        self.stack = [self.root]
+        self.count = 0
+
+    def handle_starttag(self, tag, attrs):
+        self.count += 1
+        if self.count > 100000: raise ValueError("HTML node limit exceeded")
+        node = _Node(tag, dict(attrs))
+        self.stack[-1].children.append(node)
+        self.stack[-1].text.append(node)
+        if tag not in {"br","hr","img","meta","link","input","wbr","area","base","col","embed","param","source"}:
+            self.stack.append(node)
+        if len(self.stack) > 100: raise ValueError("HTML nesting limit exceeded")
+
+    def handle_startendtag(self, tag, attrs):
+        self.handle_starttag(tag,attrs)
+        self.handle_endtag(tag)
+
+    def handle_endtag(self, tag):
+        for i in range(len(self.stack)-1, 0, -1):
+            if self.stack[i].tag == tag:
+                del self.stack[i:]
+                return
+
+    def handle_data(self, data):
+        self.stack[-1].text.append(data)
+
+
+def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) -> None:
+    raw = body.decode("utf-8-sig", errors="strict")
+    if re.search(r"<!\s*(?:ENTITY|DOCTYPE)\b[^>]*\b(?:SYSTEM|PUBLIC)\b", raw, re.I):
+        raise ValueError("external document declarations are unsupported")
+    tree = _Inline(); tree.feed(raw)
+    nodes = list(tree.root.all())
+    contexts, units = {}, {}
+    for node in nodes:
+        local = node.tag.split(":")[-1]
+        if local == "context":
+            children = list(node.all())
+            if any(c.tag.split(":")[-1] in {"segment","scenario","explicitmember","typedmember"} for c in children): continue
+            vals = {c.tag.split(":")[-1]:c.content().strip() for c in children}
+            if "identifier" not in vals or not ("instant" in vals or {"startdate","enddate"} <= vals.keys()): continue
+            if not vals["identifier"].isdigit(): continue
+            if result.entity_id != f"US:{int(vals['identifier']):010}":
+                raise InsufficientEvidence("inline XBRL entity identifier does not match requested US CIK")
+            contexts[node.attrs.get("id")] = (date.fromisoformat(vals.get("instant",vals.get("startdate"))), date.fromisoformat(vals.get("instant",vals.get("enddate"))), "instant" if "instant" in vals else "duration")
+        elif local == "unit":
+            measures = [c.content().strip().split(":")[-1].upper() for c in node.all() if c.tag.split(":")[-1] == "measure"]
+            if len(measures)==1 and measures[0] in {"USD","INR"}:
+                units[node.attrs.get("id")] = (measures[0],"monetary")
+            numerator = [c for c in node.all() if c.tag.split(":")[-1]=="unitnumerator"]
+            denominator = [c for c in node.all() if c.tag.split(":")[-1]=="unitdenominator"]
+            if len(numerator)==len(denominator)==1:
+                nm = [c.content().strip().split(":")[-1].upper() for c in numerator[0].all() if c.tag.split(":")[-1]=="measure"]
+                dm = [c.content().strip().split(":")[-1].upper() for c in denominator[0].all() if c.tag.split(":")[-1]=="measure"]
+                if len(nm)==1 and nm[0] in {"USD","INR"} and dm==["SHARES"]:
+                    units[node.attrs.get("id")] = (nm[0],"per_share")
+    names = {n.content().strip() for n in nodes if n.attrs.get("name", "").lower()=="dei:entityregistrantname"}
+    if len(names)!=1 or _key(next(iter(names))) != _key(result.entity_name):
+        raise InsufficientEvidence("inline XBRL registrant name absent or mismatched")
+    focuses={int(n.content().strip()) for n in nodes if n.attrs.get("name","").lower()=="dei:documentfiscalyearfocus" and re.fullmatch(r"20[0-9]{2}",n.content().strip())}
+    report_year=next(iter(focuses)) if len(focuses)==1 else None
+    annual_ends={contexts[n.attrs.get("contextref")][1] for n in nodes
+                 if n.tag=="ix:nonfraction" and n.attrs.get("name","").lower().startswith("us-gaap:")
+                 and METRICS.get(n.attrs["name"].split(":")[-1].lower()) is not None
+                 and METRICS.get(n.attrs["name"].split(":")[-1].lower()) not in INSTANT_METRICS
+                 and n.attrs.get("contextref") in contexts
+                 and contexts[n.attrs["contextref"]][2]=="duration"
+                 and (contexts[n.attrs["contextref"]][1]-contexts[n.attrs["contextref"]][0]).days+1 in {364,365,366,371}}
+    report_end=max(annual_ends) if annual_ends else None
+    def fiscal_label(end):
+        if report_year is None or report_end is None: return None
+        days=(report_end-end).days;years=(days+183)//365
+        if years<0 or abs(days-years*365)>max(14,years*2): return None
+        return report_year-years
+    for index, node in enumerate(nodes):
+        if node.tag != "ix:nonfraction": continue
+        name = node.attrs.get("name", "")
+        if not name.lower().startswith("us-gaap:"): continue
+        metric = METRICS.get(name.split(":")[-1].lower())
+        period, unit = contexts.get(node.attrs.get("contextref")), units.get(node.attrs.get("unitref"))
+        if not metric or not period or not unit: continue
+        currency,kind = unit
+        if (metric in PER_SHARE_METRICS) != (kind=="per_share"): continue
+        if (metric in INSTANT_METRICS) != (period[2]=="instant"): continue
+        days = (period[1]-period[0]).days+1
+        if period[2]=="duration" and days not in {364,365,366,371}: continue
+        if node.attrs.get("format", "").split(":")[-1].lower() not in {"", "num-dot-decimal", "numdotdecimal"}:
+            result.warnings.append("Unsupported XBRL numeric transform skipped"); continue
+        scale = {"0":"ones","3":"thousand","5":"lakh","6":"million","7":"crore","9":"billion"}.get(node.attrs.get("scale","0"))
+        if not scale or (kind=="per_share" and scale!="ones") or node.attrs.get("continuedat") or node.attrs.get("xsi:nil") in {"true","1"}: continue
+        text = node.content().strip().replace("\u00a0", "")
+        if not re.fullmatch(r"\(?[-−]?[0-9][0-9,]*(?:\.[0-9]+)?\)?", text): continue
+        value = _number(text)
+        if node.attrs.get("sign")=="-": value=-abs(value)
+        raw_value = str(value) if value<0 and not text.startswith(("-","−","(")) else text
+        _add(result,metric=metric,definition=name,value=value,raw=raw_value,scale=scale,currency=currency,
+             start=period[0],end=period[1],basis="consolidated",locator=f"html:node={index};context={node.attrs.get('contextref')};concept={name}",
+             excerpt=f"{name}; context={node.attrs.get('contextref')}; scale={node.attrs.get('scale','0')}; sign={node.attrs.get('sign','+')}; text={text}",
+             available_at=available_at,fiscal="annual_instant" if period[2]=="instant" else "52_53_week" if days in {364,371} else "calendar_annual",
+             period_type=period[2],kind=kind,fiscal_year=fiscal_label(period[1]))
+    result.parser="sec_inline_xbrl"
+
+
+def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
+                 source_url: str | None = None, available_at: str | datetime | None = None,
+                 accession: str | None = None, pages: list[int] | None = None,
+                 retrieved_at: datetime | None = None, source_kind: str = "uploaded_filing",
+                 basis: str | None = None) -> ParsedFiling:
+    if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES:
+        raise ValueError("document must contain between 1 byte and 40 MiB")
+    if not body.startswith(b"%PDF-") and len(body) > MAX_TEXT_BYTES:
+        raise ValueError("HTML and JSON documents must not exceed 20 MiB")
+    if basis not in {None, "consolidated", "standalone"}: raise ValueError("unsupported reporting basis")
+    if market not in {"IN", "US"}: raise ValueError("market must be IN or US")
+    if source_kind not in {"uploaded_filing", "official_https_download"}:
+        raise ValueError("unsupported source acquisition kind")
+    if not re.fullmatch(r"(?:IN:[A-Z0-9._-]{1,80}|US:[0-9]{10})", entity_id):
+        raise ValueError("entity_id must be IN:<issuer identifier> or US:<10-digit CIK>")
+    if not entity_id.startswith(market+":"): raise ValueError("entity_id does not match market")
+    if not isinstance(entity_name,str) or not 3<=len(entity_name)<=200: raise ValueError("entity_name must contain 3 to 200 characters")
+    if source_url:
+        from urllib.parse import urlsplit
+        u=urlsplit(source_url)
+        if u.scheme!="https" or not u.hostname or u.username or u.password or u.query or u.fragment:
+            raise ValueError("source_url must be public HTTPS without credentials, query or fragment")
+    available=timestamp(available_at)
+    digest=hashlib.sha256(body).hexdigest()
+    source_identity=hashlib.sha256(json.dumps([digest,source_url,available.isoformat() if available else None,accession,source_kind]).encode()).hexdigest()
+    snapshot=SourceSnapshot(id="source-"+source_identity,provider=source_kind,url=source_url,
+        retrieved_at=retrieved_at or datetime.now(timezone.utc),published_at=available,content_hash=digest,
+        document_id=accession,rights_policy="Source access is not a redistribution or commercial-data license")
+    out=ParsedFiling(snapshot,market,entity_id,entity_name)
+    out.warnings.append("Machine extraction is source-bound, not independently audited; facts remain unverified")
+    if market == "IN": out.warnings.append("Indian issuer identifier supplied by caller; company name checked in document, ticker mapping not independently resolved")
+    if available: out.warnings.append("Document availability supplied by caller; not independently verified")
+    if body.startswith(b"%PDF-"):
+        _pdf(out,body,pages,entity_name,available,basis)
+    elif body.lstrip().startswith(b"{"):
+        if market!="US": raise ValueError("SEC companyfacts JSON is supported for US entities")
+        _sec_json(out,body,accession)
+    else:
+        if market!="US": raise InsufficientEvidence("Indian filings currently require a text-based annual statement PDF")
+        _inline(out,body,available)
+    if not out.facts:
+        raise InsufficientEvidence("no supported source-bound annual/instant/per-share facts found; scanned PDFs, ambiguous tables and custom tags are not guessed")
+    out.warnings=list(dict.fromkeys(out.warnings))
+    return out

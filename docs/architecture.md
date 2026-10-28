@@ -16,12 +16,12 @@ flowchart TB
     Client["Claude or another MCP client"]
     subgraph Outer["Outer server: render_app:app · port 8000"]
         Auth["Bearer authentication<br/>owner identity and request limits"]
-        Public["34 public MCP tools<br/>25 analysis/alert tools + 4 research tools + 5 fact tools"]
+        Public["36 public MCP tools<br/>25 analysis/alert tools + 4 research tools + 5 fact tools + 2 filing tools"]
         Jobs["Research service<br/>one job worker and bounded queue"]
     end
     subgraph Local["Same-host research runtime: workstation or VPS"]
         Codex["Codex SDK specialist turns<br/>selected local sign-in profile"]
-        Internal["Internal MCP: internal_app:app<br/>loopback port 8001 · separate bearer token<br/>21 allowed analysis tools"]
+        Internal["Internal MCP: internal_app:app<br/>loopback port 8001 · separate bearer token<br/>22 allowed tools (21 analysis + filing inspection)"]
         SQLite[("SQLite<br/>jobs, progress events, reports")]
     end
     Calc["Shared Python calculation and data tools"]
@@ -168,7 +168,7 @@ An exclusive worker lock allows one outer server worker per research database. A
 |---|---|
 | Client → outer `/mcp` | `MCP_API_KEYS` maps stable owner IDs to SHA-256 token digests. Missing configuration fails closed. Request parameters cannot choose the authenticated owner. |
 | Research/alert ownership | Lookups and mutations are scoped to the authenticated owner. A different owner cannot retrieve a job by knowing its ID. |
-| Codex → internal `/mcp` | Separate `QUANT_INTERNAL_TOKEN`, minimum 32 characters, and an explicit 21-tool allowlist. Bind this server to loopback. |
+| Codex → internal `/mcp` | Separate `QUANT_INTERNAL_TOKEN`, minimum 32 characters, and an explicit 22-tool allowlist. Bind this server to loopback. |
 | Codex sign-in | The official runtime handles credentials in the selected `QUANT_CODEX_HOME`. The application does not read or copy credential files. A dedicated profile is the default; an existing profile can be selected explicitly. |
 | Inherited local integrations | Runtime overrides clear inherited MCP/plugin tables and disable shell, unified execution, apps, plugins, browser/computer use, host skill discovery and recursive multi-agent features. Live web search and the internal MCP remain available. |
 | External evidence | Role instructions treat pages, documents and tool output as untrusted evidence. Model compliance with those instructions is not a proof against prompt injection. |
@@ -224,8 +224,8 @@ The research execution trace is separate from tool telemetry. It is saved with a
 
 ```text
 render_app.py              Outer authenticated ASGI app and server lifecycle
-fastmcp_server.py          34 public tools, health/metrics routes, bounded dispatch
-internal_app.py            Restricted 21-tool internal MCP
+fastmcp_server.py          36 public tools, health/metrics routes, bounded dispatch
+internal_app.py            Restricted 22-tool internal MCP
 research_cli.py            Codex login and authentication-readiness helper
 core/
   http_security.py         Bearer identities and HTTP admission limits
@@ -373,3 +373,7 @@ User-selected models, a credential-free demo, provider plugins, packaged
 installation, and an evidence dashboard are planned adoption improvements. The
 current runtime uses Codex; a generic model-provider interface is not implemented.
 Order execution is outside both the current system and this research roadmap.
+
+## India/US document analysis
+
+The [filing workflow](filing-workflow.md) is a separate deterministic path: document bytes or official URL → supported source-bound facts → compatibility checks → calculation/refusal → owner-scoped answer pack. It does not call a model or broaden the NSE symbol resolver. Completed filing runs live in `filing_runs`, independent of queued agent recovery, and commit with facts and calculations atomically. `inspect_filing` exposes the read-only path to the existing roles.

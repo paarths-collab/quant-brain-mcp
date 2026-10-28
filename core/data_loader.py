@@ -87,6 +87,31 @@ def _tz_naive(frame: pd.DataFrame) -> pd.DataFrame:
 	return frame
 
 
+def _valid_close(series: pd.Series) -> pd.Series:
+	"""Equity closes must be finite and positive; missing bars are never filled."""
+	values = pd.to_numeric(series, errors="coerce")
+	return values.where(values.gt(0) & values.lt(float("inf")))
+
+
+def _clean_price_frame(frame: pd.DataFrame) -> pd.DataFrame:
+	if "Close" not in frame.columns or not isinstance(frame["Close"], pd.Series):
+		raise ValueError("unexpected response without one Close column")
+	close = _valid_close(frame["Close"])
+	valid = close.notna()
+	if not valid.any():
+		raise ValueError("provider returned rows but no finite positive closing prices")
+	result = frame.loc[valid].copy()
+	result["Close"] = close.loc[valid]
+	prior = frame.attrs.get("price_quality", {})
+	result.attrs["price_quality"] = {
+		"policy": "finite_positive_equity_close_no_fill_v1",
+		"dropped_close_rows": int((~valid).sum()) + prior.get("dropped_close_rows", 0),
+		"last_valid_bar": str(result.index[-1]),
+		"scope": "Closing-price validity only; exchange-session completeness is not established",
+	}
+	return result
+
+
 def _history_probe(symbol: str, period: str, interval: str) -> pd.DataFrame:
 	# raise_errors=True makes yfinance raise instead of logging. The flag is deprecated in favour
 	# of a process-wide config switch, which would change behaviour for other threads, so the
@@ -118,7 +143,7 @@ def _probe_empty(symbol: str, period: str, interval: str):
 			return None, NO_DATA, "no rows returned"
 		if "Close" not in frame.columns:
 			return None, PROVIDER_ERROR, "unexpected response without a Close column"
-		return _tz_naive(frame), None, ""
+		return _tz_naive(_clean_price_frame(frame)), None, ""
 	except FutureTimeout:
 		if limit < _PROBE_HARD_TIMEOUT:
 			return None, None, "not confirmed: the probe time budget ran out"
@@ -187,6 +212,7 @@ def fetch_stock_data(ticker: str, period: str = "2y", interval: str = "1d"):
 		if isinstance(data.columns, pd.MultiIndex):
 			data.columns = data.columns.get_level_values(0)
 
+		data = _clean_price_frame(data)
 		data.attrs.update(resolved_ticker=ticker, retrieved_at=datetime.now(timezone.utc).isoformat())
 		return data
 	except Exception as e:
@@ -250,8 +276,8 @@ def _assemble_multi(requested: list[str], period: str):
 	columns: dict[str, pd.Series] = {}
 	if isinstance(closes, pd.DataFrame):
 		for ticker in requested:
-			if ticker in closes.columns and not closes[ticker].dropna().empty:
-				columns[ticker] = closes[ticker]
+			if ticker in closes.columns and _valid_close(closes[ticker]).notna().any():
+				columns[ticker] = _valid_close(closes[ticker])
 
 	failures: dict[str, tuple] = {}
 	for ticker in requested:

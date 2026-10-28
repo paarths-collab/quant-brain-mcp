@@ -1,9 +1,48 @@
 # Quant Brain MCP
 
-**Market calculations and multi-agent research for Claude and other MCP clients.**
+**A local equity research workbench, with a Streamlit dashboard and MCP tools.**
+
+Run a complete demo without API keys, a broker account, a model, or network access
+after installation. Load clearly labelled synthetic prices or your own daily
+OHLCV CSV, inspect indicators, backtest an SMA strategy with next-open fills and
+modeled costs, and save the results in SQLite. Optional Yahoo downloads require
+network access; provider failures are shown explicitly.
+
+## Run the free demo
+
+Use **Python 3.12**:
+
+```bash
+git clone https://github.com/paarths-collab/quant-brain-mcp.git
+cd quant-brain-mcp
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements_demo.txt
+python -m streamlit run dashboard.py --server.address 127.0.0.1
+```
+
+Open `http://localhost:8501`. On Windows, activate with
+`.venv\Scripts\Activate.ps1` instead. The default sample is **synthetic**, not a
+market-price claim. The app also accepts standard and supported NSE CSV formats.
+
+For a terminal demo:
+
+```bash
+python workbench_cli.py demo --output-dir .quant-brain/demo
+```
+
+For a local MCP client, launch `python workbench_mcp.py` as a **stdio** server.
+It exposes `demo_backtest`, `backtest_csv`, and `describe_data_sources` using the
+same calculation engine. See the [five-minute demo and client setup](docs/interview-demo.md)
+and [free data sources and limitations](docs/free-data-sources.md).
+
+The workbench is a single-user research tool. Its backtests are historical
+simulations, not evidence of future profitability; it does not submit orders.
+
+## Extended MCP and filing research
 
 Quant Brain combines 25 market tools with four research-job tools and five
-financial-fact tools (34 in total). Ask for a quote,
+financial-fact tools plus three filing tools (37 in total). Ask for a quote,
 run a backtest, size a hypothetical trade, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
 execution trace. Claude reviews the report and explains its judgment to you.
@@ -14,7 +53,7 @@ execution trace. Claude reviews the report and explains its judgment to you.
 
 ## Current capabilities and target design
 
-The current release provides market calculations and NSE research. The next
+The extended backend provides market calculations, optional NSE agent research and bounded India/US filing comparisons. Its annual **Earnings Evidence** workflow accepts a document and supported financial question, discovers primary statements in large text PDFs, and saves source-linked arithmetic and review flags. See the [filing-to-answer workflow](docs/filing-workflow.md) for document inputs, source locations, compatibility checks and evidence exports. The next
 architecture extends that foundation into a global research desk with browser
 investigation, traceable evidence, and thesis monitoring. Those extensions are
 planned; they are not activated by installing the current release.
@@ -27,7 +66,7 @@ planned; they are not activated by installing the current release.
 | Web access | Live web search; bounded official HTML/PDF retrieval; browser control disabled | Isolated browser worker, OCR and broader sources |
 | Verification | Schema checks, model audit, SDK tool traces, retrieved source excerpts/hashes and explicit quality gaps | Per-claim evidence matching and independently reproducible calculations |
 | Memory | Saved jobs and reports | Thesis history, material-change monitoring, and historical replay |
-| Operation | Single-host Python services; deployment configured by operator | Packaged installation, resumable jobs, provider plugins, and optional dashboard |
+| Operation | Local Streamlit workbench and CLI; separate extended MCP services | Resumable jobs and provider plugins |
 
 See the [target architecture](docs/architecture.md#target-global-research-architecture)
 and [delivery roadmap](docs/global-research-roadmap.md).
@@ -43,7 +82,7 @@ flowchart TB
     Outer -->|"Direct market requests"| Engines["Calculation engines"]
     Outer -->|"Background research job"| Worker["Codex research roles"]
     Worker --> Search["Live web search"]
-    Worker -->|"Separate internal token"| Inner["Private MCP<br/>21 read-only tools"]
+    Worker -->|"Separate internal token"| Inner["Private MCP<br/>22 read-only tools"]
     Inner --> Engines
     Engines --> Data["Yahoo Finance / yfinance"]
     Worker --> Report["Evidence + review + execution trace"]
@@ -66,7 +105,8 @@ separate MCP bearer token. No Google login is required. There is no order execut
 | Host personal research continuously on a VPS | [VPS deployment design](docs/vps-deployment.md) |
 | Understand the system and its boundaries | [Architecture and diagrams](docs/architecture.md) |
 
-For the local research setup, install Python 3.12 dependencies with
+The optional six-role Codex workflow requires its own supported login and model
+access; those costs are separate from the free workbench. For that research setup, install Python 3.12 dependencies with
 `python -m pip install -r requirements_research.txt`, then follow the research
 setup guide to generate private tokens, start both servers, and connect Claude.
 The base market server only needs `requirements.txt`.
@@ -170,15 +210,22 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Backtests | Seven rule-based strategy tools |
 | Intelligence | Company profiles, sector ranking, sector-to-stock pipeline |
 | Charts | Chart packs returned as rendered images |
+| Filing analysis | `inspect_filing` (read-only, also available internally) and `analyze_filings` (saved India/US document comparisons); [workflow and limits](docs/filing-workflow.md) |
 | Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **34 tool names, parameters, and response conventions** are documented in the
-[tool reference](docs/tools.md). The internal research MCP exposes only 21
+All **37 tool names, parameters, and response conventions** are documented in the
+[tool reference](docs/tools.md). The internal research MCP exposes only 22
 read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
 
-The latest local reliability suite passed **379 tests**, including PostgreSQL and
+The October 2026 workbench release passed **1,219 tests** locally, with 21
+explicit integration skips, plus **47 tests in a clean demo-only environment**.
+The actual browser save flow, stdio MCP calls, real chart export, and a Yahoo
+history download were also exercised. See [demo validation](docs/demo-validation.md)
+for commands, exact scope, and remaining limitations.
+
+An earlier alert/reliability milestone passed **379 tests**, including PostgreSQL and
 VPS updater rollback checks, plus HTTP and real PNG export smoke tests. A quick
 Codex research job completed with six successful MCP calls and five web-search
 events. Blocked source retrieval remained visible and the final report stayed
@@ -217,3 +264,15 @@ revision's Linux checks.
 ## License
 
 [MIT](LICENSE).
+
+
+The local filing workflow also supports `analyze_filings(documents, question=...)`
+without manual comparison selectors: annual facts, balance-sheet snapshots, EPS,
+lookups and guarded arithmetic. The bounded English planner returns its explicit
+plan and asks for clarification on ambiguous questions. See
+[the filing workflow](docs/filing-workflow.md) for identity, vintage, availability,
+units and format limits; this is not arbitrary document QA or a valuation model.
+
+Current document/question test results and comparison limits: [filing-question validation](docs/filing-question-validation.md).
+
+Annual earnings review for non-financial equity research: [use case, workflow and current validation](docs/trader-use-case.md).

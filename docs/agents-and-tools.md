@@ -20,7 +20,7 @@ after the optional lead; neither should depend on the other's unfinished output.
 | `synthesizer` | Latest audit and prior findings | Assemble supported original claims without inventing or changing claims/evidence; preserve warnings and disagreements. | Final report returned to Claude |
 
 This table describes intended use, **not distinct enforced tool permissions**.
-All six roles currently receive the same 21-tool internal allowlist plus Codex
+All six roles currently receive the same 22-tool internal allowlist plus Codex
 web search. The synthesizer has tool access, but report validation prohibits it
 from introducing new claims or evidence. Role-specific allowlists are future work.
 
@@ -55,13 +55,14 @@ executes at a time, with parallel company/quant turns inside that job.
 
 ## Current tools and access
 
-### The 21 shared market tools
+### The 22 shared tools (21 market tools and one filing inspector)
 
 Both the outer MCP client and internal Codex roles can call these exact names.
 The [tool reference](tools.md) contains arguments and response conventions.
 
 | Group | Exact MCP tool names | Purpose |
 |---|---|---|
+| Filing inspection | `inspect_filing` | Read-only India/US document extraction and guarded comparisons |
 | Quotes and company context | `get_quote`, `get_company_profile`, `get_news` | Price snapshots, company details, and recent headlines |
 | Watchlists and sizing | `scan_watchlist`, `build_trade_plan` | Historical signals and hypothetical position sizing |
 | Indicators | `analyze_momentum`, `analyze_technical_levels`, `analyze_trend`, `analyze_volatility`, `analyze_volume`, `analyze_statistics` | Six groups exposing 38 indicators |
@@ -69,13 +70,14 @@ The [tool reference](tools.md) contains arguments and response conventions.
 | Backtests | `backtest_macd_momentum`, `backtest_macd_trend_follower`, `backtest_mean_reversion_rsi_bb`, `backtest_rsi_mean_reversion`, `backtest_sma_crossover`, `backtest_trend_crossover`, `backtest_volatility_breakout` | Seven historical strategy tests |
 | Sector analysis | `find_sector_stock_pipeline_tool`, `analyze_sector_intelligence_tool` | Sector ranking and sector-to-stock investigation |
 
-### The thirteen additional outer tools
+### The fourteen additional outer tools
 
-These bring the outer catalog to 34. They are available to Claude or another
+These bring the outer catalog to 37. They are available to Claude or another
 authenticated outer client, but excluded from the internal agent catalog.
 
 | Group | Exact MCP tool names | Purpose |
 |---|---|---|
+| Saved filing analysis | `analyze_filings` | India/US filing-to-answer run and evidence pack |
 | Research lifecycle | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` | Submit, poll, retrieve, or cancel owner-scoped jobs |
 | Charts | `generate_chart_pack`, `generate_charts`, `plot_charts` | Generate chart images; image export needs Chrome |
 | Alerts | `price_alert` | Store and check price alerts; requires PostgreSQL and an external polling/delivery process for notifications |
@@ -83,7 +85,7 @@ authenticated outer client, but excluded from the internal agent catalog.
 
 ### Runtime capabilities outside the MCP catalog
 
-Codex live web search is enabled separately; it is not one of the 34 MCP tools.
+Codex live web search is enabled separately; it is not one of the 37 MCP tools.
 Browser/computer control, shell execution, inherited plugins/connectors, and
 nested agent spawning are disabled. Google authentication and order execution
 are not part of the current research flow. Web search does not establish a live
@@ -126,3 +128,5 @@ This cross-market research request is a roadmap example. Today, use NSE symbols
 for research jobs and the broader supported symbols only with individual market
 tools. See [architecture](architecture.md#target-global-research-architecture)
 and [roadmap](global-research-roadmap.md) for implementation order.
+
+Public saved earnings checklist: `review_filing_earnings`; see [trader use case](trader-use-case.md).

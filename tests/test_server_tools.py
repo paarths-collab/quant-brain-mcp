@@ -6,6 +6,8 @@ import importlib
 import pytest
 
 EXPECTED_TOOLS = {
+    "review_filing_earnings",
+    "inspect_filing", "analyze_filings",
     "start_research", "get_research_status", "get_research_report", "cancel_research",
     # financial facts
     "record_fact", "get_fact", "compare_periods", "calculate_metric", "get_run_evidence",
@@ -57,7 +59,7 @@ def _list_tools(server):
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 34
+    assert len(names) == 37
 
 
 def test_no_individual_indicator_tools_exposed(server):

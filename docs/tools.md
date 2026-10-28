@@ -1,6 +1,6 @@
 # Tool Reference
 
-The public MCP exposes **34 tools**: 25 analysis/alert/chart tools, four research job tools and five fact tools. The internal Codex agents receive only 21 read-only analysis tools; they cannot start research jobs recursively or manage alerts. Parameters marked **required** must be supplied.
+The public MCP exposes **37 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools and three filing tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively or manage alerts. Parameters marked **required** must be supplied.
 
 For which agents use these tools, see the [agent and tool map](agents-and-tools.md).
 All six implemented roles share the same internal allowlist. The proposed browser,
@@ -268,3 +268,9 @@ All three take `tickers` (`string[]`, **required**), `amount` (default `10000`),
 | `generate_chart_pack` | full chart suite as Plotly JSON (for clients that render data) |
 | `generate_charts` | summary + charts rendered as PNG images inline |
 | `plot_charts` | alias of `generate_charts` for natural phrasing |
+
+## Filing tools
+
+`inspect_filing(document, comparisons, as_of)` parses an Indian annual-statement PDF or US SEC companyfacts/inline-XBRL document and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
+
+`review_filing_earnings(document, company_type, as_of)` saves an annual earnings checklist for an explicitly asserted non-financial profile, with source-linked flags and partial-coverage reporting. Financial profiles are refused by this generic checklist. See [use case and limits](trader-use-case.md).

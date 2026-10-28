@@ -979,6 +979,94 @@ def get_run_evidence(job_id: str) -> dict:
     return _fact_call("get_run_evidence", job_id=job_id)
 
 
+
+
+def _filing_call(persist: bool, documents: list[dict], comparisons: list[dict] | None, as_of: str | None, question: str, company_type: str | None = None) -> dict:
+    owner = authenticated_owner.get()
+    if not owner:
+        return {"error": "Authentication required for filing tools"}
+    from core.filing_service import FilingService, inspect_filings
+    from core.financial_facts import FactContractError
+    from pydantic import ValidationError
+    try:
+        if persist:
+            from core.fact_runtime import get_fact_service
+            path = get_fact_service().store.path
+            if company_type is not None:
+                return FilingService(path).review_earnings(owner,documents[0],company_type,as_of=as_of)
+            return FilingService(path).analyze(owner, documents, comparisons, as_of=as_of, question=question)
+        return inspect_filings(documents, comparisons, as_of=as_of, question=question)
+    except FactContractError as exc:
+        return {"error": exc.message, "code": exc.code}
+    except ValidationError:
+        return {"error": "Invalid filing document or comparison fields; check the tool schema", "code": "invalid_input"}
+    except ValueError as exc:
+        return {"error": str(exc)[:500], "code": "invalid_input"}
+    except Exception:
+        _fact_logger.exception("filing workflow failed")
+        return {"error": "Filing analysis unavailable; no completed run was saved", "code": "filing_unavailable"}
+
+
+@tracked_tool("filings")
+def inspect_filing(document: dict, comparisons: list[dict] | None = None, as_of: str | None = None,
+                   question: str = "Inspect supplied annual filing") -> dict:
+    """Read-only India/US annual-filing extraction and deterministic comparisons; no model or storage writes.
+
+    document: market IN/US, entity_id IN:<issuer> or US:<10-digit CIK>, entity_name,
+    and either official HTTPS url OR content_base64 (PDF/SEC inline XBRL/companyfacts JSON).
+    Optional source_url, timezone-aware available_at, pages (1-based PDF pages, max 100),
+    basis (consolidated/standalone). Omit pages for bounded automatic primary statement
+    discovery (up to 1000 source pages); default prefers explicit consolidated statements.
+    Omit comparisons and ask a supported financial question to plan metric/date selectors.
+    Supports annual income/cash-flow values, instant balances and basic/diluted EPS.
+    US SEC JSON can establish market/CIK/name automatically; choose an explicit accession
+    or name one unique filing year (e.g. 'the 2024 10-K') in the question. Indian PDFs need
+    market IN and a defensible available_at; name may be read from a supported audit cover.
+    URL/CLI PDFs may be up to 40 MiB; JSON/HTML retain 20 MiB. Public HTTP upload requests are limited to
+    8 MiB including base64 and metadata (about 6 MiB raw total); use URLs for larger files.
+    SEC JSON requires accession. No raw server paths. Supported source rows and a complete three-component revenue block are parsed;
+    derived revenue totals are labelled and include component fact IDs and equations.
+    comparisons: [{operation: ratio/difference/pct_change/compare_periods,
+    inputs: [{document:0, metric:revenue, period_end:YYYY-MM-DD}, {...}]}].
+    Selectors optionally include basis, currency, period_start. Old input first for pct_change.
+    Extracted inputs are unverified. Scans, ambiguous tables, conflicting facts and unavailable
+    as-of figures are refused. Source locations, checks, refusals and warnings must accompany answers.
+    """
+    return _filing_call(False, [document], comparisons, as_of, question)
+
+
+@tracked_tool("filings")
+def analyze_filings(documents: list[dict], comparisons: list[dict] | None = None, as_of: str | None = None,
+                    question: str = "Compare the supplied annual financial statements") -> dict:
+    """Run and save an India/US filing-to-answer evidence pack; accepts 1-3 documents and 1-20 comparisons.
+
+    Uses the same document/selector schema as inspect_filing. Each selector's document is its
+    zero-based documents index. Pure deterministic extraction and calculations; no paid models.
+    Research must be enabled. Returns job_id usable with get_run_evidence and the evidence exporter.
+    Omit comparisons to plan a supported English financial question. The visible plan selects
+    exact metrics and periods from the selected documents; ambiguous requests ask for clarification.
+    Explicit comparisons bypass planning. lookup takes one input; arithmetic takes two.
+    No valuation judgment or document instructions are executed. Refusals stay visible.
+    """
+    return _filing_call(True, documents, comparisons, as_of, question)
+
+
+@tracked_tool("filings")
+def review_filing_earnings(document: dict, company_type: str, as_of: str | None = None) -> dict:
+    """Save an annual earnings checklist with source-backed review flags for an Indian/US filing.
+
+    Supply the same document schema as analyze_filings and explicitly assert company_type:
+    non_financial or financial. Banks/lenders/insurers are refused by this non-financial
+    cash-conversion checklist. Reports compare annual revenue/profit/CFO and CFO/profit
+    and net-margin ratios where supported. Flags carry calculation and source fact IDs.
+    Missing metrics produce partial coverage, not a clean bill of health. Uploaded documents,
+    availability and sector identity remain caller assertions. No buy/sell, fraud, price-target,
+    current-quarter, earnings-surprise or trade-profitability claim is produced.
+    Requires research enabled; job_id supports owner-scoped evidence retrieval and export.
+    """
+    return _filing_call(True,[document],None,as_of,"Annual earnings evidence review",company_type)
+
+
 if __name__ == "__main__":
     import uvicorn
 

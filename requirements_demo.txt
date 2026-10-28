@@ -1,0 +1,7 @@
+# Lightweight offline dashboard, CLI and MCP server. Tested with Python 3.12.
+# yfinance provides optional live history; no network is needed for the demo.
+numpy==2.2.6
+pandas==2.3.3
+streamlit==1.66.1
+mcp==1.26.0
+yfinance==1.7.0

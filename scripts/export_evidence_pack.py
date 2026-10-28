@@ -41,7 +41,7 @@ V11_KEYS = ("as_of", "run_metadata", "claim_states")  # added in pack version 1.
 DEFAULT_DB = "~/.local/share/quant-brain/research.sqlite3"
 PROGRAM = "export_evidence_pack"
 LIMITATIONS = [
-    "Facts are caller-supplied. A fact's values are not checked against its source unless its extraction_status is 'verified'.",
+    "Facts are caller-supplied. A fact's values are not checked against its source unless its extraction_status is 'verified'. Machine-extracted facts also remain unverified.",
     "verification_basis describes how claims were reviewed; 'model_review' means an automated model reviewed them. It is not independent verification of truth.",
     "Only facts and calculations linked to this research job are included. Anything else stored for the owner is absent.",
     "The sha256 detects edits to the pack body. It does not prove who created the pack.",
@@ -262,7 +262,7 @@ def snapshot_database(db: Path, workdir: Path) -> Path:
         connection = sqlite3.connect(target)
         try:
             table = connection.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_jobs'"
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name IN ('research_jobs', 'filing_runs')"
             ).fetchone()
         finally:
             connection.close()

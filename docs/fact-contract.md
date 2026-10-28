@@ -88,16 +88,9 @@ reasons, and returns `None` (unknown) for empty input.
 Verified against `core/fact_provider.py`, `core/fact_service.py`, `core/fact_engine.py`,
 `core/fact_runtime.py`, `core/research_tools.py` and `fastmcp_server.py`:
 
-- **No live provider adapters.** `FactProvider` is an injectable interface. No adapter for
-  Indian filings or fundamentals exists, and the MCP runtime configures no provider
-  (`core/fact_runtime.py`), so `fetch_fact` is not reachable over MCP. Providers are exercised
-  with fakes only.
-- **No filing ingestion or extraction.** Facts are caller-supplied. The MCP `record_fact` tool
-  rejects any `extraction_status` other than `unverified`. The server validates shape, units
-  and entity, period and basis compatibility, not truth against the source.
-- **Fact tools are not exposed to the research agents.** `ALLOWED_TOOLS` in
-  `core/research_tools.py` lists no fact tool, so the six-role research pipeline does not
-  compute through them.
+- **Bounded filing extraction is implemented.** [Filing workflow](filing-workflow.md) parses supported Indian annual-statement PDFs and US SEC companyfacts JSON/inline XBRL, including original source locations. It does not support every layout, OCR or custom taxonomy. Extracted facts remain unverified; no independent source audit is claimed.
+- **The generic FactProvider seam still has no live adapter.** The filing workflow ingests explicit documents/official URLs rather than configuring an automatic fundamentals provider in `core/fact_runtime.py`. `record_fact` remains caller-supplied and unverified.
+- **Research roles can inspect filings.** `inspect_filing` is on the internal allowlist and performs source-bound extraction plus guarded arithmetic read-only. The five stored fact tools remain external-only; `analyze_filings` persists a separate owner-scoped run. Legacy `start_research` remains NSE-only.
 - **No FX rate source.** Only explicit rates in `ConversionPolicy` are used, with the
   `fx_rate_source` and `fx_rate_as_of` the caller supplies. Without one, cross-currency
   operands raise `fx_required`. Inverse rates are not derived.
@@ -226,3 +219,19 @@ refused unless `--force`. The optional Markdown is a view of the same data, with
 retrieval state, calculations in their original units, coverage as numerator/denominator, and the report's `claim_states`
 and `run_metadata.not_checked` stated plainly. Version 1.1 adds `as_of`, `run_metadata` and `claim_states`
 (null for jobs without a report); `verify_pack` still verifies version 1.0 packs, which lack them.
+
+
+### Statement and per-share dimensions (equation version 1.2)
+
+FinancialFact adds `period_type` (duration by default for existing records, or
+instant with equal start/end dates) and `kind: per_share` with required currency
+and scale ones. EPS raw/output units are currency/share. Calculations echo and
+hash period type. They refuse mixing instant and duration operands or per-share
+and ordinary monetary kinds. Annual snapshot changes compare ordered distinct
+instant dates without pretending those balances are income-period amounts.
+Existing stored records decode with the duration default; they are not rewritten.
+
+`fiscal_year` is optional and records the named reporting year when it can be
+established, separately from period-end calendar year. It participates in the
+calculation identity and input echo. Missing labels do not prevent exact-date
+selectors, but named fiscal-year question planning refuses to guess them.

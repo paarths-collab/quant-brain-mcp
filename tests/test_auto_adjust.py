@@ -11,10 +11,12 @@ the dividend/split-adjusted price everywhere with no other code changes
 needed.
 """
 
+import os
 from unittest.mock import MagicMock, patch
 
 import numpy as np
 import pandas as pd
+import pytest
 
 from core.data_loader import fetch_multi_data, fetch_stock_data
 
@@ -56,6 +58,10 @@ def test_multiindex_columns_still_flatten_with_auto_adjust():
     assert "Close" in result.columns
 
 
+@pytest.mark.skipif(
+    os.environ.get("QUANT_LIVE_MARKET_TESTS") != "1",
+    reason="set QUANT_LIVE_MARKET_TESTS=1 to check the live market-data provider",
+)
 def test_dividend_paying_stock_total_return_includes_dividends_live():
     """Live smoke check: a known dividend payer's 2y total return must reflect
     dividends, not just raw price appreciation."""
@@ -67,13 +73,19 @@ def test_dividend_paying_stock_total_return_includes_dividends_live():
     if isinstance(raw.columns, pd.MultiIndex):
         raw.columns = raw.columns.get_level_values(0)
     if raw.empty:
-        return  # network unavailable in this environment; skip silently
-
-    raw_return = float(raw["Close"].iloc[-1] / raw["Close"].iloc[0] - 1)
+        pytest.skip("live provider returned no raw prices")
 
     df, err = fetch_data("KO")
     assert err is None and df is not None
-    adjusted_return = float(df["Close"].iloc[-1] / df["Close"].iloc[0] - 1)
+    # Compare exactly the same observed trading dates. An unfinished provider row
+    # with no Close must not become an endpoint or be forward-filled.
+    paired = pd.concat([raw["Close"].rename("raw"), df["Close"].rename("adjusted")], axis=1)
+    paired = paired.replace([np.inf, -np.inf], np.nan).dropna()
+    paired = paired[(paired > 0).all(axis=1)]
+    if len(paired) < 2:
+        pytest.skip("live provider has fewer than two comparable valid closes")
+    raw_return = float(paired["raw"].iloc[-1] / paired["raw"].iloc[0] - 1)
+    adjusted_return = float(paired["adjusted"].iloc[-1] / paired["adjusted"].iloc[0] - 1)
 
     # Adjusted (dividend-inclusive) total return must be >= raw price-only
     # return for a stock that pays a regular dividend and did not cut it.
@@ -82,3 +94,36 @@ def test_dividend_paying_stock_total_return_includes_dividends_live():
         f"expected dividend-adjusted return ({adjusted_return:.4f}) to exceed "
         f"raw price return ({raw_return:.4f}) for a dividend payer over 2 years"
     )
+
+
+@pytest.mark.parametrize("bad", [np.nan, np.inf, -np.inf, 0, -1])
+def test_invalid_close_bars_are_removed_without_inventing_prices(bad):
+    frame = _fake_yf_frame(4)
+    frame.loc[frame.index[-1], "Close"] = bad
+    with patch("yfinance.download", return_value=frame):
+        result = fetch_stock_data("KO")
+    assert len(result) == 3 and result["Close"].iloc[-1] == 102
+    assert result.attrs["price_quality"]["dropped_close_rows"] == 1
+    assert len(frame) == 4  # provider's frame is not modified
+
+
+def test_all_invalid_closes_are_provider_failure_not_a_valid_security():
+    frame = _fake_yf_frame(3); frame["Close"] = np.nan
+    with patch("yfinance.download", return_value=frame):
+        result = fetch_stock_data("TCS.NS")
+    assert result["error_type"] == "provider_error"
+    assert "no finite positive" in result["error"]
+
+
+def test_probe_recovery_also_removes_missing_terminal_close():
+    frame = _fake_yf_frame(3); frame.loc[frame.index[-1],"Close"] = np.nan
+    with patch("yfinance.download",return_value=pd.DataFrame()), patch("core.data_loader._history_probe",return_value=frame):
+        result = fetch_stock_data("KO")
+    assert len(result) == 2 and result.attrs["price_quality"]["dropped_close_rows"] == 1
+
+
+def test_multi_prices_keep_missing_bars_missing_and_reject_infinity():
+    frame = pd.DataFrame({"KO":[100,np.inf,102],"PEP":[90,91,92]})
+    with patch("yfinance.download",return_value=pd.concat({"Close":frame},axis=1)):
+        result = fetch_multi_data(["KO","PEP"])
+    assert pd.isna(result["KO"].iloc[1]) and result["KO"].iloc[0] == 100

@@ -61,7 +61,7 @@ class Findings(StrictModel):
 MAX_INVOCATIONS = 10
 
 ClaimStateName = Literal["model_reviewed_verified", "unverified", "downgraded_failed_source",
-                         "downgraded_tool_failure", "downgraded_unretrieved_source", "withheld"]
+                         "downgraded_tool_failure", "downgraded_unretrieved_source", "withheld", "source_extracted", "source_extracted_calculated"]
 RetrievalState = Literal["retrieved", "failed", "not_attempted", "no_record", "tool_evidence"]
 
 NOT_CHECKED = [
@@ -81,9 +81,9 @@ class ClaimState(StrictModel):
 class ResearchReport(StrictModel):
     question: str
     tickers: list[str]
-    market: Literal["NSE"] = "NSE"
-    currency: Literal["INR"] = "INR"
-    market_timezone: Literal["Asia/Kolkata"] = "Asia/Kolkata"
+    market: Literal["NSE", "IN", "US", "MIXED"] = "NSE"
+    currency: Literal["INR", "USD", "MIXED", "UNKNOWN"] = "INR"
+    market_timezone: Literal["Asia/Kolkata", "America/New_York", "UTC"] = "Asia/Kolkata"
     created_at: datetime
     depth: Literal["quick", "standard", "deep"]
     summary: str
@@ -92,7 +92,7 @@ class ResearchReport(StrictModel):
     claims: list[Claim]
     evidence: list[Evidence]
     verified_claim_ids: list[str]
-    verification_basis: Literal["model_review"] = "model_review"
+    verification_basis: Literal["model_review", "deterministic_extraction"] = "model_review"
     execution_trace: list[dict] = Field(default_factory=list)
     execution_status: Literal["observed_calls_passed", "partial_failure", "not_observed"] = "not_observed"
     source_retrievals: dict[str, dict] = Field(default_factory=dict)
@@ -172,7 +172,7 @@ reliable sources are unavailable return insufficient_evidence, not invented find
 ROLES = {
     "lead": "Plan a focused investigation; do not assert unsupported findings.",
     "company": "Investigate business quality, financial results, announcements and material news. Answer any reviewer challenges with evidence or withdraw the claim.",
-    "quant": "Compute relevant returns, valuation comparisons and risks using tools. Disclose benchmark, costs, sample periods and limitations.",
+    "quant": "For financial statement comparisons, use inspect_filing on a supplied official filing URL and explicit periods; cite its returned fact IDs, source locations and calculation IDs. Preserve refusals and extraction warnings. Compute relevant returns, valuation comparisons and risks using tools. Disclose benchmark, costs, sample periods and limitations.",
     "skeptic": "Challenge the strongest investment arguments with contradictory evidence. Keep unresolved disagreements explicit.",
     "auditor": "Review the original prior claim IDs, checking source support, freshness, units and calculations. Populate verified_claim_ids with the EXACT prior IDs you actually checked and found supported. Do not replace reviewed claims with equivalent new claims or renamed IDs. Normally return claims=[]; put unsupported claims and their IDs in warnings and correction requests. New contradictory evidence may be supplied with new evidence IDs. Request correction for material issues; no forced consensus. Empty verified_claim_ids means no prior claim passed your audit.",
     "synthesizer": "Synthesize the latest auditor assessment. Select claims from that auditor's verified_claim_ids and copy the original claims and IDs verbatim. Do not choose replacement auditor claims or introduce new claims/evidence. Clearly label unresolved or rejected points, with their IDs, in warnings/disagreements and distinguish them from supported conclusions in the summary. If no claims passed audit, return claims=[] and insufficient_evidence. Never hide disagreements. An investment interpretation is conditional, not guaranteed performance.",

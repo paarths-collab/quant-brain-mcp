@@ -79,10 +79,13 @@ class SecureMCPMiddleware:
     """Fail closed if unconfigured. Limits are per process, not distributed."""
 
     def __init__(self, app, *, keys=None, requests_per_minute=60, max_inflight=4,
-                 max_waiting=0, wait_seconds=0, max_streams=None):
+                 max_waiting=0, wait_seconds=0, max_streams=None, max_body_bytes=1024 * 1024):
         self.app = app
         self.keys = load_api_keys() if keys is None else keys
         self.requests_per_minute = requests_per_minute
+        if type(max_body_bytes) is not int or not 1 <= max_body_bytes <= 8 * 1024 * 1024:
+            raise ValueError("HTTP body limit must be an integer from 1 byte to 8 MiB")
+        self.max_body_bytes = max_body_bytes
         self.max_inflight = max_inflight
         if requests_per_minute < 1 or max_inflight < 1 or max_waiting < 0:
             raise ValueError("HTTP admission limits must be positive (waiting may be zero)")
@@ -150,7 +153,7 @@ class SecureMCPMiddleware:
     async def _serve_authenticated(self, scope, receive, send, owner, recent, reject):
         # Admission also bounds concurrent body readers, before parsing JSON.
         headers = {k.lower(): v for k, v in scope.get("headers", [])}
-        max_body = 1024 * 1024
+        max_body = self.max_body_bytes
         try:
             if int(headers.get(b"content-length", b"0")) > max_body:
                 await reject(413, "Request body too large")

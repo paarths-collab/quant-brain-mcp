@@ -55,3 +55,16 @@ Acknowledge partial batch failures and missing provider data. Retry transient fa
 For a substantial research answer, include the conclusion, supporting evidence, quantitative risks where available, unresolved disagreements, and the sources with their dates. Omit unavailable metrics rather than filling a fixed template with invented values.
 
 Documentation: [Tool reference](docs/tools.md), [Examples](docs/examples.md), [Architecture](docs/architecture.md), and [Research runtime](docs/research-runtime.md).
+
+## Document-based financial comparisons
+
+Use `inspect_filing` for supplied India/US annual filings; use `analyze_filings` to save the same deterministic workflow and export its evidence. Supply explicit comparisons, preserve returned refusal codes, source locations, accounting definitions and availability warnings. These tools compute from unverified machine-extracted inputs; never describe them as independently audited. `as_of` is enforced on this document path. Legacy agent web research has its separate limitations. See docs/filing-workflow.md.
+
+
+For supplied India/US filings, inspect_filing and analyze_filings can plan a
+supported financial question when comparisons is omitted. Preserve the returned
+question plan, assumptions, refusal codes and source locations. Distinguish
+instant balances from duration flows and EPS currency/share from monetary totals.
+A clarification is required for ambiguous metrics/vintages; do not manufacture
+selectors or business drivers. The deterministic planner does not replace a
+cited narrative research workflow.

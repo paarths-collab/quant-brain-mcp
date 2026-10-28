@@ -102,6 +102,8 @@ def _echo(fact: FinancialFact, normalized: Decimal, ctx: Context, conversion: di
         "currency": fact.currency,
         "period_start": _iso(fact.period_start),
         "period_end": _iso(fact.period_end),
+        "period_type": fact.period_type,
+        "fiscal_year": str(fact.fiscal_year) if fact.fiscal_year is not None else None,
         "basis": fact.basis,
         "source_id": fact.source_id,
         "source_locator": fact.source_locator,
@@ -128,7 +130,7 @@ def _calculation_id(
             [
                 f.id, f.entity_id, f.metric, f.kind, f.scale, f.currency,
                 f.raw_value, f.raw_unit, _fmt(f.value) if f.value is not None else None, _fmt(n),
-                _iso(f.period_start), _iso(f.period_end), f.fiscal_convention, f.basis,
+                _iso(f.period_start), _iso(f.period_end), f.period_type, f.fiscal_convention, f.fiscal_year, f.basis,
             ]
             for f, n in zip(facts, normalized)
         ],
@@ -185,7 +187,7 @@ def _convert_currency(
     warnings: list[str],
 ) -> tuple[Decimal, Decimal, str | None, dict[str, dict]]:
     """Return operands in one currency; convert only with an explicit policy rate."""
-    if a.kind != "monetary" or a.currency == b.currency:
+    if a.kind not in ("monetary", "per_share") or a.currency == b.currency:
         return na, nb, a.currency, {}
     ca, cb = a.currency or "", b.currency or ""
     rates = policy.fx_rates if policy else {}
@@ -235,6 +237,8 @@ def _check_basis(a: FinancialFact, b: FinancialFact) -> None:
 
 def _check_period(a: FinancialFact, b: FinancialFact, rule: PeriodRule, ordered: bool, warnings: list[str]) -> str:
     ids = [a.id, b.id]
+    if a.period_type != b.period_type:
+        raise PeriodMismatch("instant and duration facts cannot be combined without an explicit averaging policy", {"fact_ids": ids})
     pa, pb = (a.period_start, a.period_end), (b.period_start, b.period_end)
     if rule == "identical":
         if pa != pb:
@@ -250,8 +254,12 @@ def _check_period(a: FinancialFact, b: FinancialFact, rule: PeriodRule, ordered:
             "period comparison requires the same fiscal convention",
             {"fact_ids": ids, "fiscal_conventions": [a.fiscal_convention, b.fiscal_convention]},
         )
+    if a.period_type == "instant":
+        if a.period_end == b.period_end or (ordered and a.period_end > b.period_end):
+            raise PeriodMismatch("instant comparisons require distinct dates, old before new", {"fact_ids": ids})
+        return "period_instant_sequential"
     days = (_duration_days(a), _duration_days(b))
-    if not _duration_comparable(*days):
+    if not (_duration_comparable(*days) or (a.fiscal_convention == "52_53_week" and all(d in {364, 371} for d in days))):
         raise PeriodMismatch("periods have different duration classes", {"fact_ids": ids, "duration_days": list(days)})
     in_order = a.period_end < b.period_start
     if not (in_order or (not ordered and b.period_end < a.period_start)):
@@ -259,6 +267,8 @@ def _check_period(a: FinancialFact, b: FinancialFact, rule: PeriodRule, ordered:
             "periods must be non-overlapping" + (" and ordered (old before new)" if ordered else ""),
             {"fact_ids": ids, "periods": [[_iso(d) for d in pa], [_iso(d) for d in pb]]},
         )
+    if a.fiscal_convention == "52_53_week" and days[0] != days[1]:
+        warnings.append("52-week and 53-week fiscal years compared; percentage change is not week-normalized")
     if a.fiscal_convention is None:  # both are None here: equality was checked above
         warnings.append("fiscal convention unspecified for both periods")
     first, second = (a, b) if in_order else (b, a)
@@ -353,7 +363,7 @@ def _compute_raw(
         unit = "percent"
     else:
         result = ctx.subtract(na, nb)
-        unit = {"monetary": f"{currency} ones", "count": "count", "percent": "percentage_points", "ratio": "ratio"}[a.kind]
+        unit = {"monetary": f"{currency} ones", "per_share": f"{currency}/share", "count": "count", "percent": "percentage_points", "ratio": "ratio"}[a.kind]
 
     return Calculation(
         id=_calculation_id(operation, facts, [normalize(a), normalize(b)], policy, as_of),

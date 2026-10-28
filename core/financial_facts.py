@@ -10,7 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 
 Scale = Literal["ones", "thousand", "lakh", "million", "crore", "billion"]
-Kind = Literal["monetary", "count", "percent", "ratio"]
+Kind = Literal["monetary", "per_share", "count", "percent", "ratio"]
 Basis = Literal["standalone", "consolidated", "not_applicable", "unspecified"]
 
 # Multiplier that turns a value expressed in a scale into plain ones.
@@ -23,7 +23,7 @@ SCALE_FACTORS: dict[str, Decimal] = {
     "billion": Decimal(10) ** 9,
 }
 
-EQUATION_VERSION = "1.0"
+EQUATION_VERSION = "1.2"
 
 _CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -163,7 +163,9 @@ class FinancialFact(StrictModel):
     raw_unit: str = Field(min_length=1)
     period_start: date
     period_end: date
+    period_type: Literal["duration", "instant"] = "duration"
     fiscal_convention: str | None = None
+    fiscal_year: int | None = Field(default=None,ge=1900,le=2200)
     basis: Basis
     available_at: datetime | None = None
     source_id: str = Field(min_length=1)
@@ -209,10 +211,14 @@ class FinancialFact(StrictModel):
                 raise ValueError(f"raw_value {self.raw_value!r} does not match value {self.value}")
         if self.period_start > self.period_end:
             raise ValueError("period_start must not be after period_end")
-        if self.kind == "monetary" and self.currency is None:
-            raise ValueError("currency is required for monetary facts")
-        if self.kind != "monetary" and self.currency is not None:
-            raise ValueError("currency is only allowed for monetary facts")
+        if self.period_type == "instant" and self.period_start != self.period_end:
+            raise ValueError("instant facts must have equal period_start and period_end")
+        if self.kind in ("monetary", "per_share") and self.currency is None:
+            raise ValueError("currency is required for monetary and per_share facts")
+        if self.kind not in ("monetary", "per_share") and self.currency is not None:
+            raise ValueError("currency is only allowed for monetary and per_share facts")
+        if self.kind == "per_share" and self.scale != "ones":
+            raise ValueError("per_share facts must use scale 'ones'; monetary statement scales do not apply")
         if self.kind in ("percent", "ratio") and self.scale != "ones":
             raise ValueError(f"{self.kind} facts must use scale 'ones'")
         return self

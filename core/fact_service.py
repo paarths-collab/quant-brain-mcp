@@ -185,7 +185,11 @@ class FactService:
 
     def get_run_evidence(self, owner: str, job_id: str) -> dict[str, Any]:
         """Evidence behind one research job. Report-derived sections are None until a report exists."""
-        job = self.research_store.get(owner, job_id)
+        if job_id.startswith("filing-"):
+            from core.filing_service import FilingRunStore
+            job = FilingRunStore(self.store.path).get_run(owner, job_id)
+        else:
+            job = self.research_store.get(owner, job_id)
         if job is None:  # identical for unknown ids and other owners' jobs
             raise InsufficientEvidence("research job not found")
         facts = self.store.list_facts(owner, job_id=job_id)
