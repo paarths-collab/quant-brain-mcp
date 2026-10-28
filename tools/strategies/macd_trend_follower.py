@@ -1,9 +1,19 @@
+from tools.strategies._backtest import validate, portfolio, pct, number, metadata
 import vectorbt as vbt
 import pandas_ta as ta
 
 
 def run_backtest(df, fast=12, slow=26, signal=9):
     """Vectorized backtest for MACD trend following."""
+    error = validate(df, 0, (("fast", fast), ("slow", slow), ("signal", signal)), None)
+    if error:
+        return error
+    if not (fast < slow):
+        return {"error": "fast must be less than slow."}
+    error = validate(df, slow + signal + 1, (("fast", fast), ("slow", slow), ("signal", signal)), None)
+    if error:
+        return error
+
     close = df["Close"].astype(float)
     macd = ta.macd(close, fast=fast, slow=slow, signal=signal)
     macd_line = macd.iloc[:, 0]
@@ -11,14 +21,15 @@ def run_backtest(df, fast=12, slow=26, signal=9):
     entries = macd_line > signal_line
     exits = macd_line < signal_line
 
-    pf = vbt.Portfolio.from_signals(close, entries, exits, fees=0.001, freq="1D")
+    pf = portfolio(df, entries, exits)
     stats = pf.stats()
 
     return {
-        "strategy_name": "MACD Momentum",
-        "total_return": f"{stats['Total Return [%]']:.2f}%",
-        "sharpe_ratio": round(stats['Sharpe Ratio'], 2),
-        "win_rate": f"{stats['Win Rate [%]']:.2f}%",
-        "max_drawdown": f"{stats['Max Drawdown [%]']:.2f}%",
+        "execution": metadata(),
+        "strategy_name": "MACD Trend Follower",
+        "total_return": pct(stats['Total Return [%]']),
+        "sharpe_ratio": number(stats['Sharpe Ratio']),
+        "win_rate": pct(stats['Win Rate [%]']),
+        "max_drawdown": pct(stats['Max Drawdown [%]']),
         "total_trades": stats['Total Trades'],
     }

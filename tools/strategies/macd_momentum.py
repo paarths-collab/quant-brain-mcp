@@ -1,3 +1,4 @@
+from tools.strategies._backtest import validate, portfolio, pct, number, metadata
 import vectorbt as vbt
 import pandas_ta as ta
 
@@ -9,6 +10,13 @@ def run_strategy(df):
     MARKET CONDITION: Sustained bull or bear markets.
     RISK: Late entries near cycle ends.
     """
+    error = validate(df, 0, (), None)
+    if error:
+        return error
+    error = validate(df, 201, (), None)
+    if error:
+        return error
+
     close = df["Close"]
     macd = ta.macd(close)
     ema200 = ta.ema(close, length=200)
@@ -29,14 +37,15 @@ def run_strategy(df):
     entries = (macd.iloc[:, 0] > macd.iloc[:, 2]) & (close > ema200)
     exits = macd.iloc[:, 0] < macd.iloc[:, 2]
 
-    pf = vbt.Portfolio.from_signals(close, entries, exits, fees=0.001, freq="1D")
+    pf = portfolio(df, entries, exits)
     stats = pf.stats()
 
     return {
+        "execution": metadata(),
         "strategy_name": "MACD Momentum",
-        "win_rate": f"{stats['Win Rate [%]']:.2f}%",
-        "total_return": f"{stats['Total Return [%]']:.2f}%",
-        "sharpe_ratio": round(stats['Sharpe Ratio'], 2),
-        "max_drawdown": f"{stats['Max Drawdown [%]']:.2f}%",
+        "win_rate": pct(stats['Win Rate [%]']),
+        "total_return": pct(stats['Total Return [%]']),
+        "sharpe_ratio": number(stats['Sharpe Ratio']),
+        "max_drawdown": pct(stats['Max Drawdown [%]']),
         "total_trades": stats['Total Trades'],
     }

@@ -1,45 +1,19 @@
 # Quant Brain MCP
 
-**A local equity research workbench, with a Streamlit dashboard and MCP tools.**
+**Market calculations, backtesting and filing analysis through MCP.**
 
-Run a complete demo without API keys, a broker account, a model, or network access
-after installation. Load clearly labelled synthetic prices or your own daily
-OHLCV CSV, inspect indicators, backtest an SMA strategy with next-open fills and
-modeled costs, and save the results in SQLite. Optional Yahoo downloads require
-network access; provider failures are shown explicitly.
+Start with the original authenticated server and its 37 tools. Follow the
+[local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
+to install dependencies, generate a private token and launch it. Then run
+`python smoke_test.py --live` from a second configured terminal to verify real
+quotes, company data, indicators, the SMA backtest and trade sizing through MCP.
+No dashboard, paid model or brokerage account is needed for that workflow.
 
-## Run the free demo
+The original backtests now fill completed-bar signals at the next bar's open,
+reject insufficient history clearly, and return null for unavailable metrics.
+See [the original-server repair checks](docs/original-mcp-validation.md).
 
-Use **Python 3.12**:
-
-```bash
-git clone https://github.com/paarths-collab/quant-brain-mcp.git
-cd quant-brain-mcp
-python3.12 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements_demo.txt
-python -m streamlit run dashboard.py --server.address 127.0.0.1
-```
-
-Open `http://localhost:8501`. On Windows, activate with
-`.venv\Scripts\Activate.ps1` instead. The default sample is **synthetic**, not a
-market-price claim. The app also accepts standard and supported NSE CSV formats.
-
-For a terminal demo:
-
-```bash
-python workbench_cli.py demo --output-dir .quant-brain/demo
-```
-
-For a local MCP client, launch `python workbench_mcp.py` as a **stdio** server.
-It exposes `demo_backtest`, `backtest_csv`, and `describe_data_sources` using the
-same calculation engine. See the [five-minute demo and client setup](docs/interview-demo.md)
-and [free data sources and limitations](docs/free-data-sources.md).
-
-The workbench is a single-user research tool. Its backtests are historical
-simulations, not evidence of future profitability; it does not submit orders.
-
-## Extended MCP and filing research
+## Original MCP server
 
 Quant Brain combines 25 market tools with four research-job tools and five
 financial-fact tools plus three filing tools (37 in total). Ask for a quote,
@@ -245,6 +219,46 @@ revision's Linux checks.
   slippage, and execution conditions can produce larger actual losses.
 - **Scope:** research jobs currently accept NSE symbols. The broader market tools
   also support US and BSE symbols where their providers do. No automatic trading.
+
+## Optional dashboard and lightweight workbench
+
+Run a complete demo without API keys, a broker account, a model, or network access
+after installation. Load clearly labelled synthetic prices or your own daily
+OHLCV CSV, inspect indicators, backtest an SMA strategy with next-open fills and
+modeled costs, and save the results in SQLite. Optional Yahoo downloads require
+network access; provider failures are shown explicitly.
+
+### Run the optional dashboard
+
+Use **Python 3.12**:
+
+```bash
+git clone https://github.com/paarths-collab/quant-brain-mcp.git
+cd quant-brain-mcp
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements_demo.txt
+python -m streamlit run dashboard.py --server.address 127.0.0.1
+```
+
+Open `http://localhost:8501`. On Windows, activate with
+`.venv\Scripts\Activate.ps1` instead. The default sample is **synthetic**, not a
+market-price claim. The app also accepts standard and supported NSE CSV formats.
+
+For a terminal demo:
+
+```bash
+python workbench_cli.py demo --output-dir .quant-brain/demo
+```
+
+For a local MCP client, launch `python workbench_mcp.py` as a **stdio** server.
+It exposes `demo_backtest`, `backtest_csv`, and `describe_data_sources` using the
+same calculation engine. See the [five-minute demo and client setup](docs/interview-demo.md)
+and [free data sources and limitations](docs/free-data-sources.md).
+
+The workbench is a single-user research tool. Its backtests are historical
+simulations, not evidence of future profitability; it does not submit orders.
+
 
 ## Documentation
 

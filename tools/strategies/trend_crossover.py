@@ -1,3 +1,4 @@
+from tools.strategies._backtest import validate, portfolio, pct, number, metadata
 import vectorbt as vbt
 
 
@@ -8,6 +9,15 @@ def run_strategy(df, fast=50, slow=200):
     MARKET CONDITION: Best for Bull Runs. Avoid in Sideways/Choppy markets.
     RISK: High lag from slow moving averages.
     """
+    error = validate(df, 0, (("fast", fast), ("slow", slow)), None)
+    if error:
+        return error
+    if not (fast < slow):
+        return {"error": "fast must be less than slow."}
+    error = validate(df, slow + 2, (("fast", fast), ("slow", slow)), None)
+    if error:
+        return error
+
     close = df["Close"]
     fast_ma = vbt.MA.run(close, fast)
     slow_ma = vbt.MA.run(close, slow)
@@ -15,15 +25,16 @@ def run_strategy(df, fast=50, slow=200):
     entries = fast_ma.ma_crossed_above(slow_ma)
     exits = fast_ma.ma_crossed_below(slow_ma)
 
-    pf = vbt.Portfolio.from_signals(close, entries, exits, fees=0.001, init_cash=100000, freq="1D")
+    pf = portfolio(df, entries, exits, init_cash=100000)
     stats = pf.stats()
 
     return {
+        "execution": metadata(),
         "strategy_name": "SMA Crossover",
-        "win_rate": f"{stats['Win Rate [%]']:.2f}%",
-        "sharpe_ratio": round(stats['Sharpe Ratio'], 2),
-        "max_drawdown": f"{stats['Max Drawdown [%]']:.2f}%",
-        "profit_factor": round(stats['Profit Factor'], 2),
+        "win_rate": pct(stats['Win Rate [%]']),
+        "sharpe_ratio": number(stats['Sharpe Ratio']),
+        "max_drawdown": pct(stats['Max Drawdown [%]']),
+        "profit_factor": number(stats['Profit Factor']),
         "total_trades": stats['Total Trades'],
-        "total_return": f"{stats['Total Return [%]']:.2f}%",
+        "total_return": pct(stats['Total Return [%]']),
     }

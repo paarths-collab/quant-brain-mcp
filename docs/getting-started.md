@@ -2,6 +2,75 @@
 
 Hosted connections require an operator-issued bearer token. Use a client with custom Authorization-header support; this server does not provide an OAuth login flow. See [deployment configuration](deployment.md).
 
+## Run the original MCP server locally
+
+This runs the existing 37-tool server. The optional dashboard is not required.
+Use Python 3.12 on macOS or Linux:
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Create a private local token once. The file below is ignored by Git; keep it
+private and reuse it in both the server and client terminals:
+
+```bash
+python - <<'PY'
+import hashlib, json, os, secrets, shlex
+from pathlib import Path
+folder = Path('.quant-brain')
+folder.mkdir(exist_ok=True, mode=0o700)
+path = folder / 'local.env'
+token = secrets.token_urlsafe(32)
+settings = {
+    'QUANT_CLIENT_TOKEN': token,
+    'MCP_API_KEYS': json.dumps({'local-demo': hashlib.sha256(token.encode()).hexdigest()}),
+    'HOST': '127.0.0.1',
+    'PORT': '8000',
+}
+with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as f:
+    f.write(''.join(f'export {key}={shlex.quote(value)}\n' for key, value in settings.items()))
+print('Created private .quant-brain/local.env')
+PY
+source .quant-brain/local.env
+python fastmcp_server.py
+```
+
+If the file already exists, skip token generation and source the existing file.
+Do not disable authentication to get past HTTP 401 or 503. In a second terminal:
+
+```bash
+source .venv/bin/activate
+source .quant-brain/local.env
+python smoke_test.py --live
+```
+
+That command uses the actual MCP protocol to check authentication, discovery,
+quotes, company profile, RSI/MACD, ADX/Aroon, the original SMA backtest and a
+hypothetical trade calculation. It uses public market data, makes no model calls,
+and places no orders. A provider outage is a failed check, not substituted data.
+
+Connect an MCP client to `http://127.0.0.1:8000/mcp` with the header
+`Authorization: Bearer <value of QUANT_CLIENT_TOKEN>`. The client and server must
+use the same private token. A hosted connector cannot reach this local address.
+
+For your demonstration, ask for `get_quote` on TCS.NS, `analyze_momentum` with
+`["rsi", "macd"]`, then `backtest_sma_crossover`. Show the returned source/time
+limitations and execution assumptions. Short price histories now return an
+explicit insufficient-history response; unavailable statistics are null.
+
+The seven original backtests use completed-bar signals, next-bar opening-price
+fills, a 0.1% fee per order, and closing-price valuations. They assume no slippage.
+They do not trade on the same closing price that produced the signal.
+
+Install `requirements_research.txt` for the optional filing/PDF and research
+runtime. Agent research requires its documented separate setup; it is not needed
+for this market-tool demonstration. Charts require Chrome for Kaleido. Persistent
+price alerts require PostgreSQL. Those optional capabilities are not established
+by passing the live market check.
+
 ## Choose your endpoint
 
 For a personal VPS, use your configured public URL, such as

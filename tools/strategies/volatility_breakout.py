@@ -1,8 +1,16 @@
+from tools.strategies._backtest import validate, portfolio, pct, number, metadata
 import vectorbt as vbt
 
 
 def run_backtest(df, length=20):
 	"""Vectorized backtest for a Donchian-style volatility breakout."""
+	error = validate(df, 0, (("length", length),), None)
+	if error:
+	    return error
+	error = validate(df, max(length, 10) + 2, (("length", length),), None)
+	if error:
+	    return error
+
 	close = df["Close"]
 	high = df["High"]
 	low = df["Low"]
@@ -13,14 +21,15 @@ def run_backtest(df, length=20):
 	entries = close > upper_band
 	exits = close < lower_exit
 
-	pf = vbt.Portfolio.from_signals(close, entries, exits, fees=0.001, freq="1D")
+	pf = portfolio(df, entries, exits)
 	stats = pf.stats()
 
 	return {
-		"strategy_name": "Volatility Breakout",
-		"total_return": f"{stats['Total Return [%]']:.2f}%",
-		"sharpe_ratio": round(stats['Sharpe Ratio'], 2),
-		"win_rate": f"{stats['Win Rate [%]']:.2f}%",
-		"max_drawdown": f"{stats['Max Drawdown [%]']:.2f}%",
-		"profit_factor": round(stats['Profit Factor'], 2),
+		"execution": metadata(),
+	    "strategy_name": "Volatility Breakout",
+		"total_return": pct(stats['Total Return [%]']),
+		"sharpe_ratio": number(stats['Sharpe Ratio']),
+		"win_rate": pct(stats['Win Rate [%]']),
+		"max_drawdown": pct(stats['Max Drawdown [%]']),
+		"profit_factor": number(stats['Profit Factor']),
 	}

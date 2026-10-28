@@ -1,3 +1,4 @@
+from tools.strategies._backtest import validate, portfolio, pct, number, metadata
 import numpy as np
 import pandas as pd
 import vectorbt as vbt
@@ -33,12 +34,19 @@ def _wilder_rsi(close: pd.Series, length: int = 14) -> pd.Series:
 
 def run_backtest(df, length=14, lower=30, upper=70):
     """Vectorized backtest for RSI mean reversion."""
+    error = validate(df, 0, (("length", length),), (lower, upper))
+    if error:
+        return error
+    error = validate(df, length + 2, (("length", length),), (lower, upper))
+    if error:
+        return error
+
     close = df["Close"].astype(float)
     rsi = _wilder_rsi(close, length=length)
     entries = rsi < lower
     exits = rsi > upper
 
-    pf = vbt.Portfolio.from_signals(close, entries, exits, fees=0.001, freq="1D")
+    pf = portfolio(df, entries, exits)
     stats = pf.stats()
 
     returns = pf.returns().dropna()
@@ -47,10 +55,11 @@ def run_backtest(df, length=14, lower=30, upper=70):
         sharpe_ratio = float((returns.mean() / returns.std()) * np.sqrt(252))
 
     return {
+        "execution": metadata(),
         "strategy_name": "RSI Mean Reversion",
-        "total_return": f"{stats['Total Return [%]']:.2f}%",
+        "total_return": pct(stats['Total Return [%]']),
         "sharpe_ratio": None if np.isnan(sharpe_ratio) else round(sharpe_ratio, 2),
-        "win_rate": f"{stats['Win Rate [%]']:.2f}%",
-        "max_drawdown": f"{stats['Max Drawdown [%]']:.2f}%",
-        "expectancy": stats.get('Expectancy', None),
+        "win_rate": pct(stats['Win Rate [%]']),
+        "max_drawdown": pct(stats['Max Drawdown [%]']),
+        "expectancy": number(stats.get('Expectancy', None), decimals=None),
     }

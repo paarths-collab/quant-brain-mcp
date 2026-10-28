@@ -33,7 +33,7 @@ def test_short_series_returns_explicit_error_not_fake_zero_trades():
     report a plausible-looking zero-trade backtest."""
     result = run_strategy(_df(150))
     assert "error" in result, f"expected an explicit error for <200 bars, got: {result}"
-    assert "200" in result["error"]
+    assert "201" in result["error"]
 
 
 def test_exactly_at_boundary_still_works():

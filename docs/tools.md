@@ -214,6 +214,14 @@ Returns: `recommended_weights`, `backtest_metrics` (return / Sharpe / drawdown),
 
 ## Backtests
 
+All seven strategy tools use completed-bar signals and fill at the following
+bar's opening price, with a 0.1% fee per order, no modeled slippage and
+closing-price valuations. The returned `execution` object records these
+assumptions. Undefined statistics are null; invalid parameters and insufficient
+indicator/execution history produce explicit errors instead of a no-trade
+performance claim. These conventions apply to strategy tools below; the
+portfolio optimizer has its separately documented holdout methodology.
+
 All take `ticker` (**required**) and `period` (default 2y). Fees of 0.1% per trade are applied. Returns include total return, Sharpe (252-day annualized), win rate, max drawdown, and trade count.
 
 | Tool | Strategy | Extra params |
