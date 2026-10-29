@@ -4,18 +4,38 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import shutil
 from pathlib import Path
 import sqlite3
 import tempfile
 import time
 import zipfile
 
-MAX_BYTES = 256 * 1024 * 1024
-MAX_SECONDS = 30
+MAX_BYTES = 1024 * 1024 * 1024
+MAX_SECONDS = 120
 REQUIRED = {'facts', 'fact_snapshots', 'fact_calculations', 'fact_job_links'}
 TRACKED = ('facts', 'fact_snapshots', 'thesis_definitions', 'thesis_checkpoints',
            'desk_imports', 'desk_watches', 'filing_originals_v2', 'filing_source_config',
            'filing_source_checks', 'filing_source_pins')
+
+
+class BackupLimitError(ValueError):
+    code = 'backup_size_limit'
+
+
+def _limit():
+    raw = os.getenv('QUANT_BACKUP_MAX_MIB', str(MAX_BYTES // (1024*1024)))
+    if not raw.isdecimal() or not 16 <= int(raw) <= 4096:
+        raise ValueError('Invalid backup limit configuration')
+    return int(raw)*1024*1024
+
+
+def _digest_file(path):
+    digest=hashlib.sha256()
+    with open(path,'rb') as source:
+        for chunk in iter(lambda:source.read(1024*1024),b''):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 def _exclusive(path):
@@ -60,8 +80,8 @@ def _inspect(path):
 def create_backup(source, archive):
     """Create a consistent private archive without overwriting an existing path."""
     source = Path(source)
-    if not source.is_file() or source.is_symlink() or source.stat().st_size > MAX_BYTES:
-        raise ValueError('Source must be an existing bounded SQLite database')
+    if not source.is_file() or source.is_symlink() or source.stat().st_size > _limit():
+        raise BackupLimitError('Source must be a regular database within the configured backup size limit')
     start = time.monotonic()
     fd = _exclusive(archive)
     try:
@@ -71,22 +91,21 @@ def create_backup(source, archive):
             dst = sqlite3.connect(snapshot)
             try:
                 def progress(status, remaining, total):
-                    if time.monotonic() - start > MAX_SECONDS or total * 65536 > MAX_BYTES * 16:
+                    if time.monotonic() - start > MAX_SECONDS or total * 65536 > _limit() * 16:
                         raise ValueError('Backup exceeds resource limits')
                 src.backup(dst, pages=128, progress=progress, sleep=.05)
             finally:
                 dst.close()
                 src.close()
-            if snapshot.stat().st_size > MAX_BYTES:
-                raise ValueError('Backup exceeds size limit')
+            if snapshot.stat().st_size > _limit():
+                raise BackupLimitError('Backup exceeds configured size limit')
             counts = _inspect(snapshot)
-            data = snapshot.read_bytes()
-            manifest = {'version': 1, 'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data), 'counts': counts}
+            manifest = {'version': 1, 'sha256': _digest_file(snapshot), 'bytes': snapshot.stat().st_size, 'counts': counts}
             with os.fdopen(fd, 'wb') as output:
                 fd = None
                 with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_DEFLATED) as z:
                     z.writestr('manifest.json', json.dumps(manifest, sort_keys=True))
-                    z.writestr('research.sqlite3', data)
+                    z.write(snapshot, 'research.sqlite3')
         return manifest
     except BaseException:
         if fd is not None:
@@ -96,19 +115,25 @@ def create_backup(source, archive):
 
 
 def _unpack(archive, snapshot):
-    if Path(archive).stat().st_size > MAX_BYTES + 1024 * 1024:
-        raise ValueError('Archive exceeds size limit')
+    if Path(archive).stat().st_size > _limit() + 1024 * 1024:
+        raise BackupLimitError('Archive exceeds configured size limit')
+    start=time.monotonic()
     with zipfile.ZipFile(archive) as z:
         if sorted(z.namelist()) != ['manifest.json', 'research.sqlite3']:
             raise ValueError('Invalid archive contents')
-        if z.getinfo('manifest.json').file_size > 16384 or z.getinfo('research.sqlite3').file_size > MAX_BYTES:
-            raise ValueError('Archive exceeds size limit')
+        if z.getinfo('manifest.json').file_size > 16384 or z.getinfo('research.sqlite3').file_size > _limit():
+            raise BackupLimitError('Archive exceeds configured size limit')
         manifest = json.loads(z.read('manifest.json'))
-        data = z.read('research.sqlite3')
-    if (manifest.get('version') != 1 or manifest.get('bytes') != len(data)
-            or manifest.get('sha256') != hashlib.sha256(data).hexdigest()):
+        digest,size=hashlib.sha256(),0
+        with z.open('research.sqlite3') as source, open(snapshot,'xb') as output:
+            while chunk:=source.read(1024*1024):
+                size+=len(chunk)
+                if size>_limit() or time.monotonic()-start>MAX_SECONDS:
+                    raise BackupLimitError('Backup exceeds configured resource limits')
+                digest.update(chunk);output.write(chunk)
+    if (manifest.get('version') != 1 or manifest.get('bytes') != size
+            or manifest.get('sha256') != digest.hexdigest()):
         raise ValueError('Backup hash or manifest mismatch')
-    snapshot.write_bytes(data)
     if _inspect(snapshot) != manifest.get('counts'):
         raise ValueError('Backup table counts mismatch')
     return manifest
@@ -130,7 +155,8 @@ def restore_backup(archive, destination):
             manifest = _unpack(archive, snapshot)
             with os.fdopen(fd, 'wb') as output:
                 fd = None
-                output.write(snapshot.read_bytes())
+                with open(snapshot,'rb') as source:
+                    shutil.copyfileobj(source,output,length=1024*1024)
         db = sqlite3.connect(destination)
         try:
             db.execute('PRAGMA trusted_schema=OFF')

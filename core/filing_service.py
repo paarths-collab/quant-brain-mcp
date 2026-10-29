@@ -128,7 +128,7 @@ def _select(parsed: list[ParsedFiling | None], selector: Selector) -> FinancialF
                 and (selector.currency is None or f.currency==selector.currency)]
     if not candidates: raise InsufficientEvidence("requested metric/period/basis was not extracted from this document")
     # Repeated identical XBRL facts may appear in several tables. Conflicts never choose 'latest'.
-    signatures={(f.value,f.scale,f.kind,f.currency,f.period_start,f.period_end,f.period_type,f.fiscal_year,f.basis,f.metric_definition) for f in candidates}
+    signatures={(fact_engine.normalize(f) if f.value is not None else None,f.kind,f.currency,f.period_start,f.period_end,f.period_type,f.fiscal_year,f.basis,f.metric_definition) for f in candidates}
     if len(signatures)!=1: raise InsufficientEvidence("multiple incompatible values or definitions match; specify the period, basis, currency or a different filing")
     return sorted(candidates,key=lambda f:f.source_locator)[0]
 
@@ -153,8 +153,14 @@ def load_document(document: Document, question: str = "", *, _body: bytes | None
         raise InsufficientEvidence("Question reporting basis conflicts with document.basis")
     requested_basis = document.basis or (next(iter(question_bases)) if len(question_bases)==1 else None)
     market, entity_id, entity_name, accession = document.market, document.entity_id, document.entity_name, document.accession
+    inferred_identity=False
     if body.lstrip().startswith(b"{"):
-        metadata=json.loads(body)
+        try:
+            metadata=json.loads(body.decode('utf-8-sig'))
+            if not isinstance(metadata,dict): raise ValueError()
+            if 'cik' in metadata and not re.fullmatch(r'[0-9]{1,10}',str(metadata['cik'])): raise ValueError()
+        except (ValueError,TypeError,RecursionError):
+            raise InsufficientEvidence('Malformed SEC JSON metadata; issuer identity could not be established') from None
         market=market or "US"
         if market == "US" and "cik" in metadata and "entityName" in metadata:
             entity_id=entity_id or f"US:{int(metadata['cik']):010}"
@@ -171,11 +177,13 @@ def load_document(document: Document, question: str = "", *, _body: bytes | None
                                     if r.get("fy")==year and r.get("form") in {"10-K","10-K/A"}}
                         if len(candidates)==1: accession=candidates.pop()
     elif body.startswith(b"%PDF-") and market=="IN" and not entity_name:
+        inferred_identity=True
         from core.filing_parser import _pdf_pages
         cover=_pdf_pages(body,[1])[0]["identity_text"][:2000]
         names=set(re.findall(r"To\s+The\s+Members\s+of\s+(.+?(?:Limited|Ltd\.?))\b",re.sub(r"\s+"," ",cover),re.I))
         if len(names)==1: entity_name=names.pop().strip()
     if market=="IN" and entity_name and not entity_id:
+        inferred_identity=True
         entity_id="IN:DOC_"+hashlib.sha256(entity_name.casefold().encode()).hexdigest()[:20].upper()
     if not (market and entity_id and entity_name):
         raise InsufficientEvidence("Cannot establish document identity; supply market, entity_id and entity_name (US SEC JSON can supply CIK/name automatically)")
@@ -183,7 +191,8 @@ def load_document(document: Document, question: str = "", *, _body: bytes | None
         source_url=document.url or document.source_url,available_at=document.available_at,
         accession=accession,pages=document.pages,
         source_kind="official_https_download" if document.url else "uploaded_filing",basis=requested_basis,
-        retrieved_at=_retrieved_at,currency_hint=document.currency_hint,_processing=_processing)
+        retrieved_at=_retrieved_at,currency_hint=document.currency_hint,_processing=_processing,
+        _identity_inferred=inferred_identity)
     if not document.url:
         parsed.warnings.append("Uploaded bytes and source URL association were supplied by caller; official-origin authenticity was not checked")
     if document.expected_period_end is not None:
@@ -217,6 +226,11 @@ def inspect_filings(documents: list[dict], comparisons: list[dict] | None = None
         except FactContractError as exc:
             parsed.append(None)
             document_errors[index]={"code":exc.code,"reason":exc.message}
+        except (KeyError,TypeError,AttributeError,RecursionError,OverflowError,ValueError) as exc:
+            if isinstance(exc,ValueError) and 'content_base64' in str(exc):
+                raise
+            parsed.append(None)
+            document_errors[index]={'code':'malformed_filing','reason':'Source structure, dates or required fields are invalid; no values were extracted from this document'}
     now=datetime.now(timezone.utc)
     admitted=[]; excluded=[]
     for doc in parsed:
@@ -256,6 +270,10 @@ def inspect_filings(documents: list[dict], comparisons: list[dict] | None = None
             if inputs[0].entity_id != inputs[1].entity_id:
                 from core.financial_facts import EntityMismatch
                 raise EntityMismatch("Operands belong to different entities; compare each issuer's growth separately")
+            if (any(f.kind=='per_share' for f in inputs)
+                    and (len({parsed[s.document].snapshot.content_hash for s in request.inputs})>1
+                         or any(parsed[s.document].snapshot.content_hash is None for s in request.inputs))):
+                raise InsufficientEvidence('Cross-document per-share comparison requires independently established split/bonus adjustment consistency; use comparative values from one filing')
             if inputs[0].metric == inputs[1].metric and inputs[0].metric_definition != inputs[1].metric_definition:
                 raise InsufficientEvidence("metric definitions differ; no silent reconciliation of accounting concepts")
             if request.operation=="compare_periods":

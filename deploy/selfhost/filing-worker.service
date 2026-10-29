@@ -1,5 +1,7 @@
 [Unit]
 Description=Local filing watch worker
+StartLimitIntervalSec=600
+StartLimitBurst=5
 
 [Service]
 Type=simple
@@ -11,6 +13,16 @@ ExecStart=%h/quant-brain-mcp/.venv/bin/python scripts/monitor_filings.py --db ${
 Restart=on-failure
 RestartSec=30
 TimeoutStopSec=600
+NoNewPrivileges=yes
+UMask=0077
+PrivateTmp=yes
+ProtectSystem=strict
+# Run local setup first. Adjust BOTH these paths if the installation/database moves.
+ReadWritePaths=-%h/.local/share/quant-brain -%h/quant-brain-mcp/.quant-brain
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=1G
+TasksMax=64
 
 [Install]
 WantedBy=default.target

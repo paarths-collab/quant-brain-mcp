@@ -130,7 +130,7 @@ class FilingDiscovery:
         deadline = min(deadline, time.monotonic() + 40) if deadline is not None else time.monotonic() + 40
         if time.monotonic() >= deadline:
             raise TimeoutError('discovery deadline exceeded')
-        body, final_url = fetch_filing_result(config['feed_url'], deadline=deadline)
+        body, final_url = fetch_filing_result(config['feed_url'], deadline=deadline, max_bytes=1024*1024)
         if len(body) > self.MAX_FEED_BYTES or b'\x00' in body or b'<!DOCTYPE' in body.upper() or b'<!ENTITY' in body.upper():
             raise ValueError('unsupported or oversized feed')
         try:

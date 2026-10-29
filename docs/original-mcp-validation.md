@@ -2,7 +2,8 @@
 
 Checked on 28 October 2026 against the existing authenticated `render_app` /
 `fastmcp_server.py` workflow. These checks do not use the optional dashboard or
-lightweight workbench server.
+lightweight workbench server. Counts below are historical results for the checked
+revision; the current public catalog contains 66 tools.
 
 ## Errors repaired
 

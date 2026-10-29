@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from core.research_backup import create_backup, verify_backup, restore_backup
+from core.research_backup import create_backup, verify_backup, restore_backup, BackupLimitError
 
 
 def main():
@@ -27,6 +27,9 @@ def main():
                   restore_backup(args.archive, args.destination))
         print(json.dumps(result))
         return 0
+    except BackupLimitError:
+        print('backup_size_limit: adjust QUANT_BACKUP_MAX_MIB (16-4096) for available disk and retry; no existing database was replaced.', file=sys.stderr)
+        return 1
     except Exception:
         print('Backup operation failed; check database, archive and destination.', file=sys.stderr)
         return 1

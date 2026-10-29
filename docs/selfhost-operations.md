@@ -49,3 +49,55 @@ The optional [systemd user unit](../deploy/selfhost/filing-worker.service) and
 [installation notes](../deploy/selfhost/README.md) provide a starting point for
 later deployment. Adjust paths and create its private environment file before
 installing it. The repository does not install, start or deploy a service.
+
+## Permissions, telemetry and client scope
+
+Automated NSE/BSE retrieval is disabled by default. Upload a report you are entitled
+to use instead. An operator may set `QUANT_EXCHANGE_FETCH_ENABLED=1` only when
+separate source permission permits this use; a setting does not grant data rights.
+NSE's [terms of use](https://www.nseindia.com/static/nse-terms-of-use) prohibit
+systematic or automated collection. This project does not bypass source controls.
+Cached originals remain readable without fetching their source again.
+
+All MCP tools carry explicit read-only, destructive, idempotency and network hints.
+`QUANT_READ_ONLY=1` refuses mutation-capable tools before running them. Financial
+reads that materialize derived facts are conservatively classified as writes.
+These hints help a client present actions; they do not replace authentication.
+`MCP_ALLOWED_HOSTS` supplies explicit custom HTTP hostnames, with loopback and
+`RENDER_EXTERNAL_HOSTNAME` handled separately. HTTP OAuth remains unimplemented.
+
+Usage telemetry is off by default, even with `DATABASE_URL` set. Optional
+`QUANT_TELEMETRY_ENABLED=1` records tool names, duration, success and fixed error
+codes, with a constant legacy session column. It does not collect request IDs,
+IP addresses, user agents, input values or raw exception text. These controls
+apply to new events; existing operator databases are not automatically purged.
+Both dashboards refuse a non-loopback bind and disable Streamlit usage collection
+and displayed tracebacks. Sharing them requires a separately designed authenticated
+interface; the local dashboards do not offer login.
+
+## Storage limits and removing saved research
+
+`get_system_status` includes owner archive usage and limits. Unrelated changes in
+SEC submissions metadata no longer create retained copies on each poll. At capacity,
+only older unreferenced official versions older than 24 hours are eligible for
+retention cleanup. Imported originals, source hashes, processing chains, feed proof,
+uploads and the latest official copy per source are preserved. A full set of
+protected evidence returns `archive_capacity_exceeded`, not an SEC outage.
+Review disk space and back up first. An operator can increase
+`QUANT_ARCHIVE_MAX_MIB` (16–2048, default 160) or `QUANT_ARCHIVE_MAX_COUNT`
+(10–5000, default 500); quotas remain finite.
+
+Backups now stream bytes, default to a 1 GiB database limit and a 120-second bound.
+`QUANT_BACKUP_MAX_MIB` supports an explicit 16–4096 MiB operator limit when disk
+capacity allows. A size refusal reports `backup_size_limit`. This is a per-database
+limit, so provision it for all owners rather than assuming a per-owner quota.
+
+The local CLI can remove an owned watch or thesis. Stop its worker first; active
+leases cause refusal. Removing a thesis also removes its checkpoints and watches,
+while original financial facts and sources remain. IDs come from the owner's
+list/get responses. This is an explicit operator action, not an MCP tool:
+
+```bash
+.venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research watch WATCH_ID
+.venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research thesis THESIS_ID
+```

@@ -24,6 +24,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from core import quant_settings  # noqa: F401  (252-day annualization, applied on import)
 from core import telemetry
+from core.symbols import equity_scope_error
+from core.tool_policy import annotations_for, WRITE_TOOLS
 from core.data_loader import fetch_data
 from core.indicator_registry import run_group
 from main import run_generate_optimized_verdict, serialize_output
@@ -32,7 +34,7 @@ from tools.intelligence.plotly_dashboard import build_chart_pack
 from tools.trading.alerts import manage_alert
 from tools.trading.news import get_ticker_news
 from tools.trading.quotes import get_quotes as run_get_quotes
-from tools.trading.trade_plan import compute_trade_plan
+from tools.trading.trade_plan import compute_risk_scenario
 from tools.trading.watchlist import scan_watchlist as run_scan_watchlist
 from tools.strategies.sector_pipeline import analyze_sector_intelligence, find_sector_stock_pipeline
 
@@ -104,11 +106,17 @@ def _load_server_instructions() -> str:
 mcp = FastMCP(
     "mcp-quant-brain",
     instructions=_load_server_instructions(),
-    host=os.getenv("HOST", "0.0.0.0"),
+    host=os.getenv("HOST", "127.0.0.1"),
     port=int(os.getenv("PORT", "8000")),
     streamable_http_path="/mcp",
     stateless_http=True,
-    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=["127.0.0.1", "localhost", "[::1]", "127.0.0.1:*", "localhost:*", "[::1]:*",
+                       *[host.strip() for host in os.getenv("MCP_ALLOWED_HOSTS", "").split(",") if host.strip()],
+                       *([os.environ["RENDER_EXTERNAL_HOSTNAME"]] if os.getenv("RENDER_EXTERNAL_HOSTNAME") else [])],
+        allowed_origins=[origin.strip() for origin in os.getenv("MCP_ALLOWED_ORIGINS", "").split(",") if origin.strip()],
+    ),
 )
 
 
@@ -118,12 +126,23 @@ _TOOL_SLOTS = threading.BoundedSemaphore(4)
 def tracked_tool(category: str):
     """Register an MCP tool with usage telemetry attached.
 
-    Single entry point for tool registration: every tool call records
-    tool_name, tool_category, session_id, duration_ms, and success.
+    Single entry point for tool permissions, equity scope and optional
+    aggregate telemetry. Inputs and request identifiers are never recorded.
     """
 
     def decorator(fn):
-        instrumented = telemetry.instrument(fn, category, mcp.get_context)
+        @functools.wraps(fn)
+        def guarded(*args, **kwargs):
+            if fn.__name__ in WRITE_TOOLS and os.getenv("QUANT_READ_ONLY", "").lower() in {"1", "true", "yes"}:
+                return {"error": "This server is configured for read-only research; the tool can change stored state.", "code": "read_only_mode"}
+            bound = inspect.signature(fn).bind(*args, **kwargs)
+            for parameter in ("ticker", "tickers"):
+                refusal = equity_scope_error(bound.arguments.get(parameter))
+                if refusal:
+                    return refusal
+            return fn(*args, **kwargs)
+
+        instrumented = telemetry.instrument(guarded, category, mcp.get_context)
 
         @functools.wraps(fn)
         async def dispatch(*args, **kwargs):
@@ -148,8 +167,8 @@ def tracked_tool(category: str):
             task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
             return await asyncio.shield(task)
 
-        mcp.tool()(dispatch)
-        return fn
+        mcp.tool(annotations=annotations_for(fn.__name__))(dispatch)
+        return guarded
 
     return decorator
 
@@ -194,11 +213,11 @@ def generate_optimized_verdict(
     optimize_type: OptimizeType = "mvo",
     period: Period = "2y",
 ) -> dict:
-    """Optimize a portfolio and return backtest metrics plus a final verdict.
+    """Fit historical portfolio weights and report held-out risk metrics with neutral labels.
 
     Args:
         tickers: List of ticker symbols (e.g. ["AAPL", "RELIANCE.NS"])
-        amount: Investment amount used for allocation context
+        amount: User-supplied notional for historical risk arithmetic
         optimize_type: Optimization mode. Supported values are:
             "mvo", "hrp", "max_sharpe", "min_volatility",
             "black_litterman", "cvar", "semivariance".
@@ -237,16 +256,12 @@ def build_trade_plan(
     direction: Literal["long", "short"] = "long",
     period: Period = "1y",
 ) -> dict:
-    """Build a sized trade plan: entry, stop, share count, R targets, invalidation.
+    """Describe a historical risk scenario using user-supplied notional and direction.
 
-    The answer to "what do I do?": given account equity and the percent of it
-    you are willing to risk, returns an entry reference (last close), a
-    structural stop (tighter of recent swing level or 2x ATR, with a minimum
-    distance of 0.75 ATR), whole shares sized within the modeled risk budget,
-    1R/2R/3R targets, a liquidity check (order as % of 20-day turnover), and
-    a one-line invalidation. `max_loss` assumes execution at the stop; gaps,
-    slippage and fees can increase actual losses. This calculation places
-    no order.
+    Returns the last close, a historical swing/ATR reference, distance per unit,
+    volatility and the user's arithmetic risk budget. The legacy tool name is
+    retained for compatibility; it recommends no shares, orders, targets or
+    entry/exit actions. Gaps, fees and slippage can exceed any modeled distance.
     """
     from core.data_loader import resolve_ticker
 
@@ -254,20 +269,19 @@ def build_trade_plan(
     if err:
         return {"error": err, **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})}
     return serialize_output(
-        compute_trade_plan(df, resolved, equity=equity, risk_pct=risk_pct, direction=direction)
+        compute_risk_scenario(df, resolved, equity=equity, risk_pct=risk_pct, direction=direction)
     )
 
 
 @tracked_tool("trade")
 def scan_watchlist(tickers: list[str], period: Period = "1y") -> dict:
-    """Scan a watchlist and report which names did something actionable.
+    """Scan a watchlist and report historical threshold matches.
 
     For each ticker: last close, day change, gap, distance from the
     20/50/200-day averages and the 52-week high, ATR%, and volume vs its
     20-day average -- plus which rules fired (near_52w_high, volume_spike,
     crossed_above/below_200dma, at_20dma, gapped_over_1atr). Sorted
-    most-actionable first. The Sunday-evening tool: run it over your list,
-    then feed interesting names into build_trade_plan.
+    by number of matching rules. These observations are not trade recommendations.
     """
     return serialize_output(run_scan_watchlist(tickers, period=period))
 
@@ -1208,7 +1222,9 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
         return {"error": "Invalid company research fields; check period, source and unit requirements", "code": "invalid_input"}
     except ValueError as exc:
         return {"error": str(exc)[:800], "code": "invalid_input"}
-    except (FactStoreError, ThesisStoreError, sqlite3.Error, OSError):
+    except (FactStoreError, ThesisStoreError, sqlite3.Error, OSError) as exc:
+        if getattr(exc,'code',None)=='archive_capacity_exceeded':
+            return {'error':'Local archive capacity exceeded; retained evidence was preserved. Review archive usage and local storage settings.','code':'archive_capacity_exceeded'}
         _fact_logger.warning("company research storage failure in %s", method, exc_info=True)
         return {"error": "Research storage is unavailable or unreadable", "code": "storage_unavailable"}
     except Exception:

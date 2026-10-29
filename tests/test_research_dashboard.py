@@ -97,6 +97,7 @@ def test_discovery_can_register_an_issuer_before_financials_exist(tmp_path,monke
     app=AppTest.from_file(APP,default_timeout=15).run()
     next(x for x in app.text_input if x.label=='Discovery issuer ID').set_value('IN:DEMO')
     next(x for x in app.text_input if x.label=='Discovery company name').set_value('Demo Corporation Limited')
+    next(x for x in app.text_input if x.label=='Official RSS or Atom URL').set_value('https://www.infosys.com/investors/reports/feed.xml')
     next(x for x in app.button if x.label=='Save discovery feed').click().run()
     assert not app.exception
     assert next(x for x in app.selectbox if x.label=='Company').value=='IN:DEMO'
@@ -121,3 +122,68 @@ def test_official_directory_registration_does_not_invent_financial_coverage(tmp_
     assert not app.exception
     status=CompanyUniverse(db).search('local-research')
     assert status['coverage_count']==1 and status['stored_facts_ready_count']==0
+
+
+def test_invalid_as_of_is_sanitized_and_stops_actions(tmp_path, monkeypatch):
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
+    app = AppTest.from_file(APP, default_timeout=15).run()
+    next(t for t in app.text_input if t.label == 'As of (timezone required)').set_value('not-a-date/private/path').run()
+    assert not app.exception
+    assert any('valid as-of timestamp' in error.value for error in app.error)
+    assert all('private/path' not in error.value for error in app.error)
+    assert not app.tabs
+
+
+def test_dashboard_million_threshold_is_normalized_before_evaluation(tmp_path, monkeypatch):
+    import copy
+    import json
+    from core.fact_store import FactStore
+    from core.fact_service import FactService
+    from core.thesis_service import ThesisService
+
+    db = tmp_path / 'research.sqlite3'
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(db))
+    fixture = json.loads((Path(APP).parent / 'examples/thesis-watch.json').read_text())
+    revenue = [copy.deepcopy(row) for row in fixture['facts'] if row['fact']['id'] in ('demo-revenue-2022', 'demo-revenue-2023')]
+    for row, value in zip(revenue, ('500', '100')):
+        row['fact'].update(value=value, raw_value=value, scale='million', currency='USD', raw_unit='synthetic USD million')
+        FactService(FactStore(db)).record_fact('local-research', **row)
+    app = AppTest.from_file(APP, default_timeout=15).run()
+    next(t for t in app.text_input if t.label == 'Thesis title').set_value('Minimum revenue')
+    next(t for t in app.text_area if t.label == 'Hypothesis').set_value('Synthetic revenue remains above the user threshold')
+    next(t for t in app.text_input if t.label == 'Threshold').set_value('450').run()
+    assert next(t for t in app.selectbox if t.label == 'Threshold scale').value == 'million'
+    assert any('450,000,000 USD ones' in caption.value for caption in app.caption)
+    next(b for b in app.button if b.label == 'Register thesis').click().run()
+    assert not app.exception
+    saved = ThesisService(db).list_theses('local-research')['theses'][0]
+    definition = ThesisService(db).get_thesis('local-research', saved['id'])['thesis']
+    assert definition['assumptions'][0]['threshold'] == '450000000'
+    next(b for b in app.button if b.label == 'Evaluate thesis').click().run()
+    assert not app.exception
+    result = app.session_state['thesis_result']['checkpoint']['report']
+    assert result['status'] == 'breached'
+    assert result['assumptions'][0]['value'] == '100000000'
+
+
+def test_valuation_amounts_are_converted_from_display_scale(tmp_path, monkeypatch):
+    from core.research_analytics import ResearchAnalytics
+
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
+    captured = {}
+    original = ResearchAnalytics.valuation_scenarios
+    def calculate(self, *args, **kwargs):
+        captured['shares'], captured['debt'], captured['market_cap'] = args[3], args[4], args[7]
+        return original(self, *args, **kwargs)
+    monkeypatch.setattr(ResearchAnalytics, 'valuation_scenarios', calculate)
+    app = AppTest.from_file(APP, default_timeout=15).run()
+    next(b for b in app.button if b.label == 'Load synthetic example').click().run()
+    next(t for t in app.text_input if t.label == 'Shares outstanding (count)').set_value('2')
+    app.selectbox(key='valuation_shares_scale').set_value('million')
+    app.selectbox(key='valuation_money_scale').set_value('million')
+    next(t for t in app.text_input if t.label.startswith('Net debt (')).set_value('20')
+    next(t for t in app.text_input if t.label.startswith('Market cap (')).set_value('450').run()
+    assert any('20,000,000 USD ones' in caption.value for caption in app.caption)
+    next(b for b in app.button if b.label == 'Calculate valuation').click().run()
+    assert not app.exception
+    assert captured == {'shares': '2000000', 'debt': '20000000', 'market_cap': '450000000'}

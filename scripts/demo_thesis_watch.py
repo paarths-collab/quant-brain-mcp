@@ -46,7 +46,9 @@ def local(fixture, db):
     return {'definition': created, 'checkpoints': checkpoints, 'retrieved': service.get_thesis(owner, thesis_id), 'listed': service.list_theses(owner)}
 
 
-async def remote(fixture, url, token):
+async def remote(fixture, url, token, *, allow_synthetic_writes=False):
+    if not allow_synthetic_writes:
+        raise ValueError('Remote synthetic writes require explicit opt-in')
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -80,7 +82,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--db', help='persist the local demo in this SQLite database')
     parser.add_argument('--output', help='write full evidence JSON to a new file')
-    parser.add_argument('--url', help='MCP streamable HTTP endpoint')
+    parser.add_argument('--url', help='MCP streamable HTTP endpoint for an isolated demo owner')
+    parser.add_argument('--allow-synthetic-writes', action='store_true', help='Explicitly allow persistent invented records on --url; use only a disposable demo database/owner')
     args = parser.parse_args()
     try:
         if args.db and args.url:
@@ -89,11 +92,14 @@ def main():
             raise ValueError('output file already exists')
         fixture = json.loads((ROOT / 'examples/thesis-watch.json').read_text())
         if args.url:
+            if not args.allow_synthetic_writes:
+                print('Remote demo refused: --url writes invented records. Use an isolated demo owner and add --allow-synthetic-writes, or omit --url for a temporary local database.', file=sys.stderr)
+                return 1
             validate_url(args.url)
             token = os.environ.get('QUANT_CLIENT_TOKEN')
             if not token:
                 raise ValueError('QUANT_CLIENT_TOKEN is required')
-            bundle = asyncio.run(remote(fixture, args.url, token))
+            bundle = asyncio.run(remote(fixture, args.url, token, allow_synthetic_writes=True))
         elif args.db:
             bundle = local(fixture, args.db)
         else:

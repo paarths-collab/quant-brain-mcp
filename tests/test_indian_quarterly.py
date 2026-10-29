@@ -52,8 +52,10 @@ def test_worker_accepts_only_explicit_financial_results_title():
     assert not statement_titles(['Audited Consolidated Interim Segment Information'])
 
 
-def test_quarter_word_does_not_fall_back_to_annual(monkeypatch):
-    with pytest.raises(InsufficientEvidence): parse(monkeypatch,page(group='Quarter ended'))
+def test_quarter_heading_is_not_treated_as_annual(monkeypatch):
+    out = parse(monkeypatch, page(group='Quarter ended'))
+    first = next(f for f in out.facts if f.metric == 'revenue')
+    assert first.period_start == date(2025,10,1) and first.period_end == date(2025,12,31)
 
 
 def test_operator_currency_hint_is_explicit_and_source_bound(monkeypatch):

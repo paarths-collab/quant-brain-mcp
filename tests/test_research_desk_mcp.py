@@ -118,7 +118,7 @@ def test_http_original_protocol_journey(enabled,monkeypatch):
     monkeypatch.setattr(server.mcp,'_session_manager',None)
     token='a'*40
     app=SecureMCPMiddleware(server.mcp.streamable_http_app(),requests_per_minute=200,keys={'alice':hashlib.sha256(token.encode()).hexdigest()})
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         count=0
         def rpc(method,params):
             nonlocal count

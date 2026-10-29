@@ -182,17 +182,29 @@ Returns `articles[]` with `title`, `publisher`, `url`, `published_at`, `summary`
 
 ### `build_trade_plan`
 
-The core tool: turns analysis into an actionable, sized plan.
+Describe a historical risk scenario using a caller-supplied direction, notional
+and risk percentage. The legacy tool name is retained for compatibility.
 
 | Param | Type | Notes |
 |---|---|---|
 | `ticker` | `string` **required** | |
-| `equity` | `number` **required** | account size in the ticker's currency |
-| `risk_pct` | `number` | % of equity risked if stopped out; default 1.0 |
+| `equity` | `number` **required** | user-supplied notional in the ticker's currency |
+| `risk_pct` | `number` | caller-selected percentage used to calculate an arithmetic budget; default 1.0 |
 | `direction` | `"long"` \| `"short"` | default long |
 | `period` | period | default 1y |
 
-Returns: `entry` (last close), `stop` (tighter of 10-bar swing level or 2×ATR, with a minimum distance of 0.75 ATR), `stop_basis`, `shares` (whole shares sized so the modeled entry-to-stop loss is at most the risk budget, capped by equity), `position_value`, `max_loss`, `targets` (1R/2R/3R), `liquidity` (your order as % of 20-day turnover, with a warning above ~1%), and a one-line `invalidation`. Despite its field name, `max_loss` is a modeled loss at the stated stop, not a guaranteed cap: gaps, slippage, fees, and execution failures can increase realized loss. No order is placed.
+Returns `ticker`, `currency`, the last observation date under `as_of`,
+`reference_close`, a `historical_reference_level` derived from the swing/ATR rule,
+`reference_method`, `distance_per_unit`, `distance_in_atr`, `atr_14`, and
+`avg_daily_turnover_20d`. It echoes the caller's scenario under
+`user_scenario_direction`, `user_notional` and `user_risk_pct`; `user_risk_budget`
+is the notional multiplied by that percentage. `assessment_type` and `limitations`
+explain the calculation's scope.
+
+The public result provides no share count, allocation, order, entry/exit instruction
+or target price. Reference levels describe historical distances; they are not
+execution prices or loss limits. Daily data may be delayed, and gaps, slippage and
+fees are not modeled by the distance calculation.
 
 ### `scan_watchlist`
 
@@ -203,7 +215,7 @@ The Sunday-evening tool: what did my list actually do?
 | `tickers` | `string[]` **required** | your watchlist |
 | `period` | period | default 1y |
 
-Per name: `last_close`, `day_change_pct`, `gap_pct`, distance from 20/50/200-DMA and the 52-week high, `atr_pct`, `volume_vs_20d_avg`, and `rules_fired` from: `near_52w_high`, `volume_spike`, `crossed_above_200dma`, `crossed_below_200dma`, `at_20dma`, `gapped_over_1atr`. Sorted most-actionable first. Failed tickers land in `failed`, never break the scan.
+Per name: `last_close`, `day_change_pct`, `gap_pct`, distance from 20/50/200-DMA and the 52-week high, `atr_pct`, `volume_vs_20d_avg`, and `rules_fired` from: `near_52w_high`, `volume_spike`, `crossed_above_200dma`, `crossed_below_200dma`, `at_20dma`, `gapped_over_1atr`. Sorted by the number of matching historical rules; this is not an action ranking. Failed tickers land in `failed`, never break the scan.
 
 ### `price_alert`
 
@@ -249,7 +261,7 @@ CCI uses the project's own implementation; see [Architecture](architecture.md).
 
 ### `generate_optimized_verdict`
 
-Optimize on a chronological training split → evaluate on the later holdout → risk-blend → verdict, in one call. The split is 70/30 with at least 126 training and 63 holdout observations; insufficient histories return an error. The historical verdict uses holdout performance. This is a historical validation split, not a forecast or a full walk-forward study.
+Fit portfolio weights on a chronological training split, evaluate the frozen weights on the later holdout, and report descriptive risk diagnostics. The split is 70/30 with at least 126 training and 63 holdout observations; insufficient histories return an error. The legacy tool name is retained. Its labels describe historical Sharpe, not suitability or an investment action. A single holdout is not a forecast or a full walk-forward study.
 
 | Param | Type | Notes |
 |---|---|---|
@@ -258,9 +270,35 @@ Optimize on a chronological training split → evaluate on the later holdout →
 | `optimize_type` | enum | `mvo` (default) · `hrp` · `max_sharpe` · `min_volatility` · `black_litterman` · `cvar` · `semivariance` |
 | `period` | period | default 2y |
 
-Returns: `recommended_weights`, `backtest_metrics` (return / Sharpe / drawdown), `portfolio_intelligence` (per-ticker beta, VaR, alpha, regime — **blended by portfolio weight**, so the answer doesn't depend on the order you typed tickers), `risk_assessment` (see below), `final_verdict` (STRONG BUY / PROPER / ACCUMULATE / NEUTRAL / REDUCE / STAY AWAY), transparency fields (`requested_tickers` / `included_tickers` / `excluded_tickers` with per-ticker errors), and an `fx_note` disclosing that USD/INR currency risk is not modeled.
+Returns `historical_weights`, `weight_basis`, split dates and methodology under
+`validation`, `backtest_metrics` (return, Sharpe and drawdown), and
+`portfolio_intelligence` with per-ticker and weight-blended historical diagnostics.
+`requested_tickers`, `included_tickers` and `excluded_tickers` preserve partial
+coverage and per-ticker errors. `fx_note` discloses unmodeled currency risk.
+`assessment_type` and `limitations` describe the research scope and omitted costs.
 
-`risk_assessment` fields: `status` (`"available"` or `"unavailable"`), `reason` (`null` when available; otherwise a short cause such as how many held tickers failed analysis), `one_day_var_95_pct` (e.g. `"-2.31%"`), `one_day_var_95_amount` (currency), `capital_plan` (`LUMP_SUM_ACCEPTABLE` · `SIP_PREFERRED` · `UNDETERMINED_RISK_UNAVAILABLE`), `risk_flags` and `var_coverage` (when available: `tickers_used` that reported VaR, `tickers_analyzed`, and `weight_share`, the 0-1 share of analyzed allocation weight that the VaR covers; `reasoning` notes it when VaR covers only a subset; `null` when unavailable). Missing risk is never reported as zero risk: when portfolio intelligence could not be computed, `status` is `"unavailable"`, `one_day_var_95_pct` and `one_day_var_95_amount` are `null`, `capital_plan` is `UNDETERMINED_RISK_UNAVAILABLE`, `risk_flags` contains an explicit "Risk analysis unavailable" entry, `factor_exposure` is `UNKNOWN` when alpha is unavailable, and `reasoning` states that no capital plan was derived. The verdict itself is unaffected, as it rests on the holdout backtest. In `portfolio_intelligence.blended`, each metric (VaR, beta, alpha, R²) is averaged only over the tickers that report it, with weights renormalized; `metric_coverage` lists the tickers used per metric, and a metric no ticker reports is `null`. A confirmed value of 0.0 stays 0.0.
+The compatibility fields `backtest_verdict`, `final_verdict` and
+`strategic_verdict` carry the same holdout-based label:
+`HIGH_HISTORICAL_SHARPE` (>1.2), `MODERATE_HISTORICAL_SHARPE` (>0.7 and ≤1.2),
+`LOW_HISTORICAL_SHARPE` (≤0.7), or `UNAVAILABLE_HISTORICAL_SHARPE` for an
+undefined result. Full-history risk and alpha diagnostics cannot upgrade this
+label. Frozen training weights are historical experiment inputs, not proposed
+allocations for the current market.
+
+`risk_assessment` contains `status` (`available` or `unavailable`), `reason`,
+`one_day_var_95_pct`, `one_day_var_95_amount`, `risk_flags`, and `var_coverage`.
+When VaR is available, the legacy `capital_plan` field is
+`NOT_PROVIDED_RESEARCH_ONLY`. When unavailable, it is
+`UNDETERMINED_RISK_UNAVAILABLE` and both VaR values are null. No capital deployment
+plan is returned. The amount is a historical VaR estimate for the caller's
+notional; it is not a maximum possible loss.
+
+`var_coverage` identifies `tickers_used`, `tickers_analyzed` and `weight_share`.
+Missing risk remains unavailable, and `reasoning` discloses incomplete coverage.
+In `portfolio_intelligence.blended`, VaR, beta, alpha and R² each use only the
+tickers reporting that metric, with weights renormalized; `metric_coverage`
+lists those inputs. A metric with no observations is null, while a measured
+zero remains zero. `factor_exposure` is `UNKNOWN` if alpha is unavailable.
 
 ---
 
@@ -307,7 +345,7 @@ Ranks sectors (8 Indian / 6 US) by a z-scored composite of risk-adjusted return,
 | `top_n_sectors` | `int` | default 3 |
 | `top_n_stocks` | `int` | default 3 |
 
-The full chain: rank sectors → score each sector's stocks (alpha, beta, Sharpe, regime) → recommend an entry strategy. Includes a `data_trace` of every fetch.
+Returns historical sector rankings and stock-screen scores from alpha, beta, Sharpe and regime inputs, a descriptive `strategy` rule, and a `data_trace` of every fetch. The `verdict` is `MATCHING_HISTORICAL_SCREEN` or `NO_MATCHING_HISTORY`. These fields report matches within the sampled history, not an entry instruction or a recommendation for future returns.
 
 ### `get_company_profile`
 
@@ -357,3 +395,13 @@ These fourteen tools require `QUANT_THESIS_ENABLED=1` and operate on the authent
 | `review_guidance` | **`entity_id`, `as_of`**. Matches saved ranges with exact-period actuals and reports met, missed, unknown or not due. |
 
 For example, a screen rule for a maximum instant debt-to-equity ratio is `{"id":"debt","metric":"debt_to_equity","operator":"lte","threshold":"1","period":"instant","basis":"consolidated","currency":"USD"}`. Monetary thresholds use normalized currency ones; per-share thresholds use currency per share. No automatic currency conversion is performed.
+
+### Valuation amount units
+
+For `valuation_scenarios`, `shares_outstanding` is a plain share count;
+`net_debt` and optional `market_cap` use currency ones in the base cash flow's
+currency. The cash flow fact retains its declared scale and is normalized by
+the engine. The dashboard's scale controls convert displayed amounts to these
+API units before calling the tool. Enterprise value, equity value and per-share
+outputs are results of the caller's scenarios, not observed fair values, price
+targets or forecasts.

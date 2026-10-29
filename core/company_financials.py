@@ -8,7 +8,7 @@ from core.fact_store import FactStore
 from core.fact_engine import normalize, calculate, _fmt
 from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence, FactContractError
 
-ADDITIVE = {'revenue', 'net_income', 'operating_income', 'gross_profit', 'cost_of_revenue', 'operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow', 'research_and_development', 'profit_after_tax'}
+ADDITIVE = {'revenue', 'net_income', 'profit_including_nci', 'operating_income', 'gross_profit', 'cost_of_revenue', 'operating_cash_flow', 'investing_cash_flow', 'financing_cash_flow', 'research_and_development', 'profit_after_tax'}
 
 
 def period_class(f):
@@ -52,7 +52,7 @@ class CompanyFinancials:
             result.append((f,s))
         return result
 
-    def _revisions(self, items):
+    def _revisions(self, items, warnings=None):
         groups = {}
         for f,s in items:
             key = (f.metric, f.period_start, f.period_end, f.period_type, f.fiscal_convention, f.currency, f.kind, f.metric_definition, f.basis)
@@ -63,6 +63,8 @@ class CompanyFinancials:
             selected = [(f,s) for f,s in group if f.available_at == latest]
             signatures = {(normalize(f), f.kind, f.currency, f.basis, f.metric_definition) for f,_ in selected}
             if len(signatures) > 1: raise InsufficientEvidence('equally dated conflicting revisions')
+            if warnings is not None and any(normalize(f) != normalize(selected[0][0]) for f,s in group if f.available_at < latest):
+                warnings.append(f'{selected[0][0].metric} {selected[0][0].period_start} to {selected[0][0].period_end}: earlier available values differ; later value selected (not necessarily a restatement). Earlier fact IDs: ' + ', '.join(f.id for f,s in group if f.available_at < latest and normalize(f) != normalize(selected[0][0])))
             out.append(sorted(selected, key=lambda x:x[0].id)[0])
         return out
 
@@ -75,7 +77,7 @@ class CompanyFinancials:
         if len({(f.entity_id,f.metric,f.metric_definition,f.basis,f.currency,f.kind) for f in facts}) != 1 or (len(conventions) > 1 and not weekly_compatible):
             raise InsufficientEvidence('ambiguous metric definitions, units, basis, or fiscal conventions')
 
-    def _quarters(self, owner, items, metric):
+    def _quarters(self, owner, items, metric, warnings=None):
         relevant = [(f,s) for f,s in items if f.metric == metric]
         quarters = [(f,s) for f,s in relevant if period_class(f)=='quarterly']
         sources = {f.id: [f.id] for f,s in quarters}
@@ -115,6 +117,8 @@ class CompanyFinancials:
             self._compatible([f for f,s in current], weekly=True)
             if len({normalize(f) for f,s in current}) > 1:
                 raise InsufficientEvidence('equally dated conflicting quarterly revisions')
+            if warnings is not None and any(normalize(f) != normalize(current[0][0]) for f,s in group if f.available_at < latest):
+                warnings.append(f'{metric} {current[0][0].period_start} to {current[0][0].period_end}: earlier quarterly values differ; later value selected (not necessarily a restatement). Earlier fact IDs: ' + ', '.join(f.id for f,s in group if f.available_at < latest and normalize(f) != normalize(current[0][0])))
             chosen.append(sorted(current, key=lambda x:x[0].id)[0])
         return sorted(chosen, key=lambda x:x[0].period_end), sources
 
@@ -147,12 +151,16 @@ class CompanyFinancials:
             if items:
                 latest_end=max(f.period_end for f,s in items)
                 items=[(f,s) for f,s in items if f.period_end==latest_end]
-        items=self._revisions(items)
+        revision_warnings=[]
+        items=self._revisions(items, revision_warnings)
         if not items: raise InsufficientEvidence('no available facts for metric')
-        if period=='ttm': return self._ttm(owner,items,metric,period_end)
+        if period=='ttm':
+            result = self._ttm(owner,items,metric,period_end)
+            if revision_warnings: result['warnings'] = revision_warnings
+            return result
         sources = {}
         if period == 'quarterly' and metric in ADDITIVE:
-            matches, sources = self._quarters(owner, items, metric)
+            matches, sources = self._quarters(owner, items, metric, revision_warnings)
         else:
             matches=[(f,s) for f,s in items if period_class(f)==period]
         matches=[(f,s) for f,s in matches if period_end is None or f.period_end.isoformat()==str(period_end)]
@@ -162,15 +170,18 @@ class CompanyFinancials:
         self._compatible([f for f,s in candidates])
         f,s=max(candidates,key=lambda x:(x[0].available_at,x[0].id))
         ids=sources.get(f.id, [f.id])
-        return self._view(f,s,ids,{'operation':'cumulative_difference','source_fact_ids':ids} if len(ids)>1 else None)
+        result = self._view(f,s,ids,{'operation':'cumulative_difference','source_fact_ids':ids} if len(ids)>1 else None)
+        if revision_warnings: result['warnings'] = revision_warnings
+        return result
 
     def get_company_financials(self, owner, entity_id, as_of, basis='consolidated', currency=None):
-        items=self._revisions(self._items(owner,entity_id,as_of,basis,currency)); metrics=sorted({f.metric for f,s in items}); rows=[]; comparisons=[]; ttm=[]; warnings=[]
+        warnings=[]
+        items=self._revisions(self._items(owner,entity_id,as_of,basis,currency), warnings); metrics=sorted({f.metric for f,s in items}); rows=[]; comparisons=[]; ttm=[]
         for metric in metrics[:100]:
             subset=[(f,s) for f,s in items if f.metric==metric and not (f.fiscal_convention or '').startswith('TTM:')]
             if not subset: continue
             subset=sorted(subset,key=lambda x:x[0].period_end,reverse=True)[:40]
-            derived, sources = self._quarters(owner, subset, metric) if metric in ADDITIVE else ([(f,s) for f,s in subset if period_class(f)=='quarterly'], {})
+            derived, sources = self._quarters(owner, subset, metric, warnings) if metric in ADDITIVE else ([(f,s) for f,s in subset if period_class(f)=='quarterly'], {})
             rows.extend(self._view(f,s) for f,s in subset if period_class(f) in ('annual','instant'))
             rows.extend(self._view(f,s,sources.get(f.id),{'operation':'cumulative_difference','source_fact_ids':sources[f.id]} if len(sources.get(f.id,[]))>1 else None) for f,s in derived)
             quarters=sorted([f for f,s in derived],key=lambda f:f.period_end)

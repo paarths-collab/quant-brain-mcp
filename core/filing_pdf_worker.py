@@ -1,4 +1,4 @@
-"""Isolated, bounded PDF discovery/extraction worker; no application or network access."""
+"""Resource-bounded native PDF discovery/extraction worker; not an OS sandbox."""
 import re
 
 MAX_PDF_PAGES = 1000
@@ -14,17 +14,50 @@ TITLE = re.compile(
 # Only strip an explicit legal-name prefix; the suffix must still match TITLE
 # exactly. The parser separately checks the caller's requested issuer name.
 _ISSUER_PREFIX = re.compile(r"^(?:(?:[A-Z][A-Za-z0-9&.,'()\-]*|&)\s+){1,19}(?i:limited|ltd\.?)\s+")
+_RESULTS_TITLE = re.compile(
+    r'^(?:statement of )?(?:(?:audited|unaudited) )?(?:(?:consolidated|standalone) )?'
+    r'(?:interim )?(?:statement of )?financial results(?: for the '
+    r'(?:quarter|(?:three|six|nine|twelve|3|6|9|12) months?|half year|year)'
+    r'(?: and (?:quarter|(?:three|six|nine|twelve|3|6|9|12) months?|half year|year))?'
+    r' ended(?: [A-Za-z0-9,./ -]{1,50})?)?$', re.I)
+
+
+def preflight(body):
+    """Bound decoded page streams before PDFium builds native display objects."""
+    import io
+    from pypdf import PdfReader, apply_configuration
+    from pypdf.generic import ArrayObject
+    limit = 8 * 1024 * 1024
+    with apply_configuration(maximum_declared_stream_length=limit,
+        zlib_maximum_output_length=limit,lzw_maximum_output_length=limit,
+        run_length_maximum_output_length=limit,array_based_stream_maximum_output_length=limit):
+        reader=PdfReader(io.BytesIO(body),strict=False)
+        if reader.is_encrypted: raise ValueError('encrypted PDF unsupported')
+        if not 1 <= len(reader.pages) <= MAX_PDF_PAGES: raise ValueError('PDF page limit exceeded')
+        total = 0
+        for page in reader.pages:
+            streams=page.get('/Contents')
+            if streams is None: continue
+            streams=streams.get_object()
+            streams=streams if isinstance(streams,ArrayObject) else [streams]
+            size=0
+            for stream in streams:
+                data=stream.get_object().get_data()
+                size+=len(data)
+                total+=len(data)
+                if size>limit or total>64*1024*1024:
+                    raise ValueError('decoded PDF stream budget exceeded')
 
 
 def statement_titles(lines):
     titles = []
     for line in lines:
         normalized = re.sub(r"\s+", " ", line.strip())
-        if TITLE.fullmatch(normalized):
+        if TITLE.fullmatch(normalized) or _RESULTS_TITLE.fullmatch(normalized):
             titles.append(normalized)
             continue
         prefix = _ISSUER_PREFIX.match(normalized)
-        if prefix and prefix.end() <= 200 and TITLE.fullmatch(normalized[prefix.end():]):
+        if prefix and prefix.end() <= 200 and (TITLE.fullmatch(normalized[prefix.end():]) or _RESULTS_TITLE.fullmatch(normalized[prefix.end():])):
             titles.append(normalized[prefix.end():])
     return titles
 
@@ -86,6 +119,7 @@ def extract(body, pages, basis):
     import io
     from pypdf import PdfReader
     import pdfplumber
+    preflight(body)
     if pages is None:
         pages, selection = discover(body, basis)
     else:
@@ -105,7 +139,7 @@ def extract(body, pages, basis):
                     currencies.append("INR")
             plain = reader.pages[n-1].extract_text(visitor_text=visitor) or ""
             titles = statement_titles(plain.splitlines())
-            interim = any(re.search(r"\binterim\s+statement\s+of\s+financial\s+results\b", title, re.I) for title in titles)
+            interim = any('financial results' in title.lower() for title in titles)
             text = (layout_pdf.pages[n-1].extract_text(layout=True, **({"x_density": 4} if interim else {})) or "") if titles else plain
             text = "\n".join(line for line in text.splitlines() if line.strip())
             count += len(text)
@@ -124,5 +158,10 @@ if __name__ == "__main__":
     if sys.platform.startswith("linux"):
         resource.setrlimit(resource.RLIMIT_AS, (768*1024*1024, 768*1024*1024))
     resource.setrlimit(resource.RLIMIT_CPU, (45, resource.getrlimit(resource.RLIMIT_CPU)[1]))
-    options = json.loads(sys.argv[1])
-    print(json.dumps(extract(sys.stdin.buffer.read(), options["pages"], options["basis"])))
+    try:
+        options = json.loads(sys.argv[1])
+        print(json.dumps(extract(sys.stdin.buffer.read(), options["pages"], options["basis"])))
+    except ImportError:
+        print(json.dumps({"error":"pdf_dependency_missing"}))
+    except Exception:
+        print(json.dumps({"error":"pdf_document_unsupported"}))

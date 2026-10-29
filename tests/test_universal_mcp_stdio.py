@@ -47,6 +47,8 @@ def test_config_loader_reads_generated_files_without_executing_shell(tmp_path):
     value=f'$(touch {sentinel})'
     (tmp_path/'research-desk.env').write_text("export QUANT_RESEARCH_DB='"+value+"'\nexport QUANT_THESIS_ENABLED=1\n")
     (tmp_path/'research-sec.env').write_text("export QUANT_SEC_USER_AGENT='Synthetic Research contact@example.org'\n")
+    (tmp_path/'research-desk.env').chmod(0o600)
+    (tmp_path/'research-sec.env').chmod(0o600)
     with patch.dict(os.environ,{},clear=True):
         _load_config(tmp_path)
         assert os.environ['QUANT_RESEARCH_DB']==value

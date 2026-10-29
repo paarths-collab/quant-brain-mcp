@@ -89,6 +89,9 @@ def get_quant_analysis(df: pd.DataFrame, benchmark_ticker: str = "^NSEI") -> dic
     - Sharpe ratio (annualized)
     - 1-day VaR and Expected Shortfall at 95%
     """
+    from core.symbols import require_equity_symbols
+    require_equity_symbols(df.attrs.get("resolved_ticker") or df.attrs.get("symbol"))
+    require_equity_symbols(benchmark_ticker)
     required_cols = {"High", "Low", "Close"}
     missing = required_cols.difference(df.columns)
     if missing:
@@ -134,11 +137,11 @@ def get_quant_analysis(df: pd.DataFrame, benchmark_ticker: str = "^NSEI") -> dic
     volatility_ann = float(asset_returns.std() * np.sqrt(252))
     sharpe = float((asset_returns.mean() / asset_returns.std()) * np.sqrt(252)) if asset_returns.std() > 0 else 0.0
 
-    alpha_signal = "NEUTRAL"
+    alpha_signal = "MIXED_HISTORICAL_METRICS"
     if sharpe >= 1.0 and var_95 > -0.03:
-        alpha_signal = "ACCUMULATE"
+        alpha_signal = "HIGHER_HISTORICAL_RISK_ADJUSTED_RETURN"
     elif sharpe < 0.2 or var_95 < -0.05:
-        alpha_signal = "REDUCE"
+        alpha_signal = "LOWER_HISTORICAL_RISK_ADJUSTED_RETURN"
 
     return {
         "benchmark": benchmark_ticker,

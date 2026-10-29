@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
 
-PARSER_VERSION = "3.1"
+PARSER_VERSION = "3.2"
 MAX_TEXT_BYTES = 20 * 1024 * 1024
 MAX_BYTES = 40 * 1024 * 1024  # PDF acquisition ceiling; text formats retain 20 MiB
 MAX_FACTS = 250
@@ -27,7 +27,7 @@ METRICS = {
     "revenues": "revenue", "salesrevenuenet": "revenue",
     "revenuefromcontractwithcustomerexcludingassessedtax": "revenue",
     "revenuefromcontractwithcustomerincludingassessedtax": "revenue_including_tax",
-    "netincomeloss": "net_income", "profitloss": "net_income",
+    "netincomeloss": "net_income", "profitloss": "profit_including_nci",
     "operatingincomeloss": "operating_income", "assets": "total_assets",
     "liabilities": "total_liabilities", "stockholdersequity": "stockholders_equity",
     "cashandcashequivalentsatcarryingvalue": "cash_and_equivalents",
@@ -66,7 +66,7 @@ REVENUE_COMPONENTS = {
     "revenue from sale of services": "revenue_services",
     "other operating revenue": "revenue_other_operating",
 }
-_NUMBER = re.compile(r"(?<![A-Za-z0-9])(?:\(?[-−]?[0-9][0-9,]*(?:\.[0-9]+)?\)?|[—–-])(?![A-Za-z0-9])")
+_NUMBER = re.compile(r"(?<![A-Za-z0-9])(?:\(\s*[-−–—‐‑‒―]?[0-9][0-9,]*(?:\.[0-9]+)?\s*\)?|[-−–—‐‑‒―]?[0-9][0-9,]*(?:\.[0-9]+)?\)?[-−–—‐‑‒―]?|[—–−‐‑‒―-])(?![A-Za-z0-9])")
 _MONTHS = "January February March April May June July August September October November December".split()
 _MONTH_RE = "(?:" + "|".join(_MONTHS) + ")"
 
@@ -95,11 +95,20 @@ def _json_pairs(pairs):
 
 
 def _number(raw: str) -> Decimal | None:
-    raw = raw.strip().replace("−", "-")
-    if raw in {"-", "—", "–"}:
-        return None  # a dash is unknown, never an invented zero
-    value = Decimal(raw.replace(",", "").strip("()"))
-    return -abs(value) if raw.startswith("(") else value
+    raw = raw.strip()
+    if raw in set("-−–—‐‑‒―"):
+        return None
+    if raw.endswith(tuple("-−–—‐‑‒―")):
+        raise ValueError("trailing minus is ambiguous")
+    if raw.startswith('(') != raw.endswith(')'):
+        raise ValueError("unbalanced numeric parentheses")
+    parenthesized = raw.startswith('(')
+    text = raw[1:-1].strip() if parenthesized else raw
+    text = text.translate(str.maketrans({sign:'-' for sign in '−–—‐‑‒―'}))
+    if not re.fullmatch(r'-?[0-9][0-9,]*(?:\.[0-9]+)?', text):
+        raise ValueError("unsupported numeric token")
+    value = Decimal(text.replace(',', ''))
+    return -abs(value) if parenthesized else value
 
 
 @dataclass
@@ -142,13 +151,25 @@ def _pdf_pages(body: bytes, pages: list[int] | None, basis: str | None = None) -
     if pages is not None and (not isinstance(pages, list) or not 1 <= len(pages) <= 100
                              or any(type(p) is not int or p < 1 for p in pages) or len(set(pages)) != len(pages)):
         raise ValueError("pages must contain 1 to 100 distinct positive PDF page numbers")
+    from core.pdf_process import run_pdf_worker, PDFWorkerFailure
     try:
-        run = subprocess.run([sys.executable, str(Path(__file__).with_name("filing_pdf_worker.py")),
-                              json.dumps({"pages": pages, "basis": basis})], input=body,
-                             capture_output=True, timeout=70, check=True, env={"LANG": "C.UTF-8"})
-        return json.loads(run.stdout)
-    except Exception as exc:
-        raise InsufficientEvidence("PDF extraction/discovery failed within bounds (40 MiB, 1000 automatic source pages, 100 statement pages, 70 seconds); use a text PDF with unambiguous primary statements") from exc
+        payload = run_pdf_worker(Path(__file__).with_name("filing_pdf_worker.py"), body,
+                                 json.dumps({"pages": pages, "basis": basis}))
+        response = json.loads(payload)
+        if isinstance(response, dict) and response.get("error"):
+            error = InsufficientEvidence("PDF extraction could not run: " + response["error"])
+            error.code = response["error"]
+            raise error
+        if not isinstance(response, list):
+            raise ValueError("invalid PDF worker response")
+        return response
+    except PDFWorkerFailure as exc:
+        error = InsufficientEvidence("PDF extraction unavailable: " + exc.code)
+        error.code = exc.code
+        raise error from None
+    except (ValueError, TypeError) as exc:
+        raise InsufficientEvidence("PDF extraction returned invalid bounded output") from exc
+
 
 
 def _derive_revenue(result: ParsedFiling, block: dict) -> None:
@@ -193,13 +214,16 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
     Group names must be centered over their columns and dates must be complete.
     Unknown layouts yield no facts, rather than guessing a period from ordering.
     """
-    period_re = re.compile(r"\b(three|six|nine|twelve|year)\s+(?:months?\s+)?ended\b", re.I)
+    period_re = re.compile(r"\b(quarter|half\s+year|three|six|nine|twelve|3|6|9|12|year)\s+(?:months?\s+(?:period\s+)?)?ended\b", re.I)
     periods = []
     for line in lines[:18]:
+        if re.search(r"\bstatement\s+of\b", line, re.I) or re.match(r"^\s*(?:for|results for)\s+", line, re.I):
+            continue
         for m in period_re.finditer(line):
-            if m[1].lower() != "year" and not re.search(r"months?", m.group(), re.I):
+            word = re.sub(r"\s+", " ", m[1].lower())
+            if word not in ("quarter", "half year", "year") and not re.search(r"months?", m.group(), re.I):
                 continue
-            periods.append(((m.start()+m.end())/2, {"three":3,"six":6,"nine":9,"twelve":12,"year":12}[m[1].lower()]))
+            periods.append(((m.start()+m.end())/2, {"quarter":3,"half year":6,"three":3,"six":6,"nine":9,"twelve":12,"3":3,"6":6,"9":9,"12":12,"year":12}[word]))
     if not periods or len({x for x,_ in periods}) != len(periods):
         result.warnings.append(f"PDF page {page['page']}: interim period headings absent or ambiguous; skipped")
         return
@@ -239,6 +263,7 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
     centers=[(m.start()+m.end())/2 for m in matches]
     spacing=min(b-a for a,b in zip(centers,centers[1:]))
     if spacing < 8:
+        result.warnings.append(f"PDF page {page['page']}: interim columns are too close; skipped")
         return
     radius=min(20,spacing/2)
     ordered=sorted(periods)
@@ -247,13 +272,16 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
     for center in centers:
         distances=[abs(center-x) for x,_ in ordered]
         if distances.count(min(distances)) != 1:
+            result.warnings.append(f"PDF page {page['page']}: interim heading alignment ambiguous; skipped")
             return
         assignment.append(distances.index(min(distances)))
     if set(assignment) != set(range(len(ordered))):
+        result.warnings.append(f"PDF page {page['page']}: interim heading coverage ambiguous; skipped")
         return
     for idx,(center,_) in enumerate(ordered):
         group=[centers[j] for j,a in enumerate(assignment) if a==idx]
         if abs(center - sum(group)/len(group)) > radius/2:
+            result.warnings.append(f"PDF page {page['page']}: interim group not centered on its columns; skipped")
             return
     columns=[]
     for m,idx in zip(matches,assignment):
@@ -262,12 +290,15 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
             elif m[1]: end=date(int(m[3]),next(i+1 for i,x in enumerate(_MONTHS) if x.lower()==m[2].lower()),int(m[1]))
             else: end=date(int(m[6]),next(i+1 for i,x in enumerate(_MONTHS) if x.lower()==m[4].lower()),int(m[5]))
         except ValueError:
+            result.warnings.append(f"PDF page {page['page']}: invalid interim date; skipped")
             return
         months=ordered[idx][1]
         # Supported Indian fiscal calendar is explicitly bounded to quarter-ends.
         if (end.month,end.day) not in {(3,31),(6,30),(9,30),(12,31)}:
+            result.warnings.append(f"PDF page {page['page']}: unsupported interim period end; skipped")
             return
         if months != 3 and (end.month,end.day) != {6:(9,30),9:(12,31),12:(3,31)}[months]:
+            result.warnings.append(f"PDF page {page['page']}: interim period is incompatible with the supported March fiscal year; skipped")
             return
         start_month=(end.month-months)%12+1
         start_year=end.year if start_month <= end.month else end.year-1
@@ -286,8 +317,12 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
                 result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric column; skipped")
                 continue
             raw=values[0].group()
-            _add(result,metric=metric,definition=label,value=_number(raw),raw=raw,scale=scale,currency=currency,
-                 start=start,end=end,basis=basis,locator=f"pdf:page={page['page']};line={line_no};column={m.group()};months={months}",
+            try: value = _number(raw)
+            except ValueError:
+                result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric sign; skipped")
+                continue
+            _add(result,metric=metric,definition=label,value=value,raw=raw,scale=scale,currency=currency,
+                 start=start,end=end,basis=basis,locator=f"pdf:page={page['page']};line={line_no};column={m.group()};column_pos={m.start()};months={months}",
                  excerpt=f"{months} months ended {end.isoformat()}; " + line.strip(),available_at=available_at,fiscal="annual_03_31",
                  fiscal_year=end.year if end.month==3 else end.year+1)
 
@@ -305,6 +340,8 @@ def _pdf(result: ParsedFiling, body: bytes, pages: list[int] | None, expected_na
     cover_bases = set(re.findall(r"Report on the Audit of the (Standalone|Consolidated) Financial Statements", cover, re.I))
     for page in extracted:
         lines = page["text"].splitlines()
+        if re.search(r'\b(?:restated|re-stated|unaudited|audited|limited review|balancing figure)\b', page['text'], re.I):
+            result.warnings.append(f"PDF page {page['page']}: assurance, restatement or balancing labels may appear; column-level attribution is not established and requires source review")
         # Admit statement pages only; a note, narrative or highlights table is not a primary statement.
         heading = re.sub(r"\s+", " ", " ".join(lines[:8])).lower()
         from core.filing_pdf_worker import statement_titles
@@ -341,7 +378,7 @@ def _pdf(result: ParsedFiling, body: bytes, pages: list[int] | None, expected_na
         if page["font_currencies"]:
             result.warnings.append(f"PDF page {page['page']}: INR identified from embedded rupee font")
         # Never let the annual path interpret an interim table as full-year data.
-        if re.search(r"\b(?:(?:three|six|nine|twelve|\d+)\s+months?|quarter|year.to.date|period)\s+ended\b", " ".join(lines[:18]), re.I):
+        if re.search(r"\b(?:(?:three|six|nine|twelve|\d+)\s+months?(?:\s+period)?|quarter|half\s+year|year.to.date|period)\s+ended\b", " ".join(lines[:18]), re.I):
             if result.market == "IN":
                 _indian_interim_page(result, page, lines, basis, currency, scale, available_at)
             else:
@@ -425,9 +462,13 @@ def _pdf(result: ParsedFiling, body: bytes, pages: list[int] | None, expected_na
                         end = date(int(col[1]) if year_only else int(col[1])+1,month,day)
                     start = end if instant else date(end.year-1,month,day)+timedelta(days=1)
                     raw = values[0].group()
-                    _add(result,metric=metric,definition=label,value=_number(raw),raw=raw,
+                    try: value = _number(raw)
+                    except ValueError:
+                        result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric sign; skipped")
+                        continue
+                    _add(result,metric=metric,definition=label,value=value,raw=raw,
                          scale=fact_scale,currency=currency,start=start,end=end,basis=basis,
-                         locator=f"pdf:page={page['page']};line={line_no};column={col.group()}",
+                         locator=f"pdf:page={page['page']};line={line_no};column={col.group()};position={col.start()}",
                          excerpt=line.strip(),available_at=available_at,
                          fiscal="annual_instant" if instant else f"annual_{month:02}_{day:02}",
                          period_type="instant" if instant else "duration",kind=kind,
@@ -503,7 +544,7 @@ def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
                      scale="ones",currency=currency,start=start,end=end,basis="consolidated",
                      locator=f"json:/facts/us-gaap/{tag}/units/{escaped_unit}/{index};accession={accession}",
                      excerpt=json.dumps(record,default=str,sort_keys=True),available_at=available,
-                     fiscal="annual_instant" if instant else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "calendar_annual",
+                     fiscal="annual_instant" if instant else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "unspecified_fiscal_calendar",
                      period_type="instant" if instant else "duration",kind=kind,fiscal_year=fiscal_label(end))
     if len(accepted_dates)>1:
         raise InsufficientEvidence("SEC accession contains inconsistent filed dates; source availability is ambiguous")
@@ -633,7 +674,7 @@ def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) ->
         _add(result,metric=metric,definition=name,value=value,raw=raw_value,scale=scale,currency=currency,
              start=period[0],end=period[1],basis="consolidated",locator=f"html:node={index};context={node.attrs.get('contextref')};concept={name}",
              excerpt=f"{name}; context={node.attrs.get('contextref')}; scale={node.attrs.get('scale','0')}; sign={node.attrs.get('sign','+')}; text={text}",
-             available_at=available_at,fiscal="annual_instant" if period[2]=="instant" else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "calendar_annual",
+             available_at=available_at,fiscal="annual_instant" if period[2]=="instant" else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "unspecified_fiscal_calendar",
              period_type=period[2],kind=kind,fiscal_year=fiscal_label(period[1]))
     result.parser="sec_inline_xbrl"
 
@@ -654,7 +695,12 @@ def _india_xbrl(result: ParsedFiling, body: bytes, available_at: datetime | None
         raise ValueError('XML declarations with entities or DTDs are unsupported')
     namespaces = {}
     try:
-        for _, pair in ET.iterparse(io.BytesIO(body), events=('start-ns',)):
+        elements = 0
+        for event, pair in ET.iterparse(io.BytesIO(body), events=('start-ns','start')):
+            if event=='start':
+                elements += 1
+                if elements>20000: raise ValueError('Indian XBRL element limit exceeded')
+                continue
             prefix, namespace = pair
             if prefix in namespaces and namespaces[prefix] != namespace:
                 raise ValueError('namespace prefix rebinding is unsupported')
@@ -768,14 +814,15 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
                  accession: str | None = None, pages: list[int] | None = None,
                  retrieved_at: datetime | None = None, source_kind: str = "uploaded_filing",
                  basis: str | None = None, currency_hint: str | None = None,
-                 _processing: dict | None = None) -> ParsedFiling:
+                 _processing: dict | None = None, _identity_inferred: bool = False) -> ParsedFiling:
     if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES:
         raise ValueError("document must contain between 1 byte and 40 MiB")
     if not body.startswith(b"%PDF-") and len(body) > MAX_TEXT_BYTES:
         raise ValueError("HTML and JSON documents must not exceed 20 MiB")
     if basis not in {None, "consolidated", "standalone"}: raise ValueError("unsupported reporting basis")
     if currency_hint not in {None, "INR", "USD"}: raise ValueError("currency_hint must be INR or USD")
-    if currency_hint and not body.startswith(b"%PDF-") and not (market == "IN" and body.lstrip().startswith(b"<?xml")):
+    sniffed = body.removeprefix(b"\xef\xbb\xbf").lstrip()
+    if currency_hint and not body.startswith(b"%PDF-") and not (market == "IN" and sniffed.startswith(b"<?xml")):
         raise ValueError("currency_hint is supported only for PDF or Indian XBRL filings")
     if market == "IN" and not body.startswith(b"%PDF-") and currency_hint not in (None, "INR"):
         raise ValueError("Indian XBRL currency hint conflicts with supported INR units")
@@ -793,9 +840,14 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
             raise ValueError("source_url must be public HTTPS without credentials, query or fragment")
     available=timestamp(available_at)
     digest=hashlib.sha256(body).hexdigest()
-    identity_fields=[digest,source_url,available.isoformat() if available else None,accession,source_kind]
+    identity_fields=[digest,source_url,available.isoformat() if available else None,accession,source_kind,
+                     {'parser_version':PARSER_VERSION,'market':market,'pages':pages,
+                      'basis':basis,'identity_inferred':_identity_inferred}]
     if currency_hint is not None: identity_fields.append({"currency_hint":currency_hint})
     rights="Source access is not a redistribution or commercial-data license"
+    rights+='; extraction provenance: issuer_identity='+('document_inferred_not_registry_verified' if _identity_inferred else 'caller_supplied_not_registry_verified')
+    if currency_hint: rights+='; currency_hint='+currency_hint+' (caller assertion; not independent verification)'
+    if basis: rights+='; reporting_basis_requested='+basis+' (checked against supported source contexts)'
     if _processing is not None:
         fields=('original_sha256','derived_sha256','original_archive_id','derived_archive_id','processing_id')
         if not isinstance(_processing,dict) or any(not re.fullmatch(r'[a-f0-9]{64}',str(_processing.get(k,''))) for k in fields):
@@ -809,19 +861,27 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
         document_id=accession,rights_policy=rights)
     out=ParsedFiling(snapshot,market,entity_id,entity_name)
     out.warnings.append("Machine extraction is source-bound, not independently audited; facts remain unverified")
-    if market == "IN": out.warnings.append("Indian issuer identifier supplied by caller; company name checked in document, ticker mapping not independently resolved")
+    if market == "IN": out.warnings.append("Indian issuer identity inferred from document; not independently resolved to an exchange ticker" if _identity_inferred else "Indian issuer identifier supplied by caller; company name checked in document, ticker mapping not independently resolved")
     if available: out.warnings.append("Document availability supplied by caller; not independently verified")
     if body.startswith(b"%PDF-"):
         _pdf(out,body,pages,entity_name,available,basis,currency_hint)
-    elif body.lstrip().startswith(b"{"):
+    elif sniffed.startswith(b"{"):
         if market!="US": raise ValueError("SEC companyfacts JSON is supported for US entities")
         _sec_json(out,body,accession)
-    elif market == "IN" and (body.lstrip().startswith(b"<?xml") or body.lstrip().startswith(b"<xbrli:xbrl")):
+    elif market == "IN" and (sniffed.startswith(b"<?xml") or sniffed.startswith(b"<xbrli:xbrl")):
         _india_xbrl(out,body,available,basis)
     else:
         if market!="US": raise InsufficientEvidence("Indian filings require a supported statement PDF or Ind-AS XBRL")
         _inline(out,body,available)
+    if market == "IN" and any(f.metric == "net_income" for f in out.facts):
+        out.warnings.append("Indian reported period profit may include non-controlling interests; review attribution before comparing it with parent-attributable net income")
     if not out.facts:
-        raise InsufficientEvidence("no supported source-bound duration/instant/per-share facts found; scanned PDFs, ambiguous tables and custom tags are not guessed")
+        details = "; ".join(out.warnings[-3:])
+        raise InsufficientEvidence("no supported source-bound duration/instant/per-share facts found; scanned PDFs, ambiguous tables and custom tags are not guessed" + ("; " + details if details else ""))
     out.warnings=list(dict.fromkeys(out.warnings))
+    # Preserve portable extraction assumptions on the source snapshot, so reads
+    # of saved facts do not discard the original import's qualifications.
+    notes=[w[:180] for w in out.warnings if any(k in w.lower() for k in ('currency supplied','basis inferred','assurance','restat','attribution','non-controlling'))][:5]
+    if notes:
+        out.snapshot=out.snapshot.model_copy(update={'rights_policy':(out.snapshot.rights_policy+'; extraction_notes='+json.dumps(notes,ensure_ascii=True))[:1950]})
     return out

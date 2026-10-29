@@ -73,7 +73,7 @@ def test_negative_holdout_overrides_positive_full_history_alpha():
         result = run_generate_optimized_verdict(['A'], 10000)
     assert 'error' not in result
     assert result['backtest_metrics']['portfolio_sharpe'] < 0
-    assert result['final_verdict'] == 'STAY AWAY'
+    assert result['final_verdict'] == 'LOW_HISTORICAL_SHARPE'
     assert result['validation']['costs_modeled'] is False
 
 

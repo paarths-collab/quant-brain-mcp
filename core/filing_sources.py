@@ -10,7 +10,7 @@ import hashlib
 from datetime import datetime, timezone
 
 from core.fact_store import FactStore, FactStoreError
-from core.filing_fetch import allowed_filing_url
+from core.filing_fetch import allowed_filing_url, historical_filing_url
 from core.filing_service import Document
 from core.filing_parser import timestamp
 from core.thesis_service import _text
@@ -84,7 +84,7 @@ class FilingSources:
                 raise ValueError
             for raw in docs:
                 doc = Document.model_validate(raw)
-                if doc.entity_id != entity_id or not doc.url or not allowed_filing_url(doc.url) or doc.content_base64:
+                if doc.entity_id != entity_id or not doc.url or not historical_filing_url(doc.url) or doc.content_base64:
                     raise ValueError
             return docs
         except (ValueError, TypeError):
@@ -136,4 +136,5 @@ class FilingSources:
                 "latest_fact_available_at": max((f.available_at.isoformat() for f in facts if f.available_at), default=None),
                 "coverage": "SEC_recent_and_configured_documents" if entity_id.startswith("US:") else "configured_documents_only",
                 "warnings": ["A recent download does not establish that all issuer disclosures are current.",
-                             "Retrieval times, disclosure availability and reported periods are different dates."]}
+                             "Retrieval times, disclosure availability and reported periods are different dates."]+
+                            (["A retained source URL is outside the current fetch allowlist; review its configuration. Existing originals remain readable."] if any(not allowed_filing_url(d['url']) for d in documents) else [])}

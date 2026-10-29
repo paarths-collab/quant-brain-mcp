@@ -1,4 +1,4 @@
-# Run and present Quant Brain
+# Quant Brain demo walkthrough
 
 The local research workbench runs without a model, API key, brokerage account, or network connection. It demonstrates validated market-data ingestion, deterministic indicators, next-bar strategy execution, reproducible exports, and a SQLite research journal. The included prices are explicitly synthetic; they demonstrate software behavior, not investment performance.
 
@@ -13,7 +13,7 @@ python -m pip install -r requirements_demo.txt
 python -m streamlit run dashboard.py --server.address 127.0.0.1
 ```
 
-On Windows activate with `.venv\Scripts\activate`. Open the localhost address printed by Streamlit. The default synthetic experiment appears immediately. No secrets or server tokens are needed. Keep this local app bound to `127.0.0.1`; it is a personal workbench, not an authenticated public service.
+On Windows activate with `.venv\Scripts\activate`. Open the localhost address printed by Streamlit. The default synthetic experiment appears immediately. No secrets or server tokens are needed. Keep this local app bound to `127.0.0.1`; it is a single-user workbench without shared-user authentication. The checked-in Streamlit configuration disables usage statistics and hides exception details; a non-loopback override stops the app before stored data is accessed.
 
 The CLI produces the same experiment without starting a browser:
 
@@ -24,15 +24,15 @@ python workbench_cli.py backtest .quant-brain/demo-export/prices.csv --fast 10 -
 
 The export directory contains `report.json`, `prices.csv`, `equity.csv`, and `trades.csv`. The JSON report includes parameters, assumptions, source, date range, equity history and executed fills. Run `python workbench_cli.py --help` for commands.
 
-## Five-minute interview walkthrough
+## Five-minute workflow
 
-1. **Explain the problem.** A market answer should be reproducible: show the input data, calculation, execution assumption and result together.
-2. **Open the default demo.** Point out the synthetic-data banner and offline operation. Show the price chart, moving averages, RSI and volatility, then inspect the OHLCV table.
-3. **Explain execution timing.** A signal calculated after a daily close can only trade at the following bar's open. Show the actual fill ledger, trading-cost assumption, equity curve, buy-and-hold comparison and drawdown. An unclosed position is valued at the final close.
-4. **Change one assumption.** Increase modeled costs or change one moving-average window. Explain why a historical result can change and why repeatedly tuning the same sample can overfit. This interface does not claim out-of-sample validation.
-5. **Save and export.** Save both parameter sets in SQLite, compare their summaries and download the JSON evidence. Run the CLI to reproduce the default experiment. Explain how the same engine is exposed to an MCP client.
+1. **Open the synthetic experiment.** Check the source banner, price series, moving averages, RSI and volatility. Inspect the OHLCV table to see the exact inputs.
+2. **Inspect execution timing.** A daily-close signal can first trade at the following bar's open. Compare the fill ledger with the equity curve, costs and drawdown. An open final position is valued at the final close.
+3. **Change an assumption.** Increase modeled costs or change one moving-average window. Compare the result without treating repeated tuning on the same history as out-of-sample validation.
+4. **Save and compare.** Save both parameter sets in SQLite and compare their summaries. Download the JSON evidence, including the source, parameters, assumptions, equity series and fills.
+5. **Reproduce the result.** Run the CLI with the same inputs and parameters, or use the lightweight MCP server. All three interfaces use the same calculation engine.
 
-Good implementation points to discuss: input validation before calculation; deterministic sample generation; explicit source labels; signal/fill separation; cash and whole-share accounting; no secret dependency on a model; strict JSON exports; independent network failures; SQLite persistence; automated numerical and UI checks.
+Input validation, deterministic sample generation and explicit source labels make the experiment inspectable. Network requests are optional; provider failures remain visible and never substitute synthetic prices.
 
 ## Bring real daily prices
 
@@ -45,6 +45,8 @@ Date,Open,High,Low,Close,Volume
 ```
 
 This tiny example illustrates the schema; the configured slow window needs substantially more observations. The parser also recognizes supported NSE historical and bhavcopy headers. Specify a symbol when a file contains several companies. A one-day bhavcopy is a cross-section, not enough history for a backtest; combine daily observations for the same instrument. Preserve a consistent price-adjustment basis and check corporate actions before interpreting results.
+
+CSV dates must use `YYYY-MM-DD` or `DD-Mon-YYYY`. Numeric slash dates such as `01/11/2024` are refused because their month/day order is ambiguous; convert the entire column using the known source format before importing. The app never infers the order from individual rows.
 
 Use [NSE reports](https://www.nseindia.com/all-reports), [financial results](https://www.nseindia.com/companies-listing/corporate-filings-financial-results), and [announcements](https://www.nseindia.com/companies-listing/corporate-filings-announcements) as primary sources, subject to their terms. [Screener.in](https://www.screener.in/) is linked for manual cross-checking; the workbench does not automate it.
 
@@ -82,3 +84,16 @@ The workbench's SMA strategy is an inspectable pandas/NumPy implementation. It d
 The model uses long-only whole-share orders, next-bar opens, and a combined per-fill commission/slippage approximation. It does not model actual bid/ask spreads, market impact, taxes, partial fills, or exchange-specific order rules. Inspect the exported assumptions for the exact run. Buy-and-hold and strategy results share the supplied sample; parameter exploration here is not a validated investment strategy. Missing sessions, bad adjustment factors, corporate actions and delisted instruments can distort real-data results.
 
 To use another local database location, set `QUANT_WORKBENCH_DB` before starting Streamlit. Default state lives in the ignored `.quant-brain/` directory. Keep private input files, exported research and credentials out of Git commits.
+
+## Company research demos and units
+
+The separate company research demos use a disposable temporary database by default:
+
+```sh
+python scripts/demo_thesis_watch.py
+python scripts/demo_research_desk.py
+```
+
+A remote `--url` requires `--allow-synthetic-writes` because it persists invented facts and theses under the bearer token's owner. Use only a dedicated disposable database/owner. The research demo does not register filing watches for synthetic issuers. See [the Research Desk guide](research-desk.md) for server setup.
+
+The company dashboard labels thesis thresholds and valuation amounts with their units and scales, then previews normalized engine inputs before saving. For example, a revenue threshold entered as `450` with scale `million` becomes `450000000` currency ones. Percentage changes remain percentages. Shares, net debt and market cap have explicit count or money scales. These conventions also apply when reproducing calculations through the MCP API, whose numeric amounts use the normalized units documented in [the tool reference](tools.md).

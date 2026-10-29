@@ -12,11 +12,15 @@ class SelfhostStatus:
         from scripts.monitor_filings import get_worker_health
         from core.company_universe import CompanyUniverse
         from core.fact_store import FactStore
+        from core.filing_retrieval import RetrievalService
         with FactStore(self.path)._connection() as db:
             healthy=db.execute('PRAGMA quick_check').fetchone()[0]=='ok'
         return {'model_provider_required':False,'transports':['stdio','streamable-http'],
                 'http_authentication':'operator-provisioned bearer tokens','oauth_login_implemented':False,
                 'research_database':{'readable':healthy},'filing_worker':get_worker_health(self.path,owner),
+                'filing_archive':RetrievalService(self.path).usage(owner),
+                'exchange_fetch_enabled':os.environ.get('QUANT_EXCHANGE_FETCH_ENABLED')=='1',
+                'pdf_processing_enabled':os.environ.get('QUANT_PDF_ENABLED','1')=='1',
                 'sec_identification_configured':bool(os.environ.get('QUANT_SEC_USER_AGENT','')),
                 'pdf_dependencies':{'pikepdf':importlib.util.find_spec('pikepdf') is not None,
                                     'tesseract':shutil.which('tesseract') is not None},

@@ -9,8 +9,14 @@ from core.research_evidence import _PinnedHTTPS, public_addresses
 from core.financial_facts import ProviderRateLimited, ProviderUnavailable, ProviderAuthFailed
 from core.filing_parser import MAX_BYTES
 from core.sec_rate_limit import acquire_sec_slot
+from core.source_permissions import check_fetch_permission
 
-HOSTS = ("sec.gov", "ril.com", "infosys.com", "tcs.com", "microsoft.com", "apple.com", "nseindia.com", "bseindia.com", "hcltech.com", "wipro.com", "asianpaints.com", "itcportal.com")
+HOSTS = frozenset({"sec.gov", "www.sec.gov", "data.sec.gov", "ril.com", "www.ril.com",
+    "infosys.com", "www.infosys.com", "tcs.com", "www.tcs.com", "microsoft.com", "www.microsoft.com",
+    "apple.com", "www.apple.com", "nseindia.com", "www.nseindia.com", "nsearchives.nseindia.com",
+    "archives.nseindia.com", "bseindia.com", "www.bseindia.com", "hcltech.com", "www.hcltech.com",
+    "wipro.com", "www.wipro.com", "asianpaints.com", "www.asianpaints.com", "itcportal.com",
+    "www.itcportal.com", "microsoft.gcs-web.com"})
 
 
 def allowed_filing_url(url: str) -> bool:
@@ -20,9 +26,26 @@ def allowed_filing_url(url: str) -> bool:
         u = urlsplit(url)
         return bool(u.scheme == "https" and u.port in (None,443) and not u.username and not u.password
                     and not u.fragment and not u.query and u.hostname
-                    and (u.hostname == "microsoft.gcs-web.com" or any(u.hostname == d or u.hostname.endswith("."+d) for d in HOSTS)))
+                    and u.hostname in HOSTS)
     except (TypeError, ValueError):
         return False
+
+
+def historical_filing_url(url: str) -> bool:
+    """Validate retained metadata under the former host policy, without fetching.
+
+    Tightening network policy must not invalidate immutable, hash-checked evidence.
+    This predicate is never used to authorize a request or a new archive.
+    """
+    try:
+        if not isinstance(url,str) or any(ord(c)<=32 or ord(c)==127 for c in url): return False
+        u=urlsplit(url)
+        roots=('sec.gov','ril.com','infosys.com','tcs.com','microsoft.com','apple.com',
+               'nseindia.com','bseindia.com','hcltech.com','wipro.com','asianpaints.com','itcportal.com')
+        return bool(u.scheme=='https' and u.port in (None,443) and not u.username and not u.password
+                    and not u.query and not u.fragment and u.hostname
+                    and (u.hostname=='microsoft.gcs-web.com' or any(u.hostname==d or u.hostname.endswith('.'+d) for d in roots)))
+    except (TypeError,ValueError): return False
 
 
 class FilingHTTPError(ProviderUnavailable):
@@ -46,13 +69,16 @@ def fetch_filing(url: str) -> bytes:
     return fetch_filing_result(url)[0]
 
 
-def fetch_filing_result(url: str, *, deadline: float | None = None) -> tuple[bytes, str]:
+def fetch_filing_result(url: str, *, deadline: float | None = None, max_bytes: int = MAX_BYTES) -> tuple[bytes, str]:
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_BYTES:
+        raise ValueError('invalid source download limit')
     if not allowed_filing_url(url):
         raise ValueError("filing URL must be on a reviewed official HTTPS host, without query, credentials or fragment; upload other documents")
     deadline, current = min(deadline, time.monotonic()+40) if deadline is not None else time.monotonic()+40, url
     try:
         for _ in range(4):
             if not allowed_filing_url(current): raise ValueError("filing redirect left the official host allowlist")
+            check_fetch_permission(current)
             u = urlsplit(current)
             if deadline - time.monotonic() <= 3: raise TimeoutError
             addresses = public_addresses(u.hostname)
@@ -82,15 +108,17 @@ def fetch_filing_result(url: str, *, deadline: float | None = None) -> tuple[byt
                 if response.status == 429: raise FilingRateLimit(response.status, response.getheader("Retry-After"))
                 if response.status != 200: raise FilingHTTPError(response.status, response.getheader("Retry-After"))
                 if response.getheader("Content-Encoding","identity") != "identity": raise ValueError("compressed transfer unsupported")
+                declared=response.getheader('Content-Length')
+                if declared and int(declared)>max_bytes: raise ValueError('filing exceeds source download limit')
                 chunks, size = [], 0
                 while True:
                     left=deadline-time.monotonic()
                     if left<=0: raise TimeoutError
                     if conn.sock: conn.sock.settimeout(min(left,15))
-                    chunk=response.read1(min(65536,MAX_BYTES+1-size))
+                    chunk=response.read1(min(65536,max_bytes+1-size))
                     if not chunk: return b"".join(chunks), current
                     size+=len(chunk)
-                    if size>MAX_BYTES: raise ValueError("filing exceeds 40 MiB")
+                    if size>max_bytes: raise ValueError("filing exceeds source download limit")
                     chunks.append(chunk)
             finally:
                 conn.close()

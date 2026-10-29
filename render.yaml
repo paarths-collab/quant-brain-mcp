@@ -5,7 +5,7 @@ services:
     plan: free
     region: oregon
     autoDeploy: true
-    buildCommand: pip install -r requirements.txt && kaleido_get_chrome && python smoke_test.py
+    buildCommand: pip install -r requirements.txt && pip install --require-hashes -r requirements_filing.lock && kaleido_get_chrome && python smoke_test.py
     startCommand: uvicorn render_app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /health
     envVars:
@@ -15,6 +15,10 @@ services:
         value: "1"
       - key: HOST
         value: 0.0.0.0
+      # Native PDF processing is intended for a suitably sized self-host, not
+      # four concurrent native workers on the free 512 MiB web instance.
+      - key: QUANT_PDF_ENABLED
+        value: "0"
       - key: DATABASE_URL
         sync: false
       - key: MCP_API_KEYS

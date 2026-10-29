@@ -24,6 +24,7 @@ from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvid
 from core.thesis_service import ThesisService, _time, _text
 from core.thesis_engine import Rule, evaluate_rules
 from core.sec_rate_limit import acquire_sec_slot
+from core.filing_retrieval import ArchiveCapacityError
 
 _SEC_LOCK = threading.Lock()
 _SEC_LAST = 0.0
@@ -164,6 +165,7 @@ class FilingMonitor:
     def _import(self, owner, document, as_of, *, _retrieved=None, _read_only=False, _source_config=None,
                 _processing=None, _feed_evidence=None):
         from core.filing_service import Document, load_document
+        from core.filing_parser import PARSER_VERSION
         cutoff = _time(as_of)
         model = Document.model_validate(document)
         receipt = None
@@ -195,8 +197,11 @@ class FilingMonitor:
         # companyfacts JSON changes when unrelated new filings are published.
         signature = sorted((_body({k: f.model_dump(mode="json")[k] for k in (
             "entity_id", "metric", "metric_definition", "value", "scale", "kind", "currency",
-            "period_start", "period_end", "basis", "available_at")})) for f in facts)
-        key = _hash([parsed.entity_id, snapshot.document_id or snapshot.content_hash, signature])
+            "period_start", "period_end", "period_type", "fiscal_convention", "fiscal_year", "basis", "available_at")})) for f in facts)
+        context={'parser_version':PARSER_VERSION,'pages':model.pages,'basis':model.basis,
+                 'currency_hint':model.currency_hint,'acquisition':snapshot.provider,
+                 'extraction_provenance':snapshot.rights_policy}
+        key = _hash([parsed.entity_id, snapshot.document_id or snapshot.content_hash, signature, context])
         result = {"id": key, "entity_id": parsed.entity_id, "snapshot": snapshot.model_dump(mode="json"),
                   "parser": parsed.parser, "fact_ids": [f.id for f in facts], "created_at": _now(),
                   "warnings": list(parsed.warnings), "source_receipt": receipt,
@@ -382,7 +387,7 @@ class FilingMonitor:
                 primary = self._sync_sec(owner, entity_id, as_of, max_filings)
                 attempts.append({"provider": "SEC", "outcome": "live_checked"})
             except (FactContractError, ValueError, KeyError, TypeError, RuntimeError) as exc:
-                attempts.append({"provider": "SEC", "outcome": "unavailable",
+                attempts.append({"provider": "local_storage" if getattr(exc,'code',None)=='archive_capacity_exceeded' else "SEC", "outcome": "unavailable",
                                  "code": getattr(exc, "code", "provider_unavailable")})
         if primary:
             imports.extend(primary['imports'])
@@ -411,14 +416,14 @@ class FilingMonitor:
                         evidence={k:candidate[k] for k in ('source_feed','published_at','first_seen_at','publication_proof')}
                         item=self._import(owner,document,as_of,_retrieved=fetched,_feed_evidence=evidence)
                         imports.append(item); feed_imports+=1
-                    except (FactContractError,ValueError,KeyError,TypeError) as exc:
+                    except (FactContractError,ValueError,KeyError,TypeError,ArchiveCapacityError) as exc:
                         gaps.append({'url':candidate['url'],'reason':'Discovered report requires review or is unsupported','code':getattr(exc,'code','invalid_document')})
                 gaps.extend({'url':c['url'],'reason':c['reason']} for c in discovery['needs_review'])
                 attempts.append({'provider':'feed','outcome':'live_checked' if feed_imports else 'checked_no_updates' if feed_no_updates else 'review_required',
                                  'feed_url':discovery['feed_url'],'candidates':len(discovery['candidates']),
                                  'needs_review':len(discovery['needs_review']),'truncated':discovery['truncated']})
-            except (FactContractError,ValueError,KeyError,TypeError,TimeoutError):
-                attempts.append({'provider':'feed','outcome':'unavailable'})
+            except (FactContractError,ValueError,KeyError,TypeError,TimeoutError,ArchiveCapacityError) as exc:
+                attempts.append({'provider':'local_storage' if isinstance(exc,ArchiveCapacityError) else 'feed','outcome':'unavailable', 'code':getattr(exc,'code','feed_unavailable')})
                 gaps.append({'provider':'feed','reason':'Configured feed discovery failed; previous evidence was retained'})
         # Independent configured documents are all evaluated. A successful HTTP
         # response containing an error page or wrong issuer cannot stop fallback.
@@ -433,7 +438,7 @@ class FilingMonitor:
                 imports.append(item)
                 attempts.append({"url": doc['url'], "outcome": "cached_only" if fetched[1]['stale'] else "live_checked",
                                  "retrieval": fetched[1]})
-            except (FactContractError, ValueError, KeyError, TypeError) as exc:
+            except (FactContractError, ValueError, KeyError, TypeError, ArchiveCapacityError) as exc:
                 attempts.append({"url": doc['url'], "outcome": "failed", "code": getattr(exc, "code", "invalid_document"),
                                  "retrieval_attempts": getattr(exc, "attempts", [])})
                 gaps.append({"url": doc['url'], "reason": "Document unavailable, unsupported or identity/period evidence insufficient"})
@@ -448,6 +453,8 @@ class FilingMonitor:
             check['coverage']='SEC_recent_feed_and_documents' if entity_id.startswith('US:') else 'configured_feed_and_documents'
         self.sources.record(owner, entity_id, check)
         if not imports and not feed_no_updates:
+            if any(a.get('code')=='archive_capacity_exceeded' for a in attempts+gaps):
+                raise ArchiveCapacityError('Local archive capacity exceeded; source access was not diagnosed as an outage. Back up and review retained storage.')
             raise ProviderUnavailable("No supported live filing could be ingested. Inspect get_filing_source_status; configure reviewed issuer links or upload a report. Existing evidence was retained.")
         # Cached replay cannot certify a new filing check or trigger a new thesis
         # checkpoint. Existing cached imports remain readable during an outage.
@@ -501,7 +508,9 @@ class FilingMonitor:
         company = json.loads(body)
         if f"{int(company['cik']):010}" != cik:
             raise InsufficientEvidence("SEC financial-data identity mismatch")
-        self.retrieval.archive(owner, entity_id, metadata_body, f"https://data.sec.gov/submissions/CIK{cik}.json")
+        # Submissions change for unrelated forms (e.g. Form 4). Do not retain a
+        # new large immutable copy on every poll: only imported financial-source
+        # bodies need the original-byte archive; selected accessions are reported.
         url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
         archive_id = self.retrieval.archive(owner, entity_id, body, url)
         _, receipt = self.retrieval.read(owner, entity_id, archive_id)
@@ -578,8 +587,8 @@ class FilingMonitor:
                     update = self.sync_company_filings(owner, row['entity_id'], as_of)
                     source_status = update.get('discovery', {}).get('status', 'live_checked')
                     result = {'watch_id': row['id'], 'status': 'checked' if source_status in {'live_checked','checked_no_updates'} else 'degraded', 'checked_at': _now(), 'new_fact_count': len(update['updated_fact_ids']), 'thesis_updates': update['thesis_updates'], 'discovery': update['discovery']}
-                except Exception:
-                    result = {'watch_id': row['id'], 'status': 'failed', 'checked_at': _now(), 'error': 'Filing check did not complete. Existing evidence was retained; inspect source status for any completed imports.'}
+                except Exception as exc:
+                    result = {'watch_id': row['id'], 'status': 'failed', 'checked_at': _now(), 'code':getattr(exc,'code','filing_check_failed'), 'error': 'Filing check did not complete. Existing evidence was retained; inspect source status for any completed imports.'}
                 with self.store._connection() as db:
                     self._schema(db)
                     db.execute("BEGIN IMMEDIATE")

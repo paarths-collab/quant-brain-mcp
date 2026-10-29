@@ -62,3 +62,8 @@ SEC companyfacts and inline XBRL support bounded annual, quarterly and year-to-d
 An authenticated MCP run retrieved the NSE TCS original, checked its retained hash and extracted 12 revenue and profit facts. Its December 2025 quarter revenue of ₹67,087 crore and profit for the period of ₹10,720 crore matched the rendered statement. This validation required the caller-confirmed `currency_hint="INR"`; without it the parser refused the unreadable currency and it warns when the hint is used. This is one operator-assisted layout check, not universal issuer coverage.
 
 The official Apple Q4 FY2025 PDF was retrieved, but its mixed quarterly and annual PDF layout was refused without facts. SEC, Microsoft and Infosys live probes returned HTTP 403, so those routes remain unverified in this environment.
+
+Automated exchange access is now off by default. The operator permission gate,
+finite storage/retention rules, separate capacity errors and backup sizing are
+documented in [self-host operations](selfhost-operations.md). Cached originals and
+permitted uploads do not require another exchange request.

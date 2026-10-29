@@ -10,17 +10,23 @@ import re
 import sys
 import argparse
 import shlex
+import stat
 from pathlib import Path
 
 
 def _load_config(directory):
     allowed={'QUANT_CLIENT_TOKEN','MCP_API_KEYS','QUANT_THESIS_ENABLED','QUANT_RESEARCH_DB',
-             'HOST','PORT','QUANT_SEC_USER_AGENT','QUANT_STDIO_OWNER'}
+             'HOST','PORT','QUANT_SEC_USER_AGENT','QUANT_STDIO_OWNER','QUANT_EXCHANGE_FETCH_ENABLED',
+             'QUANT_PDF_ENABLED','QUANT_READ_ONLY','QUANT_ARCHIVE_MAX_MIB','QUANT_ARCHIVE_MAX_COUNT',
+             'QUANT_BACKUP_MAX_MIB','QUANT_TELEMETRY_ENABLED'}
     for filename in ('research-desk.env','research-sec.env'):
         path=directory/filename
         if not path.exists():
             if filename=='research-desk.env': raise ValueError('Missing local research configuration')
             continue
+        if path.is_symlink() or not path.is_file(): raise ValueError('Local configuration must be a regular file')
+        if os.name=='posix' and path.stat().st_mode & 0o077:
+            raise ValueError('Local configuration must be private (mode 0600)')
         if path.stat().st_size>65536: raise ValueError('Local configuration exceeds its limit')
         for line in path.read_text().splitlines():
             if not line.strip() or line.lstrip().startswith('#'): continue

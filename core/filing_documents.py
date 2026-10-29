@@ -22,6 +22,9 @@ class FilingDocuments:
 
     def preprocess_filing(self, owner, entity_id, content_base64=None, repair=False, ocr=False, pages=None,
                           source_url=None, archive_id=None):
+        import os
+        if os.environ.get('QUANT_PDF_ENABLED','1') != '1':
+            return {'status':'needs_action','code':'pdf_processing_disabled','reason':'Native PDF processing is disabled by the operator'}
         owner, entity_id = _text(owner,'owner'), _text(entity_id,'entity_id')
         if not re.fullmatch(r'(?:US:[0-9]{10}|IN:[A-Z0-9_.&-]{1,80})',entity_id):
             raise ValueError('use a canonical US CIK or Indian issuer identifier')

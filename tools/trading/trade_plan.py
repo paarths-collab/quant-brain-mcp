@@ -1,8 +1,8 @@
-"""Trade plan construction: entry, structural stop, position size, R targets.
+"""Historical swing/ATR risk arithmetic.
 
-This answers the question every indicator dodges: WHAT DO I DO?
-Given daily OHLC bars, account equity, and risk tolerance, it produces the
-atomic unit of trading -- a sized plan with a stop and an invalidation line.
+The public MCP interface uses compute_risk_scenario, which supplies no share
+count, price targets or order instructions. compute_trade_plan is retained as
+an internal simulation calculator for existing Python callers.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ def compute_trade_plan(
     equity: float,
     risk_pct: float = 1.0,
     direction: str = "long",
+    *, _include_sizing: bool = True,
 ) -> dict:
     """Build a sized trade plan from daily OHLC history.
 
@@ -119,6 +120,24 @@ def compute_trade_plan(
     if entry <= 0 or stop <= 0 or stop_distance <= 0:
         return {"error": "Entry and stop must remain positive and distinct at price precision."}
     risk_amount = equity * (risk_pct / 100.0)
+    if not _include_sizing:
+        currency, _symbol = _currency_for(ticker)
+        return {
+            "ticker": str(ticker).upper(), "user_scenario_direction": direction,
+            "as_of": str(df.index[-1].date()) if hasattr(df.index[-1], "date") else str(df.index[-1]),
+            "currency": currency, "reference_close": entry,
+            "historical_reference_level": stop, "reference_method": stop_basis,
+            "distance_per_unit": stop_distance, "distance_in_atr": round(stop_distance / atr, 2),
+            "atr_14": round(atr, 2), "user_notional": equity,
+            "user_risk_pct": risk_pct, "user_risk_budget": round(risk_amount, 2),
+            "avg_daily_turnover_20d": round(float((df["Close"] * df["Volume"]).tail(20).mean()), 0),
+            "assessment_type": "Historical risk scenario, not a trade instruction or position-size recommendation.",
+            "limitations": [
+                "Reference levels describe the supplied historical swing/ATR rule; they are not entry, exit or target prices.",
+                "The user supplies direction, notional and risk percentage; no shares or allocation are recommended.",
+                "Daily data may be delayed. Gaps, slippage and fees are not modeled by the distance calculation.",
+            ],
+        }
     risk_shares = risk_amount / stop_distance
     affordable_shares = equity / entry
     if not math.isfinite(risk_shares) or not math.isfinite(affordable_shares):
@@ -144,7 +163,7 @@ def compute_trade_plan(
                 f"Cannot size this trade: one share at {symbol}{entry:,.2f} with a "
                 f"{symbol}{stop_distance:,.2f} stop distance exceeds the "
                 f"{symbol}{risk_amount:,.2f} risk budget ({risk_pct}% of equity). "
-                "Increase equity/risk_pct or pick a lower-priced/lower-volatility name."
+                "No integer-share simulation fits these user-supplied constraints."
             ),
             "ticker": str(ticker).upper(),
             "entry": round(entry, 2),
@@ -181,7 +200,7 @@ def compute_trade_plan(
         "risk_budget": round(risk_amount, 2),
         "targets": targets,
         "invalidation": (
-            f"Thesis invalid {side_word} {symbol}{round(stop, 2)} -- exit without debate."
+            f"Historical reference is {side_word} {symbol}{round(stop, 2)}; this is a scenario boundary, not an exit instruction."
         ),
         "liquidity": {
             "avg_daily_turnover_20d": round(turnover_20d, 0),
@@ -193,7 +212,12 @@ def compute_trade_plan(
         "note": note,
         "disclaimer": (
             "Educational analysis from delayed end-of-day data, not investment advice. "
-            "Entry references the last close; verify the live price before ordering."
+            "Entry references the last close; the calculation does not recommend an order."
         ),
     }
     return plan
+
+
+def compute_risk_scenario(df: pd.DataFrame, ticker: str, equity: float, risk_pct: float = 1.0, direction: str = "long") -> dict:
+    """Public historical risk arithmetic, without automatic sizing or targets."""
+    return compute_trade_plan(df, ticker, equity, risk_pct, direction, _include_sizing=False)

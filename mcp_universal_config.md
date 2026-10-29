@@ -15,7 +15,8 @@ configuration from the project directory:
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt -r requirements_desk.txt
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install --require-hashes -r requirements_desk.lock
 .venv/bin/python scripts/setup_research_desk.py
 ```
 

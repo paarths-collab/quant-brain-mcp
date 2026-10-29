@@ -164,7 +164,7 @@ def test_complete_journey_over_authenticated_original_http(enabled, monkeypatch)
     app = SecureMCPMiddleware(server.mcp.streamable_http_app(), requests_per_minute=200,
                              keys={owner: hashlib.sha256(token.encode()).hexdigest()
                                    for owner, token in tokens.items()})
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         counter = 0
         def rpc(method, params, owner="alice"):
             nonlocal counter

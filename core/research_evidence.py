@@ -20,11 +20,13 @@ from datetime import date, datetime, timezone
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+from core.source_permissions import check_fetch_permission
 
 OFFICIAL_DOMAINS = (
     "nseindia.com", "bseindia.com", "sebi.gov.in", "rbi.org.in",
     "tcs.com", "infosys.com", "ril.com", "sec.gov",
 )
+REVIEWED_HOSTS = frozenset(h for d in OFFICIAL_DOMAINS for h in (d, 'www.' + d)) | {'nsearchives.nseindia.com', 'archives.nseindia.com', 'data.sec.gov'}
 MAX_BYTES = 2 * 1024 * 1024
 MAX_TEXT = 16000
 MAX_SOURCES = 6
@@ -37,7 +39,7 @@ def allowed_url(url: str) -> bool:
         host = (parts.hostname or "").lower()
         return (parts.scheme == "https" and parts.port in (None, 443)
                 and not parts.username and not parts.password
-                and any(host == d or host.endswith("." + d) for d in OFFICIAL_DOMAINS))
+                and host in REVIEWED_HOSTS)
     except ValueError:
         return False
 
@@ -50,7 +52,19 @@ def public_addresses(host: str) -> list[tuple]:
         capture_output=True, text=True, timeout=3, check=True, env={"LANG": "C.UTF-8"},
     )
     addresses = json.loads(result.stdout)
-    if not addresses or any(not ipaddress.ip_address(a[4][0]).is_global for a in addresses):
+    def public(address):
+        ip = ipaddress.ip_address(address)
+        if not ip.is_global:
+            return False
+        if isinstance(ip, ipaddress.IPv6Address):
+            if ip in ipaddress.ip_network('64:ff9b:1::/48'):
+                return False  # local-use NAT64 may use an arbitrary embedding layout
+            if ip in ipaddress.ip_network('64:ff9b::/96'):
+                return ipaddress.IPv4Address(int(ip) & 0xffffffff).is_global
+            if ip.ipv4_mapped:
+                return ip.ipv4_mapped.is_global
+        return True
+    if not addresses or any(not public(a[4][0]) for a in addresses):
         raise ValueError("Source DNS includes a non-public address")
     return addresses
 
@@ -214,6 +228,7 @@ def fetch_source(url: str) -> dict:
         for _ in range(4):
             if not allowed_url(current):
                 raise ValueError("Redirect outside official HTTPS source allowlist")
+            check_fetch_permission(current)
             parts = urlsplit(current)
             addresses = public_addresses(parts.hostname)
             remaining = deadline - time.monotonic()

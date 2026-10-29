@@ -1,8 +1,8 @@
 # Document-question workflow validation
 
-> Historical comparison milestone. The live-price failure below is now repaired. See [current trader workflow validation](trader-use-case.md) for the latest full suite and additional Indian issuers.
+> Historical validation snapshot from 22 October 2026. Counts and failures below describe that revision. The live-price failure was subsequently repaired; see [original server repair checks](original-mcp-validation.md) and the [current tool reference](tools.md).
 
-Checked 22 October 2026. Local repair branch only; no publishing.
+Checked locally on 22 October 2026. This record is not a current-release test result.
 
 The supported filing workflow accepts an Indian annual statement PDF or a US SEC
 companyfacts/inline-XBRL document plus a bounded financial question. It returns
@@ -23,8 +23,8 @@ calculations or a clarification/refusal. See [filing-workflow.md](filing-workflo
 The whole-suite failure is the existing live Coca-Cola dividend-return smoke test.
 It failed again in isolation. A direct provider diagnostic found 501 rows with
 500 non-null closing prices and a missing final close, making both endpoint
-returns NaN. This remains a live-price loader/test issue outside the filing
-workflow. The suite is not reported as fully passing. Both skips require a
+returns NaN. At that revision, this was a live-price loader/test issue outside the filing
+workflow, so that suite was not reported as fully passing. Both skips require a
 configured disposable PostgreSQL database. Earlier full-suite checkpoints before
 the final eight wording regressions passed 1,146 tests.
 
@@ -35,35 +35,25 @@ multiple metrics/issuers, historical cutoff, owner isolation, retrieval and CLI
 export. Hosted deployment, reverse proxy, TCP serving and a model research run
 were not tested.
 
-## Same four comparison rounds
+## Repeated checks on a fixed corpus
 
-The original 26 questions and source bytes were frozen: 18 numeric requests,
-seven required refusals and one question-only planning request. The corpus is
-Reliance FY2025 consolidated/standalone PDFs and Apple's SEC companyfacts
+The original 26 requests and source bytes were frozen: 18 numeric requests,
+seven required refusals and one question-only planning request. The corpus used
+Reliance FY2025 consolidated/standalone PDFs and an Apple SEC companyfacts
 snapshot, selecting accession 0000320193-24-000123.
 
-| Round | Quant correct numeric | Safe refusals | Question-only plan | SEC EDGAR native shared US comparisons | Cyanheads + separate calculator |
-|---|---:|---:|---:|---:|---:|
-| 1 | 18/18 | 7/7 | 1/1 | 0/8 | 8/8 |
-| 2 | 18/18 | 7/7 | 1/1 | 0/8 | 8/8 |
-| 3 | 18/18 | 7/7 | 1/1 | 0/8 | 8/8 |
-| 4 | 18/18 | 7/7 | 1/1 | 0/8 | 8/8 |
+| Local run | Numeric requests matched expected values | Expected refusals | Question-only plan |
+|---|---:|---:|---:|
+| 1 | 18/18 | 7/7 | 1/1 |
+| 2 | 18/18 | 7/7 | 1/1 |
+| 3 | 18/18 | 7/7 | 1/1 |
+| 4 | 18/18 | 7/7 | 1/1 |
 
-Quant previously answered 10/18 numeric requests and 3/8 shared US requests;
-it now answers 18/18 and 8/8. All seven refusal codes match the expected code.
-Cyanheads' correct values use later re-reportings: 0/8 pairs came from the
-requested original accession. Its growth is calculated by disclosed benchmark
-glue; its server returns series. MarkItDown converted all three documents each
-round and exposed both numeric tokens for all 14 metric pairs. Token presence
-is not financial QA accuracy.
-
-Peers were pinned to sec-edgar-mcp 1.1.0, cyanheads secedgar-mcp-server 0.15.13,
-markitdown-mcp 0.0.1a4 and MarkItDown 0.1.4. Their four fully completed runs are
-retained as unchanged fixed baselines; final Quant runs use four fresh processes
-and databases after the last Quant-only wording repair. The trace-lineage ledger
-makes that timing explicit. SEC replay uses identical frozen bytes; cyanheads
-receives lossless complete concept histories. No peer algorithm was modified.
-No paid or authenticated company product was benchmarked for answer accuracy.
+Each final run used a fresh process and database. These repeated checks establish
+consistency for the repaired paths on known inputs. They do not measure accuracy
+on unseen disclosures or establish comparative performance against another product.
+The source corpus and expected outputs were selected locally, rather than by an
+independent evaluator. Real-source files are not bundled in the public repository.
 
 ## Completed failures and repairs
 

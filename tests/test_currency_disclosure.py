@@ -61,5 +61,5 @@ def test_optimization_runs_on_local_currency_prices_directly():
         result = run_generate_optimized_verdict(["AAPL", "MSFT"], 10000, "mvo")
 
     assert "error" not in result
-    weights = result["recommended_weights"]
+    weights = result["historical_weights"]
     assert abs(sum(weights.values()) - 1.0) < 1e-6

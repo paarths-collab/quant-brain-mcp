@@ -1,5 +1,10 @@
 # Research Desk validation
 
+The 30 October review-fix release passed **1,578 tests** with three optional skips;
+a fresh hash-locked desk installation passed **292 tests**. See the
+[review fixes and remaining limits](review-resolution.md). Earlier milestones
+below retain their original validation counts.
+
 Checked locally on 29 October 2026 with Python 3.12. The public MCP catalog now
 contains 66 tools. Twenty-five company research tools share the existing
 authenticated server, owner identity and financial-fact database.
@@ -10,7 +15,7 @@ authenticated server, owner identity and financial-fact database.
 | Standalone installation | `requirements_desk.txt` installed into a new virtual environment; dependency check passed |
 | Standalone test profile | 101 tests passed before the final additional historical-cutoff case; all four dashboard cases subsequently passed |
 | Actual MCP client over loopback HTTP | Synthetic filing-to-thesis, screening, peers, three valuation scenarios, guidance and watch registration passed |
-| Existing live market check | All six real-provider calls passed; 55 tools discovered |
+| Historical live market check from the earlier reliability milestone | All six real-provider calls passed; the then-current 55 tools were discovered |
 | Real Indian quarterly filing over authenticated MCP | NSE-hosted TCS report downloaded; 12 source-bound facts, financials, source health and original hash verified; currency explicitly confirmed |
 | Retained real Indian/US filing checks | All 18 passed, separately and in the full suite |
 | Offline retrieval failure/recovery demo | Both full and standalone installations passed; cached replay did not write facts or advance the live-check timestamp |
@@ -68,7 +73,7 @@ profile uses `requirements_desk.txt`. With the authenticated server running and
 the same private client environment sourced:
 
 ```bash
-python scripts/demo_research_desk.py --url http://127.0.0.1:8000/mcp
+python scripts/demo_research_desk.py --url http://127.0.0.1:8000/mcp --allow-synthetic-writes
 python smoke_test.py --live
 ```
 
@@ -139,3 +144,11 @@ package install was blocked by package-index DNS. GitHub CI checks fresh install
 A focused run also passed **41 tests**, including the final empty-feed regression. These are development checks; the source originals
 and private runtime configuration are excluded from the repository. Live SEC access
 still requires the self-host operator's own identification and permitted network.
+
+### Local dashboard and synthetic demo boundaries
+
+Both Streamlit dashboards require an explicit loopback bind. The repository configuration defaults to `127.0.0.1`, disables Streamlit usage statistics, and hides exception details. A non-loopback override stops the app before research state is accessed. If launching outside the repository directory, pass `--server.address 127.0.0.1 --browser.gatherUsageStats false --client.showErrorDetails none`. These are single-user apps without shared-user authentication.
+
+The CLI demos use disposable temporary databases by default. Remote `--url` mode refuses to run without `--allow-synthetic-writes`; use that option only with a dedicated disposable demo database/owner because it persists invented facts and theses. The research demo never registers a filing watch for a synthetic issuer, so it does not leave a provider polling job behind.
+
+Thesis threshold and valuation amount inputs show explicit scales and their normalized engine values. Value/difference thresholds use currency ones or count after conversion; percentage changes use percent, not a monetary scale. Shares, net debt and market cap have separate count/money scale controls.

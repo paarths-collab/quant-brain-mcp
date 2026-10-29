@@ -3,7 +3,7 @@ import hashlib
 import os
 
 from mcp.server.fastmcp import FastMCP
-from mcp.types import ToolAnnotations
+from core.tool_policy import annotations_for
 from mcp.server.transport_security import TransportSecuritySettings
 
 from core.http_security import SecureMCPMiddleware
@@ -20,9 +20,7 @@ for name in ALLOWED_TOOLS:
     tool = public_mcp._tool_manager.get_tool(name)
     if tool is None:
         raise RuntimeError(f"Missing internal tool: {name}")
-    internal_mcp.add_tool(tool.fn, name=name, annotations=ToolAnnotations(
-        readOnlyHint=True, destructiveHint=False, openWorldHint=True,
-    ))
+    internal_mcp.add_tool(tool.fn, name=name, annotations=annotations_for(name))
 
 _token = os.getenv("QUANT_INTERNAL_TOKEN", "")
 if _token and len(_token) < 32:

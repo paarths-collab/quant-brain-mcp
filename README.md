@@ -23,7 +23,7 @@ Use Python 3.12. The standalone desk needs no model account, broker or hosted da
 ```bash
 python3.12 -m venv .desk-venv
 source .desk-venv/bin/activate
-python -m pip install -r requirements_desk.txt
+python -m pip install --require-hashes -r requirements_desk.lock
 python scripts/setup_research_desk.py
 source .quant-brain/research-desk.env
 python -m streamlit run research_dashboard.py --server.address 127.0.0.1
@@ -59,6 +59,11 @@ quarterly/annual PDF layout is refused; US structured filing support is separate
 Coverage remains bounded to supported formats and configured documents.
 No paid competitor data is scraped or bundled.
 
+Automated NSE/BSE requests are now **disabled by default**. Upload permitted reports
+or configure exchange access only when separately authorized. The local dashboards
+are pinned to loopback; telemetry is opt-in. See the [review fixes and limits](docs/review-resolution.md)
+and [operator controls](docs/selfhost-operations.md).
+
 ### Saved assumptions and changes
 
 **Thesis Watch** turns selected financial assumptions into reproducible checks.
@@ -86,7 +91,7 @@ Start with the authenticated server and its 66 tools. Follow the
 [local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
 to install dependencies, generate a private token and launch it. Then run
 `python smoke_test.py --live` from a second configured terminal to verify real
-quotes, company data, indicators, the SMA backtest and trade sizing through MCP.
+quotes, company data, indicators, the SMA backtest and historical risk scenarios through MCP.
 No dashboard, paid model or brokerage account is needed for that workflow.
 
 The original backtests now fill completed-bar signals at the next bar's open,
@@ -98,7 +103,7 @@ See [the original-server repair checks](docs/original-mcp-validation.md).
 Quant Brain combines 25 market tools with four research-job tools, five
 financial-fact tools, three filing tools, four thesis tools and twenty-five company-research tools
 (66 in total). Ask for a quote,
-run a backtest, size a hypothetical trade, or start an Indian-equity research job
+run a backtest, inspect historical risk distances, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
 execution trace. An MCP-capable client can present the report using its chosen model.
 
@@ -239,7 +244,7 @@ Example request supported by the current version:
 |---|---|
 | “Research TCS.NS and explain the strongest counterargument.” | Collects evidence, runs quant tools, challenges claims, and returns an audited report. |
 | “Compare RELIANCE.NS and INFY.NS over two years.” | Retrieves historical data and computes requested indicators or backtests. |
-| “Size a hypothetical long trade with ₹100,000 equity and 1% risk.” | Calculates entry, stop, shares, targets, and modeled loss with assumptions. |
+| “Show a historical risk scenario for ₹100,000 notional and a 1% budget.” | Reports swing/ATR reference distances and the caller-defined arithmetic budget, with dates and limitations. |
 | “Review this portfolio's historical risk.” | Fits allocation on training history and evaluates frozen weights on held-out observations. |
 | “Watch these prices.” | Stores owner-scoped alerts; an external scheduler/client must poll and deliver notifications. |
 
@@ -259,7 +264,7 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Area | Tools and capabilities |
 |---|---|
 | Research jobs | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` |
-| Trading research | Quotes, news, trade sizing, watchlist scans, persistent price alerts |
+| Market research | Quotes, news, historical risk scenarios, watchlist scans, persistent price alerts |
 | Thesis Watch | `create_thesis`, `evaluate_thesis`, `get_thesis`, `list_theses`: source-linked assumption checks and change history |
 | Company research | Financial statements, filing ingestion/discovery/watches, issuer catalogs and screens, PDF preprocessing, worker health, peers, valuation scenarios and guidance tracking |
 | Indicators | Six grouped tools exposing 38 curated indicators |
@@ -276,14 +281,16 @@ read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
 
-The current 66-tool server passed live authenticated MCP discovery and import of a
-new NSE Kalpataru filing: eight retained facts, with zero new facts on repeat. Real
-stdio clients and optional native PDF processing were also tested. The latest full
-local suite passed **1,460 tests** with three optional skips; focused review checks also passed. See the [validation report](docs/research-desk-validation.md).
+The current review-fix release passed **1,578 local tests**, with three optional
+skips, and **292 tests in a fresh hash-locked desk installation**. All 18 retained
+real India/US filing checks were enabled. Protocol, native PDF, source retention,
+privacy, units and dashboard exposure checks passed. See the
+[review resolution](docs/review-resolution.md) and [validation report](docs/research-desk-validation.md).
 
-The reliability release adds failure/recovery checks, retained-original verification,
-source revision guards and supported Indian interim extraction. A real NSE TCS
-filing passed through the running authenticated MCP with **55 tools**, and all
+The earlier 29 October reliability milestone added failure/recovery checks,
+retained-original verification, source revision guards and supported Indian interim
+extraction. At that revision, a real NSE TCS filing passed through the authenticated
+MCP with its then-current **55 tools**, and all
 **18 retained real India/US filing checks** passed. The offline fallback/outage/recovery
 demo runs in both installation profiles. See the [release checks](docs/research-desk-validation.md)
 and [filing reliability](docs/filing-reliability.md) for current results and limits.
@@ -318,8 +325,9 @@ revision's Linux checks.
   `model_review`.
 - **Backtests:** holdout performance is historical. Costs vary by tool; portfolio
   holdout results omit fees, slippage, taxes, and currency conversion.
-- **Trade plans:** sizing limits modeled loss at the displayed stop; gaps,
-  slippage, and execution conditions can produce larger actual losses.
+- **Risk scenarios:** historical reference distances and user-defined budgets
+  are not execution levels or loss limits. The public tool returns no share count
+  or order instruction; gaps, slippage and fees are not modeled by its distances.
 - **Scope:** research jobs currently accept NSE symbols. The broader market tools
   also support US and BSE symbols where their providers do. No automatic trading.
 
@@ -356,7 +364,7 @@ python workbench_cli.py demo --output-dir .quant-brain/demo
 
 For a local MCP client, launch `python workbench_mcp.py` as a **stdio** server.
 It exposes `demo_backtest`, `backtest_csv`, and `describe_data_sources` using the
-same calculation engine. See the [five-minute demo and client setup](docs/interview-demo.md)
+same calculation engine. See the [five-minute demo and client setup](docs/demo-walkthrough.md)
 and [free data sources and limitations](docs/free-data-sources.md).
 
 The workbench is a single-user research tool. Its backtests are historical

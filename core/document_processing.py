@@ -31,6 +31,8 @@ def preprocess_pdf(body: bytes, *, repair: bool = False, ocr: bool = False,
     storage unless deliberately handling derived documents. OCR candidates
     always require manual review and are never passed into the fact parser.
     """
+    if os.environ.get('QUANT_PDF_ENABLED', '1') != '1':
+        return {'status':'needs_action','reason':'Native PDF processing is disabled by the operator','code':'pdf_processing_disabled'}
     if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES or not body.startswith(b"%PDF-"):
         raise ValueError("PDF must start with %PDF- and contain at most 40 MiB")
     if type(repair) is not bool or type(ocr) is not bool:
@@ -57,7 +59,7 @@ def preprocess_pdf(body: bytes, *, repair: bool = False, ocr: bool = False,
                            stderr=subprocess.DEVNULL, timeout=3, check=True)
         except (OSError, subprocess.SubprocessError):
             return {"status": "needs_action", "reason": "PDF processing requires process memory monitoring, which is unavailable on this host", "original_sha256": original_hash}
-    proc = subprocess.Popen([sys.executable, worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+    proc = subprocess.Popen([sys.executable, '-I', worker], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL, start_new_session=True,
                             env={"PATH": os.environ.get("PATH", os.defpath), "LANG": "C.UTF-8"})
     stopped = threading.Event()

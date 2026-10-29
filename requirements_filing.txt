@@ -1,0 +1,4 @@
+# Filing extraction libraries, separate from the dashboard and optional OCR stack.
+pypdf==6.21.0
+pdfplumber==0.11.10
+pypdfium2==5.14.0

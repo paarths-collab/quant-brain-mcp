@@ -4,12 +4,14 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
+import os
 import time
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
 
 from core.fact_store import FactStore, FactStoreError
-from core.filing_fetch import allowed_filing_url, fetch_filing_result, FilingHTTPError, FilingAuthError
+from core.filing_fetch import allowed_filing_url, historical_filing_url, fetch_filing_result, FilingHTTPError, FilingAuthError
 from core.filing_parser import MAX_BYTES
 from core.financial_facts import ProviderUnavailable
 
@@ -39,6 +41,27 @@ class RetrievalError(ProviderUnavailable):
         self.attempts = attempts
 
 
+class ArchiveCapacityError(FactStoreError):
+    code = 'archive_capacity_exceeded'
+
+
+def _protected_hashes(db, owner):
+    protected = set()
+    tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    for table in ('fact_snapshots', 'desk_imports', 'processed_filings', 'discovery_proofs',
+                  'filing_source_checks', 'filing_source_pins'):
+        if table not in tables:
+            continue
+        columns = {r[1] for r in db.execute(f'PRAGMA table_info("{table}")')}
+        if 'owner' not in columns:
+            continue
+        for column in ('payload', 'sha256'):
+            if column in columns:
+                for row in db.execute(f'SELECT "{column}" FROM "{table}" WHERE owner=?', (owner,)):
+                    protected.update(re.findall(r'(?<![a-f0-9])[a-f0-9]{64}(?![a-f0-9])', str(row[0])))
+    return protected
+
+
 class RetrievalService:
     MAX_URLS = 4
     MAX_ATTEMPTS = 6
@@ -49,6 +72,14 @@ class RetrievalService:
 
     def __init__(self, path=None):
         self.store = FactStore(path)
+        for key, attribute, minimum, maximum in (
+            ('QUANT_ARCHIVE_MAX_MIB','MAX_OWNER_BYTES',16,2048),
+            ('QUANT_ARCHIVE_MAX_COUNT','MAX_ARCHIVES',10,5000)):
+            raw = os.environ.get(key)
+            if raw is not None:
+                if not raw.isdecimal() or not minimum <= int(raw) <= maximum:
+                    raise ValueError('Invalid local archive capacity configuration')
+                setattr(self,attribute,int(raw)*(1024*1024 if attribute=='MAX_OWNER_BYTES' else 1))
 
     def _schema(self, db):
         # Separate table avoids silently interpreting older archive IDs as the new format.
@@ -58,6 +89,37 @@ class RetrievalService:
             retrieved_at TEXT NOT NULL, sha256 TEXT NOT NULL, body BLOB NOT NULL,
             metadata_hash TEXT NOT NULL, PRIMARY KEY(owner, id))""")
         db.execute("CREATE INDEX IF NOT EXISTS filing_original_lookup_v2 ON filing_originals_v2(owner, entity_id, source_kind, source_url, retrieved_at)")
+
+    def usage(self, owner):
+        with self.store._connection() as db:
+            self._schema(db)
+            count, size = db.execute('SELECT count(*),COALESCE(sum(length(body)),0) FROM filing_originals_v2 WHERE owner=?', (owner,)).fetchone()
+        return {'archives': count, 'bytes': size, 'max_archives': self.MAX_ARCHIVES,
+                'max_bytes': self.MAX_OWNER_BYTES, 'remaining_bytes': max(0, self.MAX_OWNER_BYTES-size)}
+
+    def _make_room(self, db, owner, incoming_bytes):
+        # Only older, unreferenced official copies are disposable. Uploaded bytes,
+        # imported evidence, processing chains and feed publication proofs survive.
+        protected = _protected_hashes(db, owner)
+        rows = db.execute('SELECT id,sha256,entity_id,source_url,source_kind,retrieved_at,length(body) AS bytes FROM filing_originals_v2 WHERE owner=? ORDER BY retrieved_at DESC,id DESC', (owner,)).fetchall()
+        count, size, latest = len(rows), sum(r['bytes'] for r in rows), set()
+        candidates = []
+        for row in rows:
+            key = (row['entity_id'], row['source_url'], row['source_kind'])
+            newest = key not in latest
+            latest.add(key)
+            if (not newest and row['source_kind']=='official_filing'
+                    and (_now()-_date(row['retrieved_at'])).total_seconds() > 86400
+                    and row['id'] not in protected and row['sha256'] not in protected):
+                candidates.append(row)
+        for row in reversed(candidates):
+            if count < self.MAX_ARCHIVES and size+incoming_bytes <= self.MAX_OWNER_BYTES:
+                break
+            db.execute('DELETE FROM filing_originals_v2 WHERE owner=? AND id=?', (owner,row['id']))
+            count -= 1
+            size -= row['bytes']
+        if count >= self.MAX_ARCHIVES or size+incoming_bytes > self.MAX_OWNER_BYTES:
+            raise ArchiveCapacityError('Local filing archive is full; retained evidence was preserved. Export a backup and review local storage before retrying.')
 
     @staticmethod
     def _hash_fields(fields):
@@ -71,12 +133,12 @@ class RetrievalService:
             if kind not in ("official_filing", "uploaded_filing"):
                 raise ValueError
             if kind == "official_filing":
-                if not allowed_filing_url(source_url) or len(source_url) > 2048:
+                if not historical_filing_url(source_url) or len(source_url) > 2048:
                     raise ValueError
             elif source_url is not None and (not isinstance(source_url, str) or len(source_url) > 2048 or any(ord(c) < 32 or ord(c) == 127 for c in source_url)):
                 raise ValueError
             final_url = row["final_url"]
-            if final_url is not None and (kind != "official_filing" or not allowed_filing_url(final_url) or len(final_url) > 2048):
+            if final_url is not None and (kind != "official_filing" or not historical_filing_url(final_url) or len(final_url) > 2048):
                 raise ValueError
             first, last = _date(row["first_retrieved_at"]), _date(row["retrieved_at"])
             if first > last or first.isoformat() != row["first_retrieved_at"] or last.isoformat() != row["retrieved_at"]:
@@ -125,7 +187,7 @@ class RetrievalService:
                 return archive_id
             count, size = db.execute("SELECT COUNT(*),COALESCE(SUM(length(body)),0) FROM filing_originals_v2 WHERE owner=?", (owner,)).fetchone()
             if count >= self.MAX_ARCHIVES or size + len(body) > self.MAX_OWNER_BYTES:
-                raise ValueError("filing archive capacity exceeded")
+                self._make_room(db, owner, len(body))
             meta = self._hash_fields([owner, entity_id, archive_id, origin, source_url, final_url, when, when, digest])
             db.execute("INSERT INTO filing_originals_v2 VALUES (?,?,?,?,?,?,?,?,?,?,?)", (owner, entity_id, archive_id, source_url, origin, final_url, when, when, digest, body, meta))
         return archive_id

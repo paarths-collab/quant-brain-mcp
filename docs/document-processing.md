@@ -81,3 +81,19 @@ text to one million characters. Processing has a 70-second wall limit, a 60-seco
 CPU limit for the worker, and a 45-second per-page Tesseract limit. When a dependency,
 resource control, password, or supported source is unavailable, preprocessing
 returns `needs_action`; it does not claim a successful repair or invent facts.
+
+The same macOS resident-memory monitoring now covers financial PDF extraction,
+including automatic page discovery. Workers use Python isolated mode; resource
+controls are not an OS sandbox. Decoded content streams are preflighted before
+native page discovery (8 MiB per page, 64 MiB per document), with bounded decoder
+outputs. A small compressed file can therefore be refused before native expansion.
+
+`QUANT_PDF_ENABLED=0` disables both extraction and repair/OCR; preprocessing refuses
+before an official source download. The Render template sets this flag off because
+the free instance is too small for concurrent native workers. The minimal filing
+libraries are separately locked in `requirements_filing.lock`; desk and optional
+repair dependencies have `requirements_desk.lock` and `requirements_pdf.lock`.
+Install a locked profile with `pip install --require-hashes -r requirements_desk.lock`
+(and optional `requirements_pdf.lock`). Extraction and preprocessing require the
+documented POSIX resource controls; Windows clients can use a suitable remote MCP
+backend, while the lean Windows suite covers deterministic non-native workflows.

@@ -43,7 +43,7 @@ source .quant-brain/research-desk.env
 python fastmcp_server.py
 ```
 
-Try the free synthetic journey with `python scripts/demo_research_desk.py`. It uses invented data. To exercise the original server, use `python scripts/demo_research_desk.py --url http://127.0.0.1:8000/mcp` after sourcing the same environment; the client reads `QUANT_CLIENT_TOKEN`. The demo makes no external provider calls.
+Try the free synthetic journey with `python scripts/demo_research_desk.py`. It uses invented data. To exercise the original server, use `python scripts/demo_research_desk.py --url http://127.0.0.1:8000/mcp --allow-synthetic-writes` after sourcing the same environment; the client reads `QUANT_CLIENT_TOKEN`. The demo makes no external provider calls.
 
 ## Financials and comparisons
 
@@ -72,3 +72,11 @@ python scripts/monitor_filings.py --owner local-research --db .quant-brain/resea
 ```
 
 Omit `--interval` for one poll. Up to 25 watches per owner are supported; a poll claims at most three with ten-minute leases. SEC HTTP requests have a 35-second total deadline plus one five-second read allowance. Results update thesis history and watch state; no Telegram or email is sent. The NSE TCS source was retrieved and parsed with operator-confirmed currency. The Apple Q4 FY2025 PDF was retrieved but its mixed-period layout was refused. SEC, Microsoft and Infosys live probes returned HTTP 403; those routes remain unverified here. Provider failures remain explicit.
+
+### Local dashboard and synthetic demo boundaries
+
+Both Streamlit dashboards require an explicit loopback bind. The repository configuration defaults to `127.0.0.1`, disables Streamlit usage statistics, and hides exception details. A non-loopback override stops the app before research state is accessed. If launching outside the repository directory, pass `--server.address 127.0.0.1 --browser.gatherUsageStats false --client.showErrorDetails none`. These are single-user apps without shared-user authentication.
+
+The CLI demos use disposable temporary databases by default. Remote `--url` mode refuses to run without `--allow-synthetic-writes`; use that option only with a dedicated disposable demo database/owner because it persists invented facts and theses. The research demo never registers a filing watch for a synthetic issuer, so it does not leave a provider polling job behind.
+
+Thesis threshold and valuation amount inputs show explicit scales and their normalized engine values. Value/difference thresholds use currency ones or count after conversion; percentage changes use percent, not a monetary scale. Shares, net debt and market cap have separate count/money scale controls.

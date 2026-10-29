@@ -13,6 +13,9 @@ def calculate_alpha_metrics(stock_df: pd.DataFrame, benchmark_ticker: str = "^NS
 
     Alpha = annualized stock return - beta * annualized benchmark return
     """
+    from core.symbols import require_equity_symbols
+    require_equity_symbols(stock_df.attrs.get("resolved_ticker") or stock_df.attrs.get("symbol"))
+    require_equity_symbols(benchmark_ticker)
     if "Close" not in stock_df.columns:
         raise ValueError("Stock dataframe must contain a 'Close' column")
 

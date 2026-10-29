@@ -14,7 +14,7 @@ after the optional lead; neither should depend on the other's unfinished output.
 |---|---|---|---|
 | `lead` | Question and symbols | Plan the investigation; avoid unsupported findings. Retrieval is available if needed. | Company, quant, and later reviewers |
 | `company` | Question and plan when present | Investigate business quality and disclosures with web search, `get_company_profile`, `get_news`, and `get_quote`. | Skeptic and auditor |
-| `quant` | Question and plan when present | Use indicator, backtest, portfolio, sector, quote, and sizing tools; disclose periods, costs, and missing inputs. | Skeptic and auditor |
+| `quant` | Question and plan when present | Use indicator, backtest, portfolio, sector, quote, and historical risk-scenario tools; disclose periods, costs, and missing inputs. | Skeptic and auditor |
 | `skeptic` | Company and quant findings | Challenge specific investment arguments; use search or analysis tools to investigate counterevidence. | Auditor |
 | `auditor` | Prior claims, evidence, and challenges | Review original claim IDs, source support, freshness, units, and calculations. Recheck with available tools as needed. | Correction pass or synthesizer |
 | `synthesizer` | Latest audit and prior findings | Assemble supported original claims without inventing or changing claims/evidence; preserve warnings and disagreements. | Final report returned to Claude |
@@ -64,28 +64,36 @@ The [tool reference](tools.md) contains arguments and response conventions.
 |---|---|---|
 | Filing inspection | `inspect_filing` | Read-only India/US document extraction and guarded comparisons |
 | Quotes and company context | `get_quote`, `get_company_profile`, `get_news` | Price snapshots, company details, and recent headlines |
-| Watchlists and sizing | `scan_watchlist`, `build_trade_plan` | Historical signals and hypothetical position sizing |
+| Watchlists and risk scenarios | `scan_watchlist`, `build_trade_plan` | Historical threshold matches, reference distances and caller-defined budgets |
 | Indicators | `analyze_momentum`, `analyze_technical_levels`, `analyze_trend`, `analyze_volatility`, `analyze_volume`, `analyze_statistics` | Six groups exposing 38 indicators |
 | Portfolio | `generate_optimized_verdict` | Seven optimization methods with chronological holdout evaluation |
 | Backtests | `backtest_macd_momentum`, `backtest_macd_trend_follower`, `backtest_mean_reversion_rsi_bb`, `backtest_rsi_mean_reversion`, `backtest_sma_crossover`, `backtest_trend_crossover`, `backtest_volatility_breakout` | Seven historical strategy tests |
 | Sector analysis | `find_sector_stock_pipeline_tool`, `analyze_sector_intelligence_tool` | Sector ranking and sector-to-stock investigation |
 
-### The fourteen additional outer tools
+### Additional outer tools
 
-These bring the outer catalog to 37. They are available to Claude or another
-authenticated outer client, but excluded from the internal agent catalog.
+The outer catalog contains 66 tools in total. Its additional tools are available
+to authenticated outer clients, subject to feature flags and the configured access
+profile, and are excluded from the internal agent catalog.
 
 | Group | Exact MCP tool names | Purpose |
 |---|---|---|
-| Saved filing analysis | `analyze_filings` | India/US filing-to-answer run and evidence pack |
+| Saved filing analysis | `analyze_filings`, `review_filing_earnings` | India/US filing-to-answer run and evidence pack |
 | Research lifecycle | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` | Submit, poll, retrieve, or cancel owner-scoped jobs |
 | Charts | `generate_chart_pack`, `generate_charts`, `plot_charts` | Generate chart images; image export needs Chrome |
 | Alerts | `price_alert` | Store and check price alerts; requires PostgreSQL and an external polling/delivery process for notifications |
 | Fact tools | `record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence` | Store typed financial facts and compute deterministic results over them; facts stay unverified and are NOT exposed to the internal research agents. See the [fact contract](fact-contract.md) |
 
+Thesis tools (`create_thesis`, `evaluate_thesis`, `get_thesis`, `list_theses`) and
+25 company research tools extend these groups with financial statements, source
+configuration, filing ingestion/discovery/watches, catalogs, screens, valuation,
+guidance, document processing and operations. Their exact names and parameters
+are maintained in the [complete tool reference](tools.md). The separate lightweight
+workbench server exposes three tools and is not part of the 66-tool catalog.
+
 ### Runtime capabilities outside the MCP catalog
 
-Codex live web search is enabled separately; it is not one of the 37 MCP tools.
+Codex live web search is enabled separately; it is not part of the MCP tool catalog.
 Browser/computer control, shell execution, inherited plugins/connectors, and
 nested agent spawning are disabled. Google authentication and order execution
 are not part of the current research flow. Web search does not establish a live

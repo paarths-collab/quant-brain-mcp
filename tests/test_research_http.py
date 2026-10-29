@@ -41,7 +41,7 @@ def test_research_over_authenticated_mcp_http(tmp_path, monkeypatch, request):
     app = ResearchLifecycle(SecureMCPMiddleware(server.mcp.streamable_http_app(), keys=keys, requests_per_minute=200))
     request_id = 0
 
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         def rpc(method, params, owner="alice"):
             nonlocal request_id
             request_id += 1

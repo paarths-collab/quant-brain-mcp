@@ -8,6 +8,9 @@ from decimal import Decimal
 from pathlib import Path
 
 import streamlit as st
+from core.dashboard_inputs import is_loopback_address, normalized_amount, threshold_unit
+from core.financial_facts import SCALE_FACTORS
+from core.thesis_service import _time
 from core.fact_store import FactStore
 from core.fact_service import FactService
 from core.financial_facts import FinancialFact
@@ -16,10 +19,12 @@ from core.research_analytics import ResearchAnalytics
 from core.thesis_service import ThesisService
 from core.company_universe import CompanyUniverse
 
+st.set_page_config(page_title='Company research', layout='wide')
+if not is_loopback_address(st.get_option('server.address')):
+    st.error('This single-user dashboard requires a loopback bind. Restart with --server.address 127.0.0.1.')
+    st.stop()
 OWNER = 'local-research'
 DB = str(FactStore().path)
-Path(DB).parent.mkdir(parents=True, exist_ok=True)
-st.set_page_config(page_title='Company research', layout='wide')
 st.title('Quant Brain · Company research')
 st.caption('Local single-user research • Run this app on loopback only. Research inputs may be unverified.')
 store = FactStore(DB)
@@ -77,6 +82,11 @@ with st.sidebar:
     if 'research_as_of' not in st.session_state:
         st.session_state['research_as_of'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     as_of = st.text_input('As of (timezone required)', key='research_as_of')
+    try:
+        _time(as_of)
+    except ValueError:
+        st.error('Enter a valid as-of timestamp with a timezone, no later than now (for example 2025-03-01T00:00:00Z).')
+        st.stop()
     if st.button('Load synthetic example'):
         def demo():
             from core.research_demo import load_research_demo
@@ -85,9 +95,11 @@ with st.sidebar:
         if result:
             st.session_state['synthetic_example'] = True
             st.success('Synthetic example loaded.')
-    facts = store.list_facts(OWNER)
+    facts = run(lambda: store.list_facts(OWNER))
+    if facts is None: st.stop()
     company_query=st.text_input('Company search',value='')
-    catalog=CompanyUniverse(DB).search(OWNER,query=company_query,limit=100,as_of=as_of)
+    catalog=run(lambda: CompanyUniverse(DB).search(OWNER,query=company_query,limit=100,as_of=as_of))
+    if catalog is None: st.stop()
     entity_ids = sorted({f.entity_id for f in facts if company_query.casefold() in f.entity_id.casefold()} | {c['entity_id'] for c in catalog['issuers']})
     entity = st.selectbox('Company', entity_ids) if entity_ids else None
     catalog_name=next((c['entity_name'] for c in catalog['issuers'] if c['entity_id']==entity),'')
@@ -172,7 +184,7 @@ with filings:
             feed_entity=st.text_input('Discovery issuer ID',value=entity or '')
             feed_name=st.text_input('Discovery company name',value=catalog_name)
             feed_market=st.selectbox('Discovery market',['IN','US'],index=1 if entity and entity.startswith('US:') else 0)
-            feed_url=st.text_input('Official RSS or Atom URL',value='https://nsearchives.nseindia.com/content/RSS/Integrated_Filing_Financials.xml')
+            feed_url=st.text_input('Official RSS or Atom URL',value='',help='Provide a reviewed source whose terms permit automated retrieval.')
             feed_zone=st.text_input('Feed timezone for dates without an offset',value='Asia/Kolkata')
             feed_basis=st.selectbox('Discovery reporting basis',['consolidated','standalone'])
             feed_enabled=st.checkbox('Enable this discovery feed',value=True)
@@ -230,16 +242,22 @@ with filings:
 with thesis_tab:
     if entity and company_facts:
         st.subheader('Register a thesis')
-        with st.form('thesis_form'):
+        with st.container(border=True):
             title = st.text_input('Thesis title')
             hypothesis = st.text_area('Hypothesis')
             baseline = st.selectbox('Baseline fact', company_facts, format_func=label)
             measure = st.selectbox('Measure', ['value', 'pct_change', 'difference'])
             operator = st.selectbox('Threshold direction', ['gte', 'lte'])
             threshold = st.text_input('Threshold', '0')
-            create = st.form_submit_button('Register thesis')
+            scales = list(SCALE_FACTORS) if measure != 'pct_change' and baseline.kind in ('monetary', 'count') else ['ones']
+            threshold_scale = st.selectbox('Threshold scale', scales, index=scales.index(baseline.scale) if baseline.scale in scales else 0,
+                                           key='threshold_scale_' + baseline.id + '_' + measure)
+            normalized_threshold = run(lambda: normalized_amount(threshold, threshold_scale))
+            if normalized_threshold is not None:
+                st.caption(f'Rule compares against {shown(normalized_threshold)} {threshold_unit(baseline, measure)}. Entered as {threshold} {threshold_scale}.')
+            create = st.button('Register thesis', disabled=normalized_threshold is None)
         if create:
-            rule = {'id': 'assumption-1', 'label': baseline.metric, 'baseline_fact_id': baseline.id, 'measure': measure, 'operator': operator, 'threshold': threshold}
+            rule = {'id': 'assumption-1', 'label': baseline.metric, 'baseline_fact_id': baseline.id, 'measure': measure, 'operator': operator, 'threshold': normalized_threshold}
             result = run(lambda: theses.create_thesis(OWNER, entity, title, hypothesis, [rule], as_of))
             if result: st.success('Thesis registered.')
         available_theses = [t for t in theses.list_theses(OWNER, 100)['theses'] if t['entity_id'] == entity]
@@ -257,7 +275,7 @@ with thesis_tab:
                 if st.button('Evaluate thesis'):
                     result = run(lambda: theses.evaluate_thesis(OWNER, chosen['id'], observations, as_of))
                     if result: st.session_state['thesis_result'] = result
-                if state['latest']: st.write('Latest status:', state['latest']['report']['status'])
+                if state['latest']: st.write('Latest rule evaluation:', {'holding': 'All selected rules met', 'breached': 'A selected threshold was crossed', 'incomplete': 'Insufficient evidence'}.get(state['latest']['report']['status'], 'Review evidence'))
                 if st.button('Watch thesis for filings'):
                     def watch():
                         from core.filing_monitor import FilingMonitor
@@ -284,6 +302,7 @@ with thesis_tab:
 with screen_tab:
     with st.expander('Find listed companies'):
         listing_market=st.selectbox('Official directory market',['IN','US'])
+        if listing_market == 'IN': st.caption('Exchange automation requires operator-confirmed source permission. Use uploaded filings or the local catalog when permission is unavailable.')
         listing_query=st.text_input('Listing name or symbol')
         refresh_directory=st.checkbox('Refresh official directory',value=False)
         if st.button('Search official listings'):
@@ -330,28 +349,36 @@ with screen_tab:
 with valuation_tab:
     eligible = [f for f in company_facts if f.metric in ('free_cash_flow','operating_cash_flow') and f.kind == 'monetary' and f.value is not None and period_class(f) in ('annual','ttm')]
     if eligible:
-        with st.form('valuation_form'):
+        with st.container(border=True):
             base = st.selectbox('Base cash flow', sorted(eligible, key=lambda f: f.period_end, reverse=True), format_func=label)
             cash_basis = st.selectbox('Cash flow basis', ['fcff', 'fcfe'], format_func=lambda x: 'Cash flow to firm (FCFF)' if x == 'fcff' else 'Cash flow to equity (FCFE)')
             st.caption('Choose the basis matching the source. FCFF subtracts net debt; FCFE is already equity cash flow.')
             ocf_proxy = st.checkbox('Use operating cash flow as an unadjusted proxy (capital expenditure is not deducted)')
-            shares = st.text_input('Shares outstanding', '1000000')
-            debt = st.text_input('Net debt', '0')
-            market_cap = st.text_input('Market cap (optional)')
+            shares = st.text_input('Shares outstanding (count)', '1000000')
+            shares_scale = st.selectbox('Shares scale', list(SCALE_FACTORS), key='valuation_shares_scale')
+            money_scale = st.selectbox('Net debt and market cap scale', list(SCALE_FACTORS), index=list(SCALE_FACTORS).index(base.scale), key='valuation_money_scale')
+            debt = st.text_input(f'Net debt ({base.currency}, selected scale)', '0')
+            market_cap = st.text_input(f'Market cap ({base.currency}, selected scale; optional)')
+            normalized_shares = run(lambda: normalized_amount(shares, shares_scale))
+            normalized_debt = run(lambda: normalized_amount(debt, money_scale))
+            normalized_cap = run(lambda: normalized_amount(market_cap, money_scale)) if market_cap.strip() else None
+            if normalized_shares is not None and normalized_debt is not None:
+                st.caption(f'Engine inputs: {shown(normalized_shares)} shares; net debt {shown(normalized_debt)} {base.currency} ones; market cap {shown(normalized_cap)} {base.currency} ones.')
             growth = st.text_input('Annual growth rate (decimal)', '0.05')
             downside = st.text_input('Downside annual growth (decimal)', '0.02')
             upside = st.text_input('Upside annual growth (decimal)', '0.08')
             discount = st.text_input('Discount rate (decimal)', '0.10')
             terminal = st.text_input('Terminal growth rate (decimal)', '0.02')
             years = st.number_input('Projection years', min_value=1, max_value=20, value=5)
-            calculate = st.form_submit_button('Calculate valuation')
+            calculate = st.button('Calculate valuation', disabled=normalized_shares is None or normalized_debt is None or bool(market_cap.strip() and normalized_cap is None))
         if calculate:
             scenarios = [{'name': name, 'growth_rate': rate, 'discount_rate': discount, 'terminal_growth': terminal, 'years': years} for name, rate in [('Downside', downside), ('Base case', growth), ('Upside', upside)]]
-            result = run(lambda: analytics.valuation_scenarios(OWNER, entity, base.id, shares, debt, scenarios, as_of, market_cap or None, cash_flow_basis=cash_basis, ocf_proxy=ocf_proxy))
+            result = run(lambda: analytics.valuation_scenarios(OWNER, entity, base.id, normalized_shares, normalized_debt, scenarios, as_of, normalized_cap, cash_flow_basis=cash_basis, ocf_proxy=ocf_proxy))
             if result: st.session_state['valuation_result'] = result
         result = st.session_state.get('valuation_result')
         if result:
-            st.dataframe([{'Scenario': s['name'], 'Enterprise value': shown(s['enterprise_value']), 'Equity value': shown(s['equity_value']), 'Per share': shown(s['per_share'])} for s in result['scenarios']], hide_index=True)
+            st.caption('Scenario outputs reflect your assumptions, not forecasts or price targets. Monetary values are in currency ones.')
+            st.dataframe([{'Scenario': s['name'], 'Enterprise value': shown(s['enterprise_value']), 'Equity value': shown(s['equity_value']), 'Scenario equity value per share': shown(s['per_share'])} for s in result['scenarios']], hide_index=True)
             show_result('valuation_result')
     elif entity: st.info('An available annual or TTM cash flow fact is needed for valuation.')
 

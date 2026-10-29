@@ -2,6 +2,8 @@
 
 Checked on 28 October 2026 with Python 3.12.14 on macOS. All generated data,
 downloaded prices, databases, screenshots and local logs stayed outside Git.
+The counts below describe that historical revision; the current public catalog
+contains 66 tools.
 
 | Check | Result |
 | --- | --- |

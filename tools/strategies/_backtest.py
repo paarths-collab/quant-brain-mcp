@@ -7,6 +7,7 @@ import pandas as pd
 import vectorbt as vbt
 
 # Also apply the server's 252-session convention for direct strategy calls.
+from core.symbols import equity_scope_error
 from core import quant_settings  # noqa: F401
 
 
@@ -22,6 +23,9 @@ def validate(df, minimum, parameters=(), bounds=None):
             return {"error": "RSI thresholds must satisfy 0 <= lower < upper <= 100."}
     if not isinstance(df, pd.DataFrame):
         return {"error": "Price history must be a DataFrame with Open, High, Low and Close."}
+    refusal = equity_scope_error(df.attrs.get("resolved_ticker") or df.attrs.get("symbol"))
+    if refusal:
+        return refusal
     if len(df) < minimum:
         return {"error": f"Insufficient history: need at least {minimum} bars including the next execution bar, got {len(df)}."}
     if not df.index.is_monotonic_increasing or not df.index.is_unique:
@@ -59,6 +63,9 @@ def number(value, decimals=2):
     return round(float(value), decimals) if decimals is not None else float(value)
 
 
-def metadata():
+def metadata(initial_cash=100.0):
     return {"signal_timing": "Signals use completed bars and execute at the next bar open; final-bar signals are not executed.",
-            "fees": "0.1% per order; no slippage assumed.", "valuation": "Positions marked at each bar close."}
+            "fees": "0.1% per order; no slippage assumed.", "valuation": "Positions marked at each bar close.",
+            "initial_cash": initial_cash, "annualization_sessions": 252,
+            "position_sizing": "All available simulated cash; fractional units allowed; not a position-size recommendation.",
+            "expectancy_unit": "Price-currency units per simulated trade, using the stated initial_cash."}

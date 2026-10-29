@@ -8,6 +8,7 @@ from decimal import Decimal
 
 from core.financial_facts import InsufficientEvidence, NotAvailableAsOf
 from core.filing_parser import timestamp
+from core.company_financials import period_class
 
 RULE_VERSION = "annual_earnings_review_v1"
 
@@ -21,7 +22,7 @@ def review_document_earnings(document: dict, company_type: str, as_of: str | Non
     boundary = timestamp(as_of) or datetime.now(timezone.utc)
     parsed = load_document(Document.model_validate(document))
     facts = [f for f in parsed.facts if f.available_at is not None and f.available_at <= boundary
-             and f.value is not None and f.period_type == "duration"]
+             and f.period_end <= boundary.date() and f.value is not None and f.period_type == "duration" and period_class(f) == "annual"]
     if not facts:
         raise NotAvailableAsOf("No reported annual figures are established as available by the requested cutoff")
     metrics = {f.metric for f in facts}
@@ -36,7 +37,10 @@ def review_document_earnings(document: dict, company_type: str, as_of: str | Non
         raise InsufficientEvidence("Reported metrics have no common annual statement end; select comparable statements")
     requests, checks = [], []
     def selector(metric, end):
-        return {"document": 0, "metric": metric, "period_end": end.isoformat()}
+        starts = {f.period_start for f in facts if f.metric == metric and f.period_end == end}
+        if len(starts) != 1:
+            raise InsufficientEvidence("Annual statement start is ambiguous for the selected metric and end date")
+        return {"document": 0, "metric": metric, "period_end": end.isoformat(), "period_start": next(iter(starts)).isoformat()}
     def add(label, operation, inputs):
         checks.append({"check": label, "answer_index": len(requests)})
         requests.append({"operation": operation, "inputs": inputs})

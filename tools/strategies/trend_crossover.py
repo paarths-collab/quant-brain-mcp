@@ -29,8 +29,8 @@ def run_strategy(df, fast=50, slow=200):
     stats = pf.stats()
 
     return {
-        "execution": metadata(),
-        "strategy_name": "SMA Crossover",
+        "execution": metadata(100000.0),
+        "strategy_name": "Trend Crossover (SMA, 100000-unit simulation)",
         "win_rate": pct(stats['Win Rate [%]']),
         "sharpe_ratio": number(stats['Sharpe Ratio']),
         "max_drawdown": pct(stats['Max Drawdown [%]']),

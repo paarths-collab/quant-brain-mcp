@@ -180,7 +180,7 @@ class CompanyUniverse:
         status, warning = 'cached', None
         if refresh or cached is None:
             try:
-                body, final_url = fetch_filing_result(url, deadline=time.monotonic() + 40)
+                body, final_url = fetch_filing_result(url, deadline=time.monotonic() + 40, max_bytes=10*1024*1024)
                 companies, truncated = parse(body)  # Never cache malformed responses.
                 archive_id = archive.archive(owner, directory_entity, body, source_url=url, final_url=final_url)
                 cached = archive.read(owner, directory_entity, archive_id)

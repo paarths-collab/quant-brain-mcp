@@ -349,5 +349,5 @@ def find_sector_stock_pipeline(market: str = "india", top_n_sectors: int = 3, to
         "confidence": round(confidence, 2),
         "data_trace": data_trace,
         "reproducibility": reproducibility,
-        "verdict": "ACCUMULATE" if selected_stocks else "NEUTRAL",
+        "verdict": "MATCHING_HISTORICAL_SCREEN" if selected_stocks else "NO_MATCHING_HISTORY",
     }
