@@ -41,6 +41,26 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 - An existing upstream Pydantic settings warning remains. Public fixtures are
   synthetic; retained official sources and private configuration are not committed.
 
+## Next.js workspace validation
+
+The primary web interface now lives in `web/`. Its server-only bridge uses the
+existing authenticated MCP contract; financial calculations remain in Python.
+The README and [workspace guide](nextjs-workspace.md) document explicit installation
+and the local launcher. Legacy Streamlit entrypoints remain available.
+
+- Web suite: **17 passed**; Python launcher suite: **eight passed**.
+- TypeScript checks and the optimized Next.js build passed.
+- Browser checks covered stored Indian INR financials with negative earnings and
+  exact source values, plus isolated synthetic thesis creation/evaluation, screening,
+  peer comparison, DCF valuation and guidance-versus-actual review.
+- Desktop and narrow-screen layouts were checked. The browser demo labels invented
+  data and disables mutations; connected synthetic records also carry a warning.
+- Authentication, same-origin/loopback guards, catalog pagination, credential/error
+  redaction and uncertain write outcomes are covered by automated checks.
+
+These interface checks do not establish universal filing coverage or live provider
+availability. The product limits below still apply.
+
 ## Operational and product limits
 
 There is no universal guarantee for every issuer or PDF layout. Extraction is

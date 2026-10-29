@@ -2,7 +2,13 @@
 
 The Research Desk works with owner-scoped, sourced financial facts. It provides company financials, explainable screens and peer comparisons, valuation scenarios, guidance reviews, and SEC filing watches. It does not need a model SDK for these functions. Facts and management statements remain unverified; caller-selected rules and scenarios are not investment recommendations.
 
-## Local setup
+## Primary web interface
+
+Use the [Next.js workspace](nextjs-workspace.md) for the primary web interface.
+It connects to the same authenticated MCP tools and private research database.
+The Streamlit instructions below remain available for existing installations.
+
+## Legacy Streamlit setup
 
 Use Python 3.12. For the local dashboard install `requirements_desk.txt`. For the original MCP server install both `requirements.txt` and `requirements_desk.txt`. The separate agent research features retain their own model setup and gates.
 
