@@ -1,16 +1,42 @@
 # Tool Reference
 
-The public MCP exposes **37 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools and three filing tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively or manage alerts. Parameters marked **required** must be supplied.
+The public MCP exposes **41 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools and four thesis tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
 
 For which agents use these tools, see the [agent and tool map](agents-and-tools.md).
 All six implemented roles share the same internal allowlist. The proposed browser,
-filing, broker-feed, memory, and scenario capabilities are roadmap work, not extra
+broader filing, broker-feed, automatic monitoring, and scenario capabilities are roadmap work, not extra
 tools in this reference.
 
 See [Architecture](architecture.md) for the system boundaries and [Research runtime](research-runtime.md) for setup and the Claude connection. HTTP calls require a configured bearer token. Research and alert records are scoped to the authenticated owner; there is no owner parameter to spoof.
 
 Common parameter: `period` — history window. One of `1d` `5d` `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` `ytd` `max`. Default `2y` unless noted.
 
+
+## Thesis Watch
+
+Enable `QUANT_THESIS_ENABLED=1`; no model account or market-data request is needed.
+All records use the authenticated owner and `QUANT_RESEARCH_DB`. For a complete
+walkthrough, evidence contract and supported periods see [Thesis Watch](thesis-watch.md).
+
+| Tool | Parameters | Result |
+| --- | --- | --- |
+| `create_thesis` | Required `entity_id`, `title`, `hypothesis`, `assumptions` (1–20), `as_of` | Saved immutable definition under `thesis`, initially no checkpoints |
+| `evaluate_thesis` | Required `thesis_id`, `observations` (0–20), `as_of` | `checkpoint` with rule results, coverage, arithmetic, evidence and changes; `duplicate` identifies an exact retry |
+| `get_thesis` | Required `thesis_id`; `history_limit` default3, range1–10 | Definition, latest checkpoint, recent history, total and truncation flag |
+| `list_theses` | `limit` default20, range1–100 | Owner's summary list, newest registered first |
+
+Each assumption is `{id,label,baseline_fact_id,measure,operator,threshold}`.
+`measure` is `value`, `pct_change` or `difference`; `operator` is `gte` or `lte`;
+`threshold` is a decimal string in the measure's normalized units. Observations
+are `{assumption_id,fact_id}` pairs referencing stored facts from `record_fact`
+or `analyze_filings`. No automatic instrument aliasing or new data fetch occurs.
+Annual and instant evidence only. Unknown or unavailable evidence remains unknown.
+The hypothesis is caller-written context, not a narrative claim the engine verifies.
+
+`holding` means all selected rules met; `breached` means at least one failed;
+otherwise status is `incomplete`. Changes include new breaches, recoveries and
+evidence that became unknown. All calculations use the immutable original
+baseline. Show coverage and source warnings alongside status.
 
 ## Research jobs
 
@@ -81,7 +107,7 @@ Transport failures are separate: missing/invalid bearer credentials return HTTP 
 
 ## Fact tools
 
-Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. They need the same `QUANT_RESEARCH_ENABLED=1` and bearer authentication as the research tools, use the research database (`QUANT_RESEARCH_DB`), and are not available to the internal Codex agents. Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](fact-contract.md) for the objects and check order.
+Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. Enable `QUANT_THESIS_ENABLED=1` for facts and deterministic filing/thesis workflows, or use the existing `QUANT_RESEARCH_ENABLED=1` research setup. Both require bearer authentication and use the research database (`QUANT_RESEARCH_DB`). These tools are not available to the internal Codex agents. Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](fact-contract.md) for the objects and check order.
 
 | Tool | Params | Returns |
 |---|---|---|

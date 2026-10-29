@@ -4,7 +4,7 @@ Hosted connections require an operator-issued bearer token. Use a client with cu
 
 ## Run the original MCP server locally
 
-This runs the existing 37-tool server. The optional dashboard is not required.
+This runs the 41-tool server, including four opt-in Thesis Watch tools. The optional dashboard is not required.
 Use Python 3.12 on macOS or Linux:
 
 ```bash
@@ -72,6 +72,13 @@ price alerts require PostgreSQL. Those optional capabilities are not established
 by passing the live market check.
 
 ## Choose your endpoint
+
+For saved thesis assumptions and on-demand evidence checks, enable
+`QUANT_THESIS_ENABLED=1` before starting the same server. This also enables stored
+facts and deterministic filing workflows, without enabling model research.
+Follow the [Thesis Watch guide](thesis-watch.md) for a complete example and a
+synthetic MCP protocol check. Its basic fact/thesis demo uses `requirements.txt`;
+PDF/filing parsing additionally needs `requirements_research.txt`.
 
 For a personal VPS, use your configured public URL, such as
 `https://quant.example.com/mcp`, after completing the [VPS setup](vps-deployment.md).

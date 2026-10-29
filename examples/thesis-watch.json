@@ -1,0 +1,299 @@
+{
+  "entity_id": "DEMO:ACME",
+  "title": "Synthetic ACME thesis",
+  "hypothesis": "Synthetic revenue growth and margin remain above selected thresholds.",
+  "baseline_as_of": "2023-06-01T00:00:00Z",
+  "assumptions": [
+    {
+      "id": "revenue",
+      "label": "Revenue growth from baseline",
+      "baseline_fact_id": "demo-revenue-2022",
+      "measure": "pct_change",
+      "operator": "gte",
+      "threshold": "10"
+    },
+    {
+      "id": "margin",
+      "label": "Margin floor",
+      "baseline_fact_id": "demo-margin-2022",
+      "measure": "value",
+      "operator": "gte",
+      "threshold": "20"
+    }
+  ],
+  "facts": [
+    {
+      "fact": {
+        "id": "demo-revenue-2022",
+        "entity_id": "DEMO:ACME",
+        "metric": "revenue",
+        "value": "100",
+        "scale": "crore",
+        "kind": "monetary",
+        "currency": "INR",
+        "raw_value": "100",
+        "raw_unit": "synthetic INR crore",
+        "period_start": "2022-01-01",
+        "period_end": "2022-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2023-05-01T00:00:00Z",
+        "source_id": "demo-source-2022",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2022",
+        "provider": "synthetic_example",
+        "retrieved_at": "2023-05-01T00:00:00Z",
+        "published_at": "2023-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-margin-2022",
+        "entity_id": "DEMO:ACME",
+        "metric": "margin",
+        "value": "25",
+        "scale": "ones",
+        "kind": "percent",
+        "currency": null,
+        "raw_value": "25",
+        "raw_unit": "synthetic percent",
+        "period_start": "2022-01-01",
+        "period_end": "2022-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2023-05-01T00:00:00Z",
+        "source_id": "demo-source-2022",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2022",
+        "provider": "synthetic_example",
+        "retrieved_at": "2023-05-01T00:00:00Z",
+        "published_at": "2023-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-revenue-2023",
+        "entity_id": "DEMO:ACME",
+        "metric": "revenue",
+        "value": "115",
+        "scale": "crore",
+        "kind": "monetary",
+        "currency": "INR",
+        "raw_value": "115",
+        "raw_unit": "synthetic INR crore",
+        "period_start": "2023-01-01",
+        "period_end": "2023-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2024-05-01T00:00:00Z",
+        "source_id": "demo-source-2023",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2023",
+        "provider": "synthetic_example",
+        "retrieved_at": "2024-05-01T00:00:00Z",
+        "published_at": "2024-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-margin-2023",
+        "entity_id": "DEMO:ACME",
+        "metric": "margin",
+        "value": "24",
+        "scale": "ones",
+        "kind": "percent",
+        "currency": null,
+        "raw_value": "24",
+        "raw_unit": "synthetic percent",
+        "period_start": "2023-01-01",
+        "period_end": "2023-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2024-05-01T00:00:00Z",
+        "source_id": "demo-source-2023",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2023",
+        "provider": "synthetic_example",
+        "retrieved_at": "2024-05-01T00:00:00Z",
+        "published_at": "2024-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-revenue-2024",
+        "entity_id": "DEMO:ACME",
+        "metric": "revenue",
+        "value": "105",
+        "scale": "crore",
+        "kind": "monetary",
+        "currency": "INR",
+        "raw_value": "105",
+        "raw_unit": "synthetic INR crore",
+        "period_start": "2024-01-01",
+        "period_end": "2024-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2025-05-01T00:00:00Z",
+        "source_id": "demo-source-2024",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2024",
+        "provider": "synthetic_example",
+        "retrieved_at": "2025-05-01T00:00:00Z",
+        "published_at": "2025-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-margin-2024",
+        "entity_id": "DEMO:ACME",
+        "metric": "margin",
+        "value": "18",
+        "scale": "ones",
+        "kind": "percent",
+        "currency": null,
+        "raw_value": "18",
+        "raw_unit": "synthetic percent",
+        "period_start": "2024-01-01",
+        "period_end": "2024-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2025-05-01T00:00:00Z",
+        "source_id": "demo-source-2024",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2024",
+        "provider": "synthetic_example",
+        "retrieved_at": "2025-05-01T00:00:00Z",
+        "published_at": "2025-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-revenue-2025",
+        "entity_id": "DEMO:ACME",
+        "metric": "revenue",
+        "value": "120",
+        "scale": "crore",
+        "kind": "monetary",
+        "currency": "INR",
+        "raw_value": "120",
+        "raw_unit": "synthetic INR crore",
+        "period_start": "2025-01-01",
+        "period_end": "2025-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2026-05-01T00:00:00Z",
+        "source_id": "demo-source-2025",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2025",
+        "provider": "synthetic_example",
+        "retrieved_at": "2026-05-01T00:00:00Z",
+        "published_at": "2026-05-01T00:00:00Z"
+      }
+    },
+    {
+      "fact": {
+        "id": "demo-margin-2025",
+        "entity_id": "DEMO:ACME",
+        "metric": "margin",
+        "value": "22",
+        "scale": "ones",
+        "kind": "percent",
+        "currency": null,
+        "raw_value": "22",
+        "raw_unit": "synthetic percent",
+        "period_start": "2025-01-01",
+        "period_end": "2025-12-31",
+        "period_type": "duration",
+        "fiscal_convention": "calendar_year",
+        "basis": "consolidated",
+        "available_at": "2026-05-01T00:00:00Z",
+        "source_id": "demo-source-2025",
+        "source_locator": "synthetic example; no real filing",
+        "extraction_status": "unverified"
+      },
+      "snapshot": {
+        "id": "demo-source-2025",
+        "provider": "synthetic_example",
+        "retrieved_at": "2026-05-01T00:00:00Z",
+        "published_at": "2026-05-01T00:00:00Z"
+      }
+    }
+  ],
+  "checkpoints": [
+    {
+      "label": "holding",
+      "as_of": "2024-06-01T00:00:00Z",
+      "observations": [
+        {
+          "assumption_id": "revenue",
+          "fact_id": "demo-revenue-2023"
+        },
+        {
+          "assumption_id": "margin",
+          "fact_id": "demo-margin-2023"
+        }
+      ]
+    },
+    {
+      "label": "breached",
+      "as_of": "2025-06-01T00:00:00Z",
+      "observations": [
+        {
+          "assumption_id": "revenue",
+          "fact_id": "demo-revenue-2024"
+        },
+        {
+          "assumption_id": "margin",
+          "fact_id": "demo-margin-2024"
+        }
+      ]
+    },
+    {
+      "label": "recovered",
+      "as_of": "2026-06-01T00:00:00Z",
+      "observations": [
+        {
+          "assumption_id": "revenue",
+          "fact_id": "demo-revenue-2025"
+        },
+        {
+          "assumption_id": "margin",
+          "fact_id": "demo-margin-2025"
+        }
+      ]
+    },
+    {
+      "label": "incomplete",
+      "as_of": "2026-06-02T00:00:00Z",
+      "observations": []
+    }
+  ]
+}

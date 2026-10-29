@@ -6,6 +6,7 @@ import importlib
 import pytest
 
 EXPECTED_TOOLS = {
+    "create_thesis", "evaluate_thesis", "get_thesis", "list_theses",
     "review_filing_earnings",
     "inspect_filing", "analyze_filings",
     "start_research", "get_research_status", "get_research_report", "cancel_research",
@@ -59,7 +60,7 @@ def _list_tools(server):
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 37
+    assert len(names) == 41
 
 
 def test_no_individual_indicator_tools_exposed(server):
@@ -68,6 +69,7 @@ def test_no_individual_indicator_tools_exposed(server):
     allowed_get_tools = {
         "get_company_profile", "get_quote", "get_news", "get_research_status", "get_research_report",
         "get_fact", "get_run_evidence",
+        "get_thesis",
     }
     names = {tool.name for tool in _list_tools(server)}
     assert not any(name.startswith("get_") and name not in allowed_get_tools for name in names)

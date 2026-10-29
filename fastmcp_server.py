@@ -1042,7 +1042,8 @@ def analyze_filings(documents: list[dict], comparisons: list[dict] | None = None
 
     Uses the same document/selector schema as inspect_filing. Each selector's document is its
     zero-based documents index. Pure deterministic extraction and calculations; no paid models.
-    Research must be enabled. Returns job_id usable with get_run_evidence and the evidence exporter.
+    Enable QUANT_THESIS_ENABLED=1 or the existing research setup. Returns job_id
+    usable with get_run_evidence and the evidence exporter.
     Omit comparisons to plan a supported English financial question. The visible plan selects
     exact metrics and periods from the selected documents; ambiguous requests ask for clarification.
     Explicit comparisons bypass planning. lookup takes one input; arithmetic takes two.
@@ -1062,9 +1063,105 @@ def review_filing_earnings(document: dict, company_type: str, as_of: str | None 
     Missing metrics produce partial coverage, not a clean bill of health. Uploaded documents,
     availability and sector identity remain caller assertions. No buy/sell, fraud, price-target,
     current-quarter, earnings-surprise or trade-profitability claim is produced.
-    Requires research enabled; job_id supports owner-scoped evidence retrieval and export.
+    Enable QUANT_THESIS_ENABLED=1 or the existing research setup; job_id supports
+    owner-scoped evidence retrieval and export. No model is invoked.
     """
     return _filing_call(True,[document],None,as_of,"Annual earnings evidence review",company_type)
+
+
+def _thesis_call(method: str, **kwargs) -> dict:
+    owner = authenticated_owner.get()
+    if not owner:
+        return {"error": "Authentication required for thesis tools", "code": "authentication_required"}
+    import sqlite3
+    from pydantic import ValidationError
+    from core.financial_facts import FactContractError
+    from core.thesis_runtime import get_thesis_service
+    from core.thesis_service import ThesisStoreError
+
+    try:
+        # Bound every input before opening SQLite. Twenty six-field rules fit
+        # within the existing node cap; unknown nested structures are refused.
+        _fact_bounded(kwargs, "thesis input")
+        history_limit = kwargs.pop("history_limit", None)
+        if history_limit is not None and (type(history_limit) is not int or not 1 <= history_limit <= 10):
+            raise ValueError("history_limit must be an integer from 1 to 10")
+        result = getattr(get_thesis_service(), method)(owner, **kwargs)
+        if method == "get_thesis":
+            result["total_checkpoints"] = len(result["checkpoints"])
+            result["checkpoints"] = result["checkpoints"][-(history_limit or 3):]
+            result["history_truncated"] = result["total_checkpoints"] > len(result["checkpoints"])
+        return result
+    except FactContractError as exc:
+        return {"error": exc.message, "code": exc.code}
+    except ValidationError as exc:
+        problems = "; ".join(
+            f"{'.'.join(str(part) for part in item['loc'])}: {item['msg'].removeprefix('Value error, ')}"
+            for item in exc.errors(include_url=False, include_input=False, include_context=False)[:5]
+        )
+        return {"error": f"Invalid thesis input: {problems}"[:1000], "code": "invalid_input"}
+    except ValueError as exc:
+        return {"error": str(exc)[:1000], "code": "invalid_input"}
+    except (ThesisStoreError, sqlite3.Error, OSError):
+        _fact_logger.warning("thesis storage unavailable in %s", method, exc_info=True)
+        return {"error": "Thesis storage is unavailable or unreadable; no completed result was returned",
+                "code": "storage_unavailable"}
+    except Exception:
+        _fact_logger.exception("thesis workflow failed in %s", method)
+        return {"error": "Thesis evaluation unavailable; inspect configuration and retry", "code": "thesis_unavailable"}
+
+
+@tracked_tool("theses")
+def create_thesis(entity_id: str, title: str, hypothesis: str, assumptions: list[dict], as_of: str) -> dict:
+    """Save an immutable thesis and 1-20 measurable assumptions over stored baseline facts.
+
+    Enable QUANT_THESIS_ENABLED=1. No model, scheduler, quote fetch or trade is invoked.
+    First use record_fact with source snapshots, or analyze_filings to save extracted facts.
+    entity_id must exactly match stored facts (filing issuers use IN:/US: identifiers).
+    Each assumption: {id,label,baseline_fact_id,measure:value/pct_change/difference,
+    operator:gte/lte,threshold:decimal string}. Thresholds use normalized ones for money,
+    percentage points for percent differences, percent for growth, and ratio for ratios.
+    Annual/instant facts only; growth requires a positive, non-percent baseline.
+    as_of must include a UTC offset, cannot be future, and bounds public fact availability.
+    created_at records actual registration; a historical as_of does not prove prior commitment.
+    Rules are caller assertions. Unverified inputs remain unverified, regardless of status.
+    """
+    return _thesis_call("create_thesis", entity_id=entity_id, title=title, hypothesis=hypothesis,
+                        assumptions=assumptions, as_of=as_of)
+
+
+@tracked_tool("theses")
+def evaluate_thesis(thesis_id: str, observations: list[dict], as_of: str) -> dict:
+    """Append an evidence-backed 'what changed?' checkpoint for an owned thesis.
+
+    observations: [{assumption_id,fact_id}], at most one per assumption, max20. Inputs are
+    already stored financial facts, never invented/automatically downloaded observations.
+    Omitted, unknown, future, incompatible or unavailable evidence becomes unknown; it
+    cannot become a passing assumption. Each report shows met/breached/unknown, exact
+    arithmetic, sources, coverage, new breaches, recoveries and evidence that became unknown.
+    Growth/difference compare with the immutable saved baseline, not the last checkpoint.
+    Repeating identical observations/as_of returns the original checkpoint. New checkpoints
+    advance as_of; stale periods/revisions cannot overwrite newer observations. This is an
+    on-demand check of selected rules, not an investment recommendation or proactive alert.
+    """
+    return _thesis_call("evaluate_thesis", thesis_id=thesis_id, observations=observations, as_of=as_of)
+
+
+@tracked_tool("theses")
+def get_thesis(thesis_id: str, history_limit: int = 3) -> dict:
+    """Retrieve the owner's saved thesis, latest report and last 1-10 checkpoints (default3).
+
+    Includes total_checkpoints and history_truncated. Sources, fact IDs, assumptions and
+    server-created timestamps preserve how each reported breach/recovery was calculated.
+    Unknown or foreign thesis IDs return the same not-found result.
+    """
+    return _thesis_call("get_thesis", thesis_id=thesis_id, history_limit=history_limit)
+
+
+@tracked_tool("theses")
+def list_theses(limit: int = 20) -> dict:
+    """List the authenticated owner's thesis summaries, newest registered first; limit1-100."""
+    return _thesis_call("list_theses", limit=limit)
 
 
 if __name__ == "__main__":

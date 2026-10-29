@@ -12,6 +12,25 @@ Use Quant Brain for evidence-based market research and reproducible calculations
 6. A trade plan's `max_loss` is the modeled entry-to-stop loss. Gaps, slippage, fees, and execution failures can make realized loss larger. Whole-share sizing may leave modeled loss below the requested budget.
 7. Use clear language appropriate to the user's question. State the conclusion early, then explain its evidence and uncertainty.
 
+## Thesis Watch workflow
+
+For a user who wants to save assumptions or check what changed in a company
+thesis, use `create_thesis`, `evaluate_thesis`, `get_thesis` and `list_theses`.
+First obtain stored fact IDs from supported `analyze_filings` results or sourced
+`record_fact` inputs. Confirm the user's measurable thresholds; do not silently
+invent their investment assumptions. Keep issuer identity, fiscal periods, units
+and accounting basis consistent. Growth is measured from the saved baseline,
+not automatically year over year. Monetary thresholds use currency ones.
+
+Show coverage, exact inputs, source dates, new breaches, recoveries and unknown
+evidence. `holding` evaluates selected numeric rules; it does not verify the
+narrative hypothesis, source truth or investment safety. Preserve unverified
+extraction labels. `as_of` is an evidence cutoff; server `created_at` records
+when the thesis/checkpoint was actually saved. Do not claim a historical cutoff
+proves the thesis was registered then. Checks run only when called; these tools
+do not schedule monitoring, fetch new filings or send notifications. Enable
+`QUANT_THESIS_ENABLED=1` on the server; no research model is required.
+
 ## Background research workflow
 
 For a multi-source company investigation or an explicit request for the agent team:

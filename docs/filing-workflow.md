@@ -105,7 +105,7 @@ The evidence pack's SHA-256 detects changed contents; it does not prove authorsh
   calculations, without database writes or LLM calls.
 * `analyze_filings(documents, comparisons, as_of, question)` accepts up to three
   documents and twenty comparisons and saves an owner-scoped completed run.
-  It requires `QUANT_RESEARCH_ENABLED=1`. `get_run_evidence(job_id)` and
+  It requires `QUANT_THESIS_ENABLED=1` or the existing `QUANT_RESEARCH_ENABLED=1` setup. `get_run_evidence(job_id)` and
   `scripts/export_evidence_pack.py` can retrieve/export it. Filing runs have their
   own table, so legacy worker restart recovery cannot invalidate completed runs.
 * MCP document dictionaries use `content_base64` for bytes, or `url` for bounded

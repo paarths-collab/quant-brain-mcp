@@ -2,6 +2,11 @@
 
 Status: proposed future work, saved for later on 16 October 2026. This roadmap does not change the running application.
 
+29 October update: [Thesis Watch](thesis-watch.md) implements immutable numeric
+assumptions, on-demand source-linked checkpoints and breach/recovery history.
+Automatic collection, scheduled monitoring, notifications and historical replay
+below remain planned. The current catalog has 41 public and 22 internal tools.
+
 Build Quant Brain into an open-source research desk for India, the US, and other markets. Agents should investigate companies, inspect websites and filings, run calculations, challenge conclusions, and monitor subsequent changes. Every material conclusion should link to evidence and reproducible calculations.
 
 ## Current baseline

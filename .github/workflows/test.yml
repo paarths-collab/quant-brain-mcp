@@ -15,8 +15,9 @@ jobs:
           cache-dependency-path: requirements_demo.txt
       - run: python -m pip install -r requirements_demo.txt pytest==9.1.1
       - run: python -m pip check
-      - run: python -m pytest -q tests/test_workbench.py tests/test_dashboard.py tests/test_workbench_mcp.py tests/test_workbench_cli.py
+      - run: python -m pytest -q tests/test_workbench.py tests/test_dashboard.py tests/test_workbench_mcp.py tests/test_workbench_cli.py tests/test_thesis_engine.py tests/test_thesis_service.py tests/test_thesis_demo.py
       - run: python workbench_cli.py demo --output-dir .quant-brain/ci-demo
+      - run: python scripts/demo_thesis_watch.py
   test:
     runs-on: ubuntu-latest
     services:
