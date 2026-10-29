@@ -10,7 +10,7 @@ import uuid
 
 from core.financial_facts import ProviderUnavailable
 
-INTERVAL = 0.334  # at most three starts per second in a rolling window
+INTERVAL = 0.334  # at most three grants per second in a rolling window
 MAX_QUEUE = 8
 MAX_WAIT = 35.0
 
@@ -20,8 +20,12 @@ def _path():
     return research.parent / 'sec-rate.sqlite3'
 
 
-def acquire_sec_slot(deadline: float) -> None:
-    """Wait for a shared request slot, or fail closed before the monotonic deadline."""
+def acquire_sec_slot(deadline: float) -> float:
+    """Return the serialized monotonic grant time, or fail closed before the deadline.
+
+    Callers should start their request immediately. Process scheduling and network
+    setup can delay an actual request after its grant.
+    """
     deadline = min(deadline, time.monotonic() + MAX_WAIT)
     ticket = uuid.uuid4().hex
     path = _path()
@@ -70,12 +74,23 @@ def acquire_sec_slot(deadline: float) -> None:
                 first = db.execute('SELECT ticket FROM waiters ORDER BY seq LIMIT 1').fetchone()
                 row = db.execute('SELECT last FROM pacing WHERE id=1').fetchone()
                 last = row[0] if row else 0.0
+                # Schema and queue operations can block. Re-read the clock at
+                # the actual grant decision, not before those operations.
+                now = time.monotonic()
+                if now >= deadline:
+                    db.rollback()
+                    registered = was_registered
+                    raise ProviderUnavailable('SEC request pacing deadline exceeded')
                 if first and first[0] == ticket and now >= last + INTERVAL:
                     db.execute('INSERT OR REPLACE INTO pacing VALUES (1,?)', (now,))
                     db.execute('DELETE FROM waiters WHERE ticket=?', (ticket,))
                     db.commit()
                     registered = False
-                    return
+                    # A slow commit still consumes this slot; never report a
+                    # successful grant after the caller's deadline.
+                    if time.monotonic() >= deadline:
+                        raise ProviderUnavailable('SEC request pacing deadline exceeded')
+                    return now
                 db.commit()
             except sqlite3.OperationalError as exc:
                 if db.in_transaction:

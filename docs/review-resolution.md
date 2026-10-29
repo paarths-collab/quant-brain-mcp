@@ -28,7 +28,7 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 | Worker and backup operations | Hardened service template with explicit writable paths. Backups stream bytes, default to 1 GiB, and support a bounded operator override with a distinct size refusal. Live systemd operation is not claimed by unit tests. |
 | Documentation drift | Current tool contracts/counts corrected, competitor self-scores removed, instructions shortened, and the walkthrough uses product-focused language. Historical validation counts remain labeled as historical. |
 
-## Validation
+## Backend validation before the Next.js addition
 
 - Full local suite: **1,578 passed, three optional skips**. All 18 retained real
   filing checks were enabled. The skips require PostgreSQL or opt-in live market data.
@@ -55,6 +55,8 @@ and the local launcher. Legacy Streamlit entrypoints remain available.
   peer comparison, DCF valuation and guidance-versus-actual review.
 - Desktop and narrow-screen layouts were checked. The browser demo labels invented
   data and disables mutations; connected synthetic records also carry a warning.
+- Shared SEC pacing refreshes its grant clock after database work and fails closed
+  when a commit crosses the deadline; delayed-operation regressions cover both paths.
 - Authentication, same-origin/loopback guards, catalog pagination, credential/error
   redaction and uncertain write outcomes are covered by automated checks.
 

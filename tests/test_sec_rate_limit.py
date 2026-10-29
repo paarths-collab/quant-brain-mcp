@@ -7,17 +7,19 @@ import time
 import pytest
 
 from core.financial_facts import ProviderUnavailable
-from core.sec_rate_limit import acquire_sec_slot
+from core.sec_rate_limit import INTERVAL, acquire_sec_slot
 
 
 def test_independent_processes_share_pacing(tmp_path):
     env = dict(os.environ, QUANT_RESEARCH_DB=str(tmp_path / 'research.sqlite3'))
-    code = 'import time; from core.sec_rate_limit import acquire_sec_slot; acquire_sec_slot(time.monotonic()+8); print(time.monotonic(),flush=True)'
-    procs = [subprocess.Popen([sys.executable, '-c', code], env=env, stdout=subprocess.PIPE, text=True) for _ in range(4)]
+    # The first child may be descheduled after its grant: returned grant times,
+    # unlike later print times, measure the transaction's serialized decision.
+    code = 'import sys,time; from core.sec_rate_limit import acquire_sec_slot; grant=acquire_sec_slot(time.monotonic()+8); time.sleep(float(sys.argv[1])); print(grant,flush=True)'
+    procs = [subprocess.Popen([sys.executable, '-c', code, str(1 if i == 0 else 0)], env=env, stdout=subprocess.PIPE, text=True) for i in range(4)]
     starts = sorted(float(p.communicate(timeout=10)[0]) for p in procs)
     assert all(p.returncode == 0 for p in procs)
-    assert all(b-a >= .30 for a,b in zip(starts,starts[1:]))
-    assert starts[-1] - starts[0] >= .95
+    assert all(b-a >= INTERVAL - 1e-6 for a,b in zip(starts,starts[1:]))
+    assert starts[-1] - starts[0] >= 3 * INTERVAL - 1e-6
     db = tmp_path / 'sec-rate.sqlite3'
     if os.name != "nt":
         assert db.stat().st_mode & 0o777 == 0o600
@@ -73,3 +75,61 @@ def test_archive_sec_redirects_each_use_limiter_and_403_is_not_retried(monkeypat
     with pytest.raises(fetch.FilingAuthError):
         fetch.fetch_filing_result('https://www.sec.gov/Archives/start')
     assert len(calls) == len(requests) == 2
+
+
+def test_slow_sql_refreshes_grant_time_before_next_process(tmp_path, monkeypatch):
+    import threading
+    import core.sec_rate_limit as pacing
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
+    original = sqlite3.connect
+    delay_started = threading.Event()
+    delayed = threading.Event()
+    class Connection:
+        def __init__(self, db): self.db = db
+        def __getattr__(self, name): return getattr(self.db, name)
+        def execute(self, sql, *args):
+            if sql.startswith('CREATE TABLE IF NOT EXISTS pacing') and not delayed.is_set():
+                delayed.set()
+                delay_started.set()
+                time.sleep(.8)
+            return self.db.execute(sql, *args)
+    monkeypatch.setattr(pacing.sqlite3, 'connect', lambda *a, **k: Connection(original(*a, **k)))
+    grants, errors = [], []
+    def run():
+        try: grants.append(acquire_sec_slot(time.monotonic() + 5))
+        except Exception as exc: errors.append(exc)
+    started = time.monotonic()
+    first = threading.Thread(target=run)
+    first.start()
+    assert delay_started.wait(2)
+    second = threading.Thread(target=run)
+    second.start()
+    first.join(6); second.join(6)
+    assert not first.is_alive() and not second.is_alive() and not errors
+    grants.sort()
+    assert len(grants) == 2
+    assert grants[0] - started >= .75
+    assert grants[1] - grants[0] >= INTERVAL - 1e-6
+
+
+def test_deadline_expires_during_sql_or_commit(tmp_path, monkeypatch):
+    import core.sec_rate_limit as pacing
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
+    original = sqlite3.connect
+    class Connection:
+        def __init__(self, db, phase): self.db, self.phase = db, phase
+        def __getattr__(self, name): return getattr(self.db, name)
+        def execute(self, sql, *args):
+            if self.phase == 'sql' and sql.startswith('CREATE TABLE IF NOT EXISTS pacing'):
+                time.sleep(.2)
+            return self.db.execute(sql, *args)
+        def commit(self):
+            if self.phase == 'commit': time.sleep(.2)
+            return self.db.commit()
+    for phase in ('sql', 'commit'):
+        monkeypatch.setattr(pacing.sqlite3, 'connect', lambda *a, phase=phase, **k: Connection(original(*a, **k), phase))
+        with pytest.raises(ProviderUnavailable, match='deadline'):
+            acquire_sec_slot(time.monotonic() + .05)
+    with original(tmp_path / 'sec-rate.sqlite3') as db:
+        assert db.execute('SELECT last FROM pacing WHERE id=1').fetchone() is not None
+        assert db.execute('SELECT count(*) FROM waiters').fetchone()[0] == 0
