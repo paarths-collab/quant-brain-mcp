@@ -17,6 +17,23 @@ python -m streamlit run research_dashboard.py --server.address 127.0.0.1
 
 Setup creates `.quant-brain/research-desk.env` exclusively with private permissions, a token for owner `local-research`, `QUANT_THESIS_ENABLED=1`, the local SQLite database, and `127.0.0.1:8000`. An existing file is reused, not overwritten. Source **the same file** in the dashboard and MCP terminals so they share the owner and database. A different authenticated owner intentionally sees separate data.
 
+SEC identification belongs to the self-hosting user. It is optional and is not a
+signup, application API key or shared developer email. Configure it locally:
+
+```bash
+python scripts/setup_research_desk.py --configure-sec
+source .quant-brain/research-desk.env
+source .quant-brain/research-sec.env
+```
+
+The command prompts for the user's contact email and saves only the SEC User-Agent
+in a separate private file. Leave the prompt blank to skip SEC access. Existing
+contact and authentication files are never replaced; edit the private SEC file
+locally when changing contact details. Source both files in the dashboard, MCP and
+worker terminals and restart their processes after configuration changes. The
+project does not collect this address or commit it to GitHub; SEC receives it with
+requests. Each self-hosted installation uses its operator's configured contact.
+
 To run the MCP server in another terminal:
 
 ```bash

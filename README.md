@@ -29,6 +29,12 @@ run `python scripts/demo_research_desk.py` for the full synthetic CLI journey.
 The [research desk guide](docs/research-desk.md) covers real inputs, MCP setup,
 scheduled filing checks and the exact coverage of each feature.
 
+Each self-hosting user supplies their own SEC contact locally. SEC setup is optional:
+run `python scripts/setup_research_desk.py --configure-sec`, then source the generated
+`.quant-brain/research-sec.env` alongside `research-desk.env` before starting the
+dashboard, MCP or filing worker. No contact is bundled in the project or required
+for offline tools.
+
 US discovery targets recent SEC filings; reviewed official document URLs can also be
 configured for US or Indian issuers. These links cover only the documents supplied
 and do not discover new issuer URLs. Saved copies can be used explicitly when an
