@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal, localcontext
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -55,9 +56,9 @@ def _available(fact: FinancialFact, snapshots: dict[str, SourceSnapshot], as_of:
 def _period(fact: FinancialFact) -> None:
     if fact.period_type == 'instant':
         return
-    days = (fact.period_end - fact.period_start).days + 1
-    if days not in (365, 366) and not (fact.fiscal_convention == '52_53_week' and days in (364, 371)):
-        raise ValueError('only annual and instant periods are supported')
+    from core.company_financials import period_class
+    if period_class(fact) not in ('annual', 'quarterly', 'ttm'):
+        raise ValueError('only annual, quarterly, TTM and instant periods are supported')
 
 
 def validate_baseline(entity_id: str, rules: list[Rule], facts: dict[str, FinancialFact], snapshots: dict[str, SourceSnapshot], as_of: datetime) -> None:
@@ -107,31 +108,51 @@ def evaluate_rules(entity_id: str, rules: list[Rule], facts: dict[str, Financial
                 raise ValueError('observation is missing')
             _available(candidate, snapshots, as_of)
             _period(candidate)
+            from core.company_financials import period_class
+            if period_class(candidate) != period_class(base):
+                raise ValueError('period classes must match')
             if candidate.metric_definition != base.metric_definition:
                 raise ValueError('metric definition mismatch')
-            if candidate.period_end <= base.period_end or (base.period_type == 'duration' and candidate.period_start <= base.period_end):
+            rolling = period_class(base) == 'ttm'
+            if candidate.period_end <= base.period_end or (not rolling and base.period_type == 'duration' and candidate.period_start <= base.period_end):
                 raise ValueError('observation must be newer and non-overlapping')
-            # Difference validates comparability for every measure and returns new minus old.
-            comparison = fact_engine.calculate('difference', [candidate, base], as_of=as_of)
-            calculation = fact_engine.calculate('pct_change', [base, candidate], as_of=as_of) if rule.measure == 'pct_change' else comparison
-            value = fact_engine.normalize(candidate) if rule.measure == 'value' else parse_decimal(calculation.value, bounded=False)
+            if rolling:
+                if any(not 350 <= (f.period_end-f.period_start).days+1 <= 371 for f in (base,candidate)):
+                    raise ValueError('TTM windows must span approximately twelve months')
+                if candidate.value is None or (candidate.entity_id,candidate.metric,candidate.metric_definition,candidate.basis,candidate.kind,candidate.currency,candidate.fiscal_convention) != (base.entity_id,base.metric,base.metric_definition,base.basis,base.kind,base.currency,base.fiscal_convention):
+                    raise ValueError('TTM facts are incompatible')
+                with localcontext() as ctx:
+                    ctx.prec = 80
+                    old, new = fact_engine.normalize(base), fact_engine.normalize(candidate)
+                    diff = new-old
+                    measured = (diff / abs(old) * Decimal(100)) if rule.measure == 'pct_change' else diff
+                comparison_data = {'operation':'difference','equation':'new - baseline','value':fact_engine._fmt(diff),'output_unit':_unit(base,'difference'),'checks_passed':['matching_ttm_windows','baseline_fixed','newer_end','available_as_of'],'inputs':[base.id,candidate.id]}
+                calculation_data = dict(comparison_data)
+                if rule.measure == 'pct_change':
+                    calculation_data.update(operation='pct_change',equation='(new - baseline) / abs(baseline) * 100',value=fact_engine._fmt(measured),output_unit='percent')
+                calculation_warnings = ['Rolling TTM windows may overlap; comparison uses the fixed baseline.']
+            else:
+                # Difference validates comparability and returns new minus old.
+                comparison = fact_engine.calculate('difference', [candidate, base], as_of=as_of)
+                calculation = fact_engine.calculate('pct_change', [base, candidate], as_of=as_of) if rule.measure == 'pct_change' else comparison
+                comparison_data = comparison.model_dump(mode='json')
+                calculation_data = calculation.model_dump(mode='json')
+                calculation_warnings = list(calculation.warnings)
+                measured = parse_decimal(calculation.value, bounded=False)
+            value = fact_engine.normalize(candidate) if rule.measure == 'value' else measured
             row['value'] = fact_engine._fmt(value)
             if rule.measure == 'value':
                 row['calculation'] = {
-                    'operation': 'normalize',
-                    'equation': 'raw value × scale factor',
-                    'raw_value': str(candidate.value),
-                    'scale': candidate.scale,
-                    'scale_factor': str(SCALE_FACTORS[candidate.scale]),
-                    'input_fact_id': candidate.id,
-                    'value': row['value'],
-                    'output_unit': row['unit'],
-                    'checks_passed': list(comparison.checks_passed) + ['source_available_as_of', 'period_ends_as_of', 'metric_definition_match', 'newer_non_overlapping'],
-                    'comparison_calculation': comparison.model_dump(mode='json'),
+                    'operation': 'normalize', 'equation': 'raw value × scale factor',
+                    'raw_value': str(candidate.value), 'scale': candidate.scale,
+                    'scale_factor': str(SCALE_FACTORS[candidate.scale]), 'input_fact_id': candidate.id,
+                    'value': row['value'], 'output_unit': row['unit'],
+                    'checks_passed': list(comparison_data['checks_passed']) + ['source_available_as_of', 'period_ends_as_of', 'metric_definition_match'],
+                    'comparison_calculation': comparison_data,
                 }
             else:
-                row['calculation'] = calculation.model_dump(mode='json')
-            row['warnings'] = list(calculation.warnings)
+                row['calculation'] = calculation_data
+            row['warnings'] = calculation_warnings
             row['evidence'].append(_evidence(candidate, snapshots))
             threshold = parse_decimal(rule.threshold)
             met = value >= threshold if rule.operator == 'gte' else value <= threshold

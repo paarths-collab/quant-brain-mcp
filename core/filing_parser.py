@@ -339,10 +339,11 @@ def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
         if METRICS.get(tag.lower()) is None or METRICS.get(tag.lower()) in INSTANT_METRICS: continue
         for records in concept.get("units", {}).values():
             for r in records:
-                if r.get("accn") == accession and r.get("form") in {"10-K","10-K/A"} and r.get("start"):
+                if r.get("accn") == accession and r.get("form") in {"10-K","10-K/A","10-Q","10-Q/A"} and r.get("start"):
                     start,end = date.fromisoformat(r["start"]),date.fromisoformat(r["end"])
-                    if (end-start).days+1 in {364,365,366,371}:
+                    if 89 <= (end-start).days+1 <= 371:
                         annual_ends.add(end);annual_records.append(r)
+    weekly_calendar = any((date.fromisoformat(r["end"])-date.fromisoformat(r["start"])).days+1 in {364,371} for r in annual_records)
     report_end=max(annual_ends) if annual_ends else None
     focuses={r.get("fy") for r in annual_records if date.fromisoformat(r["end"])==report_end and type(r.get("fy")) is int}
     report_year=next(iter(focuses)) if len(focuses)==1 else None
@@ -365,7 +366,7 @@ def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
                 if unit not in {"USD","INR"}: continue
                 currency = unit
             for index,record in enumerate(records):
-                if record.get("accn") != accession or record.get("form") not in {"10-K","10-K/A"}: continue
+                if record.get("accn") != accession or record.get("form") not in {"10-K","10-K/A","10-Q","10-Q/A"}: continue
                 end = date.fromisoformat(record["end"])
                 if instant:
                     if record.get("start") or end not in annual_ends: continue
@@ -374,7 +375,7 @@ def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
                     if not record.get("start"): continue
                     start = date.fromisoformat(record["start"])
                     days = (end-start).days+1
-                    if days not in {364,365,366,371}: continue
+                    if not (89 <= days <= 280 or days in {364,365,366,371}): continue
                 filed = date.fromisoformat(record["filed"])
                 available = datetime.combine(filed+timedelta(days=1),time(),ZoneInfo("America/New_York")).astimezone(timezone.utc)
                 accepted_dates.add(available)
@@ -384,7 +385,7 @@ def _sec_json(result: ParsedFiling, body: bytes, accession: str | None) -> None:
                      scale="ones",currency=currency,start=start,end=end,basis="consolidated",
                      locator=f"json:/facts/us-gaap/{tag}/units/{escaped_unit}/{index};accession={accession}",
                      excerpt=json.dumps(record,default=str,sort_keys=True),available_at=available,
-                     fiscal="annual_instant" if instant else "52_53_week" if days in {364,371} else "calendar_annual",
+                     fiscal="annual_instant" if instant else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "calendar_annual",
                      period_type="instant" if instant else "duration",kind=kind,fiscal_year=fiscal_label(end))
     if len(accepted_dates)>1:
         raise InsufficientEvidence("SEC accession contains inconsistent filed dates; source availability is ambiguous")
@@ -480,7 +481,10 @@ def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) ->
                  and METRICS.get(n.attrs["name"].split(":")[-1].lower()) not in INSTANT_METRICS
                  and n.attrs.get("contextref") in contexts
                  and contexts[n.attrs["contextref"]][2]=="duration"
-                 and (contexts[n.attrs["contextref"]][1]-contexts[n.attrs["contextref"]][0]).days+1 in {364,365,366,371}}
+                 and 89 <= (contexts[n.attrs["contextref"]][1]-contexts[n.attrs["contextref"]][0]).days+1 <= 371}
+    weekly_calendar = any(n.attrs.get("contextref") in contexts and
+                          (contexts[n.attrs["contextref"]][1]-contexts[n.attrs["contextref"]][0]).days+1 in {364,371}
+                          for n in nodes if n.tag == "ix:nonfraction" and n.attrs.get("name", "").lower().startswith("us-gaap:"))
     report_end=max(annual_ends) if annual_ends else None
     def fiscal_label(end):
         if report_year is None or report_end is None: return None
@@ -498,7 +502,7 @@ def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) ->
         if (metric in PER_SHARE_METRICS) != (kind=="per_share"): continue
         if (metric in INSTANT_METRICS) != (period[2]=="instant"): continue
         days = (period[1]-period[0]).days+1
-        if period[2]=="duration" and days not in {364,365,366,371}: continue
+        if period[2]=="duration" and not (89 <= days <= 280 or days in {364,365,366,371}): continue
         if node.attrs.get("format", "").split(":")[-1].lower() not in {"", "num-dot-decimal", "numdotdecimal"}:
             result.warnings.append("Unsupported XBRL numeric transform skipped"); continue
         scale = {"0":"ones","3":"thousand","5":"lakh","6":"million","7":"crore","9":"billion"}.get(node.attrs.get("scale","0"))
@@ -511,7 +515,7 @@ def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) ->
         _add(result,metric=metric,definition=name,value=value,raw=raw_value,scale=scale,currency=currency,
              start=period[0],end=period[1],basis="consolidated",locator=f"html:node={index};context={node.attrs.get('contextref')};concept={name}",
              excerpt=f"{name}; context={node.attrs.get('contextref')}; scale={node.attrs.get('scale','0')}; sign={node.attrs.get('sign','+')}; text={text}",
-             available_at=available_at,fiscal="annual_instant" if period[2]=="instant" else "52_53_week" if days in {364,371} else "calendar_annual",
+             available_at=available_at,fiscal="annual_instant" if period[2]=="instant" else "52_53_week" if days in {364,371} or (weekly_calendar and days in {91,98}) else "calendar_annual",
              period_type=period[2],kind=kind,fiscal_year=fiscal_label(period[1]))
     result.parser="sec_inline_xbrl"
 

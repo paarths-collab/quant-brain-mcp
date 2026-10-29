@@ -156,11 +156,9 @@ infinity and oversized numbers are refused. For a monetary threshold of one
 crore INR, specify `"10000000"`, not `"1"`. This release performs no FX conversion
 inside a thesis check.
 
-The initial scope is annual durations (365/366 days; declared 52/53-week fiscal
-years where compatible) and instant balances. Quarterly and trailing periods
-are refused. Baseline and observation must have compatible entities, metrics,
+Supported periods include annual and quarterly durations, derived trailing-twelve-month (TTM) periods, and instant balances. Baseline and observation must have compatible entities, metrics,
 definitions, kinds, currencies, basis, fiscal conventions and period classes.
-New observed periods must follow the baseline without overlap.
+New annual and quarterly observations must follow the baseline without overlap. Rolling TTM windows may overlap; the report warns about overlap and compares against the fixed baseline.
 
 Missing, foreign, future, incompatible and unavailable observed facts produce
 `unknown`, never a fabricated value or a passing rule. Future fact payloads are
@@ -218,3 +216,5 @@ filing extraction into thesis checks, and the original authenticated MCP HTTP
 surface. The CLI demo additionally supports a real socket-based MCP check above.
 These results do not establish live automatic disclosure collection, model
 research quality, investment performance or the hosted service's deployed state.
+
+SEC filing watches can update owned theses when the separately run worker polls due watches. Registration does not start a worker or send notifications. See the [Research Desk guide](research-desk.md). The original synthetic annual demo above remains available.

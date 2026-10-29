@@ -1,5 +1,13 @@
 # Global market research roadmap
 
+Current delivery update (29 October 2026): the [Research Desk](research-desk.md)
+implements quarterly/TTM facts, a bounded SEC discovery/polling adapter, a company
+dashboard, explainable screens, peers/valuation scenarios and sourced guidance
+tracking. The public catalog now contains 52 tools. SEC live access returned
+HTTP 403 in this environment; uploaded-data and synthetic protocol workflows
+are verified separately. Broader source coverage and the global features below
+remain future work.
+
 Status: proposed future work, saved for later on 16 October 2026. This roadmap does not change the running application.
 
 29 October update: [Thesis Watch](thesis-watch.md) implements immutable numeric

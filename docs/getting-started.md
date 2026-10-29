@@ -4,7 +4,7 @@ Hosted connections require an operator-issued bearer token. Use a client with cu
 
 ## Run the original MCP server locally
 
-This runs the 41-tool server, including four opt-in Thesis Watch tools. The optional dashboard is not required.
+This runs the 52-tool server, including opt-in Thesis Watch and company research tools. The optional dashboard is not required.
 Use Python 3.12 on macOS or Linux:
 
 ```bash
@@ -183,3 +183,7 @@ The server runs stateless HTTP. Reconnect the client and confirm the URL ends in
 - **History adjustment**: historical analysis requests dividend/split-adjusted bars; this is distinct from quote snapshots.
 
 Research jobs are NSE-only and normalize bare symbols to `.NS`; the broader market-tool formats above do not extend the research workflow to other exchanges.
+
+## Research desk
+
+For the local dashboard, synthetic demo, shared owner setup, SEC sync and worker, see the [Research Desk guide](research-desk.md). The local dashboard needs `requirements_desk.txt`; the original MCP server needs both `requirements.txt` and `requirements_desk.txt`. Agent research has separate model and configuration gates.

@@ -12,6 +12,33 @@ Use Quant Brain for evidence-based market research and reproducible calculations
 6. A trade plan's `max_loss` is the modeled entry-to-stop loss. Gaps, slippage, fees, and execution failures can make realized loss larger. Whole-share sizing may leave modeled loss below the requested budget.
 7. Use clear language appropriate to the user's question. State the conclusion early, then explain its evidence and uncertainty.
 
+## Company research desk
+
+Use `get_company_financials` for stored quarterly/annual facts, aligned comparisons
+and conservative TTM values. It does not fetch new data. Save a supported document
+with `ingest_company_filings`; this also reevaluates matching saved theses. SEC
+`sync_company_filings` discovers recent supported US filings when operator access
+and identification are configured. Do not invent success when SEC denies access.
+Other issuers use supported uploads; Indian PDF extraction remains annual-only.
+
+`watch_company_filings` saves a watch. A running local worker or scheduled calls to
+`poll_filing_watches` are required for recurring checks; `list_filing_watches`
+reports the actual last result. Preserve failures and partial coverage. No tool
+sends external notifications or performs broker actions.
+
+Use `screen_companies` for the explicitly supplied stored universe. Show every
+criterion and unknown value; currency-bearing thresholds need explicit currency.
+`compare_peers` retains reporting periods and currency warnings. Raw financials
+are not comparable merely because their metric names match.
+
+`valuation_scenarios` requires caller-selected FCFF or FCFE, rates as decimal
+fractions, shares, net debt and source cash flow. FCFF values the firm before debt;
+FCFE values equity. Operating cash flow requires an explicit proxy opt-in and
+lacks capex deductions. Scenario values and reverse-DCF growth are conditional
+calculations, not forecasts. `record_guidance` stores a sourced user-selected
+range; `review_guidance` compares exact periods and units. Do not attest management
+identity or source truth from a saved statement.
+
 ## Thesis Watch workflow
 
 For a user who wants to save assumptions or check what changed in a company

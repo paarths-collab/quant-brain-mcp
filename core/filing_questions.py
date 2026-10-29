@@ -135,10 +135,18 @@ def plan_question(question: str, documents: list, *, as_of: datetime) -> dict:
             raise InsufficientEvidence("Subtraction needs one unambiguous metric on each side of 'from'")
         metrics=[right[0],left[0]]
     comparisons=[];assumptions=[]
-    def select(i,metric,end):return {"document":i,"metric":metric,"period_end":end}
+    def annual_or_instant(f):
+        return f.period_type == "instant" or ((f.period_end-f.period_start).days+1 in {364,365,366,371}
+                                               and not (f.fiscal_convention or "").startswith("TTM:"))
+    def select(i,metric,end):
+        starts={f.period_start.isoformat() for f in documents[i].facts
+                if f.metric==metric and f.period_end.isoformat()==end and annual_or_instant(f)}
+        if len(starts)!=1: raise InsufficientEvidence("Annual question period is ambiguous; provide explicit selectors")
+        return {"document":i,"metric":metric,"period_end":end,"period_start":next(iter(starts))}
     for i,doc in chosen:
         def periods(metric):
-            ends=sorted({f.period_end.isoformat() for f in doc.facts if f.metric==metric})
+            eligible=[f for f in doc.facts if f.metric==metric and annual_or_instant(f)]
+            ends=sorted({f.period_end.isoformat() for f in eligible})
             if not ends:raise InsufficientEvidence(f"Requested metric {metric} is not supported or present in the selected {doc.entity_name} filing")
             if dates:
                 if any(d not in ends for d in dates):raise InsufficientEvidence("A requested exact period is absent from the selected filing")
@@ -146,10 +154,10 @@ def plan_question(question: str, documents: list, *, as_of: datetime) -> dict:
             if years:
                 selected=[]
                 for year in years:
-                    matches=sorted({f.period_end.isoformat() for f in doc.facts if f.metric==metric and (f.fiscal_year==year if fiscal_years else f.period_end.year==year)})
+                    matches=sorted({f.period_end.isoformat() for f in eligible if (f.fiscal_year==year if fiscal_years else f.period_end.year==year)})
                     if len(matches)!=1:raise InsufficientEvidence(f"Requested {'fiscal year' if fiscal_years else 'end-year'} {year} is absent, unlabelled or ambiguous for {metric}; specify an exact period end")
                     if re.search(r"\bcalendar\b",text,re.I):
-                        matching=[f for f in doc.facts if f.metric==metric and f.period_end.isoformat()==matches[0]]
+                        matching=[f for f in eligible if f.period_end.isoformat()==matches[0]]
                         if any((f.period_end.month,f.period_end.day)!=(12,31) or (f.period_type=="duration" and (f.period_start.month,f.period_start.day)!=(1,1)) for f in matching):
                             raise InsufficientEvidence("The filing's fiscal period is not the requested January-December calendar year; no quarterly aggregation is inferred")
                     selected.extend(matches)

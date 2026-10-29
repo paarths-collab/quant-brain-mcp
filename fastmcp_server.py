@@ -1121,7 +1121,8 @@ def create_thesis(entity_id: str, title: str, hypothesis: str, assumptions: list
     Each assumption: {id,label,baseline_fact_id,measure:value/pct_change/difference,
     operator:gte/lte,threshold:decimal string}. Thresholds use normalized ones for money,
     percentage points for percent differences, percent for growth, and ratio for ratios.
-    Annual/instant facts only; growth requires a positive, non-percent baseline.
+    Annual, quarterly, instant and supported derived TTM facts; growth requires
+    a positive, non-percent baseline. Rolling TTM comparisons label window overlap.
     as_of must include a UTC offset, cannot be future, and bounds public fact availability.
     created_at records actual registration; a historical as_of does not prove prior commitment.
     Rules are caller assertions. Unverified inputs remain unverified, regardless of status.
@@ -1162,6 +1163,188 @@ def get_thesis(thesis_id: str, history_limit: int = 3) -> dict:
 def list_theses(limit: int = 20) -> dict:
     """List the authenticated owner's thesis summaries, newest registered first; limit1-100."""
     return _thesis_call("list_theses", limit=limit)
+
+
+def _desk_call(surface: str, method: str, **kwargs) -> dict:
+    owner = authenticated_owner.get()
+    if not owner:
+        return {"error": "Authentication required for company research", "code": "authentication_required"}
+    import json
+    import sqlite3
+    from pydantic import ValidationError
+    from core.financial_facts import FactContractError
+    from core.fact_store import FactStoreError
+    from core.thesis_runtime import get_thesis_service
+    from core.thesis_service import ThesisStoreError
+    try:
+        encoded = json.dumps(kwargs, allow_nan=False).encode()
+        if len(encoded) > (8 * 1024 * 1024 if method == "ingest_company_filings" else 64 * 1024):
+            raise ValueError("company research request exceeds its size limit")
+        path = get_thesis_service().store.path
+        if surface == "financials":
+            from core.company_financials import CompanyFinancials
+            service = CompanyFinancials(path)
+        elif surface == "analytics":
+            from core.research_analytics import ResearchAnalytics
+            service = ResearchAnalytics(path)
+        else:
+            from core.filing_monitor import FilingMonitor
+            service = FilingMonitor(path)
+        result = getattr(service, method)(owner, **kwargs)
+        if method == "get_company_financials":
+            result["total_rows"] = len(result["rows"])
+            result["rows"] = result["rows"][:200]
+            result["rows_truncated"] = result["total_rows"] > len(result["rows"])
+        return result
+    except FactContractError as exc:
+        return {"error": exc.message, "code": exc.code}
+    except ValidationError:
+        return {"error": "Invalid company research fields; check period, source and unit requirements", "code": "invalid_input"}
+    except ValueError as exc:
+        return {"error": str(exc)[:800], "code": "invalid_input"}
+    except (FactStoreError, ThesisStoreError, sqlite3.Error, OSError):
+        _fact_logger.warning("company research storage failure in %s", method, exc_info=True)
+        return {"error": "Research storage is unavailable or unreadable", "code": "storage_unavailable"}
+    except Exception:
+        _fact_logger.exception("company research failed in %s", method)
+        return {"error": "Company research unavailable; stored evidence was not replaced", "code": "research_unavailable"}
+
+
+@tracked_tool("company_research")
+def get_company_financials(entity_id: str, as_of: str, basis: str = "consolidated", currency: str | None = None) -> dict:
+    """Read stored annual/quarterly financials, aligned QoQ/YoY changes and derived TTM.
+
+    Requires QUANT_THESIS_ENABLED=1. Facts are owner-scoped and available by an aware,
+    nonfuture as_of. Same-period revisions are selected by availability; ambiguous
+    definitions/currencies are refused. TTM needs four contiguous additive quarters;
+    EPS, percentages and balances are never summed. Derived values retain source IDs.
+    Returns up to 200 rows and explicit truncation metadata. No provider fetch occurs.
+    """
+    return _desk_call("financials", "get_company_financials", entity_id=entity_id, as_of=as_of, basis=basis, currency=currency)
+
+
+@tracked_tool("company_research")
+def ingest_company_filings(documents: list[dict], as_of: str) -> dict:
+    """Save all available supported facts from 1-3 filings, then update matching owned theses.
+
+    Use the existing analyze_filings document schema: official HTTPS URL or content_base64,
+    market/entity identity, known available_at, optional pages/basis and SEC accession.
+    SEC JSON/inline XBRL supports quarterly/YTD/annual facts; PDF tables remain annual.
+    Refused/unsupported evidence is never replaced with guessed values. No paid model.
+    Returns imports, updated_fact_ids, thesis_updates and source warnings.
+    """
+    return _desk_call("monitor", "ingest_company_filings", documents=documents, as_of=as_of)
+
+
+@tracked_tool("company_research")
+def sync_company_filings(entity_id: str, as_of: str, max_filings: int = 8) -> dict:
+    """Discover and ingest recent US SEC 10-K/10-Q filings and reevaluate stored theses.
+
+    entity_id is US:########## (CIK). Requires operator QUANT_SEC_USER_AGENT identification.
+    Uses public SEC submissions/companyfacts only; max_filings 1-12, default8. Uses
+    conservative filed-date availability and as_of; older submissions files, custom tags
+    and unsupported issuers remain explicit gaps. No NSE scraping or paid feeds.
+    Existing facts survive provider failures. Repeated unchanged imports are idempotent.
+    """
+    return _desk_call("monitor", "sync_company_filings", entity_id=entity_id, as_of=as_of, max_filings=max_filings)
+
+
+@tracked_tool("company_research")
+def watch_company_filings(entity_id: str, thesis_id: str, interval_minutes: int = 60) -> dict:
+    """Register an owned SEC issuer thesis for filing checks every 15-10080 minutes.
+
+    Registration persists a watch, not a background thread. Run scripts/monitor_filings.py
+    or call poll_filing_watches from your scheduler. Updates appear in thesis history and
+    watch results. This does not send Telegram/email messages or execute broker actions.
+    """
+    return _desk_call("monitor", "watch_company_filings", entity_id=entity_id, thesis_id=thesis_id, interval_minutes=interval_minutes)
+
+
+@tracked_tool("company_research")
+def poll_filing_watches(as_of: str) -> dict:
+    """Claim and check at most three due owned watches; leases prevent duplicate workers.
+
+    Existing research is preserved on failures; results include safe errors and next due
+    times are retained by list_filing_watches. Local worker provides recurring polling.
+    """
+    return _desk_call("monitor", "poll_filing_watches", as_of=as_of)
+
+
+@tracked_tool("company_research")
+def list_filing_watches() -> dict:
+    """List only the authenticated owner's filing watches, due dates and last check results."""
+    return _desk_call("monitor", "list_filing_watches")
+
+
+@tracked_tool("company_research")
+def screen_companies(entity_ids: list[str], rules: list[dict], as_of: str) -> dict:
+    """Explain every pass/fail/unknown criterion for 1-25 supplied issuers; no hidden score.
+
+    rules1-20: {id,metric,operator:gte/lte,threshold:decimal string,period:annual/quarterly/
+    ttm/instant,basis:consolidated/standalone,currency:optional}. Monetary thresholds use
+    currency ones and require explicit currency. Derived metrics include net_margin,
+    operating_margin, cash_conversion and revenue_growth_yoy. Source IDs and arithmetic
+    accompany results. Only the stored universe is screened; missing facts remain unknown.
+    """
+    return _desk_call("analytics", "screen_companies", entity_ids=entity_ids, rules=rules, as_of=as_of)
+
+
+@tracked_tool("company_research")
+def compare_peers(entity_ids: list[str], metrics: list[str], as_of: str, period: str = "annual", basis: str = "consolidated", currency: str | None = None) -> dict:
+    """Compare 1-25 stored issuers across 1-20 named metrics, retaining sources and periods.
+
+    Warns when reporting windows or currencies differ. No automatic FX conversion,
+    unlicensed consensus estimates, ranking or buy/sell judgment is produced.
+    """
+    return _desk_call("analytics", "compare_peers", entity_ids=entity_ids, metrics=metrics, as_of=as_of, period=period, basis=basis, currency=currency)
+
+
+@tracked_tool("company_research")
+def valuation_scenarios(entity_id: str, base_fact_id: str, shares_outstanding: str, net_debt: str,
+                        scenarios: list[dict], as_of: str, cash_flow_basis: str,
+                        market_cap: str | None = None, ocf_proxy: bool = False) -> dict:
+    """Calculate explicit DCF scenarios and optional reverse-DCF implied growth, using Decimal.
+
+    base_fact_id: positive annual/TTM free_cash_flow fact. Explicit cash_flow_basis fcff
+    values the firm then subtracts net debt; fcfe values equity directly. Operating cash
+    flow requires ocf_proxy=true and is labelled as lacking capex deductions. Basis,
+    shares and net debt are caller assertions, not independently verified.
+    scenarios1-9: {name,growth_rate,discount_rate,terminal_growth,years:1-20(default5)}.
+    Rates are decimal FRACTIONS: '0.10'=10%; discount must exceed terminal growth.
+    Shares/net_debt/optional market_cap are decimal strings in base currency ones.
+    Shows projected flows, discounting, terminal values, sensitivity and source; never
+    presents scenario assumptions or implied growth as a price forecast.
+    """
+    return _desk_call("analytics", "valuation_scenarios", entity_id=entity_id, base_fact_id=base_fact_id,
+                     shares_outstanding=shares_outstanding, net_debt=net_debt, scenarios=scenarios, as_of=as_of,
+                     cash_flow_basis=cash_flow_basis, market_cap=market_cap, ocf_proxy=ocf_proxy)
+
+
+@tracked_tool("company_research")
+def record_guidance(entity_id: str, metric: str, period_start: str, period_end: str, lower: str, upper: str,
+                    kind: str, scale: str, currency: str | None, basis: str, source: dict, statement: str, as_of: str) -> dict:
+    """Save a sourced, caller-selected guidance range; never overwrite an earlier statement.
+
+    source={snapshot:SourceSnapshot object,locator:string}; known published_at<=as_of
+    required. Source identity and management attribution remain unverified assertions.
+    Bounds are decimal strings with explicit monetary/percent/ratio kind, scale and
+    currency. Comparisons require an exact annual/quarterly target period and basis.
+    Save revised guidance as another record; created_at preserves actual registration.
+    """
+    return _desk_call("analytics", "record_guidance", entity_id=entity_id, metric=metric, period_start=period_start,
+                     period_end=period_end, lower=lower, upper=upper, kind=kind, scale=scale, currency=currency,
+                     basis=basis, source=source, statement=statement, as_of=as_of)
+
+
+@tracked_tool("company_research")
+def review_guidance(entity_id: str, as_of: str) -> dict:
+    """Compare each owned guidance record with matching reported results as of the cutoff.
+
+    Returns met/missed/unknown/not_due, ranges, exact normalized actuals and sources.
+    Mismatched units, periods, missing/future actuals remain explicit. Meeting selected
+    guidance does not establish management honesty or investment quality.
+    """
+    return _desk_call("analytics", "review_guidance", entity_id=entity_id, as_of=as_of)
 
 
 if __name__ == "__main__":

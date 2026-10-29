@@ -39,6 +39,25 @@ def doc(**changes):
 
 def question(text,**kw):return inspect_filings([doc()],question=text,as_of=kw.pop("as_of","2026-01-01T00:00:00Z"),**kw)
 
+
+def test_annual_planner_does_not_substitute_newly_supported_quarters():
+    data=json.loads(rich_data())
+    for concept in data['facts']['us-gaap'].values():
+        for records in concept['units'].values():
+            for record in records:
+                record['filed']='2025-08-01'
+    records=data['facts']['us-gaap']['Revenues']['units']['USD']
+    records.extend([dict(start='2024-10-01',end='2024-12-31',val=35,accn=ACCN,form='10-Q',filed='2025-08-01'),
+                    dict(start='2025-04-01',end='2025-06-30',val=55,accn=ACCN,form='10-Q',filed='2025-08-01')])
+    document=doc(content_base64=base64.b64encode(json.dumps(data).encode()).decode())
+    result=inspect_filings([document],question='How did annual revenue change?',as_of='2026-01-01T00:00:00Z')
+    assert result['answers'][0]['status']=='computed'
+    assert next(c for c in result['calculations'] if c['operation']=='pct_change')['value']=='20'
+    data['facts']['us-gaap']={'Revenues':{'units':{'USD':records[-2:]}}}
+    document=doc(content_base64=base64.b64encode(json.dumps(data).encode()).decode())
+    result=inspect_filings([document],question='How did annual revenue change?',as_of='2026-01-01T00:00:00Z')
+    assert result['answers'][0]['status']=='refused' and not result['calculations']
+
 @pytest.mark.parametrize("metric",["total_assets","operating_cash_flow","gross_profit","research_and_development","basic_eps","diluted_eps"])
 def test_question_growth_for_new_metrics(metric):
     r=question(f"How did {metric} change from FY2023 to FY2024?")

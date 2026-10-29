@@ -1,9 +1,46 @@
 # Quant Brain MCP
 
-**Save a research thesis. Check new evidence. See what changed through MCP.**
+**A free local company research desk, with evidence-backed workflows through MCP.**
+
+| Workflow | Implemented capability |
+| --- | --- |
+| Financials | Stored quarterly and annual facts, aligned QoQ/YoY comparisons, conservative TTM derivations and point-in-time revisions |
+| Filing updates | Supported document ingestion, SEC discovery adapter and a local polling worker that reevaluates saved theses |
+| Company dashboard | Financials, filing imports, thesis history, screening, peers, valuation and guidance in one interface |
+| Screening | Explicit pass/fail/unknown criteria, financial ratios, source references and currency/period checks |
+| Valuation | User-defined DCF scenarios, FCFF/FCFE distinction and bounded reverse-DCF implied growth |
+| Guidance | Immutable sourced guidance ranges compared with matching reported actuals |
+
+### Run the research desk
+
+Use Python 3.12. The standalone desk needs no model account, broker or hosted database:
+
+```bash
+python3.12 -m venv .desk-venv
+source .desk-venv/bin/activate
+python -m pip install -r requirements_desk.txt
+python scripts/setup_research_desk.py
+source .quant-brain/research-desk.env
+python -m streamlit run research_dashboard.py --server.address 127.0.0.1
+```
+
+Click **Load synthetic example** for a clearly labelled offline walkthrough. Or
+run `python scripts/demo_research_desk.py` for the full synthetic CLI journey.
+The [research desk guide](docs/research-desk.md) covers real inputs, MCP setup,
+scheduled filing checks and the exact coverage of each feature.
+
+Automatic discovery currently targets recent US SEC filings. The SEC live check
+from this environment returned **HTTP 403**; discovery and retry behavior are
+tested with synthetic responses, and the actual ingestion-to-thesis pipeline
+passes over authenticated MCP. Live SEC access requires successful operator
+identification/access and is **not claimed verified** here. Indian PDF parsing
+remains annual-only; quarterly sourced fact bundles are supported. No paid
+competitor data is scraped or bundled.
+
+### Saved assumptions and changes
 
 **Thesis Watch** turns selected financial assumptions into reproducible checks.
-Register a revenue-growth floor or a margin threshold against saved annual facts,
+Register a revenue-growth floor or a margin threshold against saved financial facts,
 then evaluate a later disclosure. The report shows new breaches, recoveries,
 missing evidence, exact arithmetic and source locations. Definitions and dated
 checkpoints persist in owner-scoped SQLite; repeating a checkpoint is idempotent.
@@ -18,11 +55,12 @@ python scripts/demo_thesis_watch.py
 It demonstrates **holding → breached → holding → incomplete**. To use the four
 new tools on the authenticated server, enable `QUANT_THESIS_ENABLED=1` and follow
 the [Thesis Watch setup and MCP example](docs/thesis-watch.md). Checks run when
-called; automated disclosure collection, scheduling and notification delivery
-remain future work. Source extraction and caller-supplied facts remain unverified;
+called or by a configured filing worker. SEC discovery and recurring local checks
+are implemented; Telegram/email delivery and broader issuer discovery remain
+future work. Source extraction and caller-supplied facts remain unverified;
 "holding" means the selected numeric rules passed, not that an investment is safe.
 
-Start with the authenticated server and its 41 tools. Follow the
+Start with the authenticated server and its 52 tools. Follow the
 [local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
 to install dependencies, generate a private token and launch it. Then run
 `python smoke_test.py --live` from a second configured terminal to verify real
@@ -36,7 +74,8 @@ See [the original-server repair checks](docs/original-mcp-validation.md).
 ## Original MCP server
 
 Quant Brain combines 25 market tools with four research-job tools, five
-financial-fact tools, three filing tools and four thesis tools (41 in total). Ask for a quote,
+financial-fact tools, three filing tools, four thesis tools and eleven company-research tools
+(52 in total). Ask for a quote,
 run a backtest, size a hypothetical trade, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
 execution trace. Claude reviews the report and explains its judgment to you.
@@ -49,17 +88,17 @@ execution trace. Claude reviews the report and explains its judgment to you.
 
 The extended backend provides market calculations, optional NSE agent research and bounded India/US filing comparisons. Its annual **Earnings Evidence** workflow accepts a document and supported financial question, discovers primary statements in large text PDFs, and saves source-linked arithmetic and review flags. See the [filing-to-answer workflow](docs/filing-workflow.md) for document inputs, source locations, compatibility checks and evidence exports. The next
 architecture extends that foundation into a global research desk with browser
-investigation, broader evidence verification, and automated thesis monitoring. Those extensions are
+investigation, broader evidence verification, and wider-market monitoring. Those extensions are
 planned; they are not activated by installing the current release.
 
 | Area | Current implementation | Planned extension |
 |---|---|---|
 | Markets | NSE research jobs; broader provider-supported symbols in individual tools | Exchange-aware research across India, the US, and other markets |
-| Data | Yahoo Finance history and quotes with freshness limitations | Provider adapters, broker feeds, minute candles, and freshness checks |
+| Data | Yahoo history/quotes, supported filing extraction, quarterly/TTM facts and SEC discovery adapter | More providers, broker feeds and broader document coverage |
 | Research | Six Codex roles; company and quant analysis in parallel | Task-selected filing, valuation, macro, forensic, and portfolio specialists |
 | Web access | Live web search; bounded official HTML/PDF retrieval; browser control disabled | Isolated browser worker, OCR and broader sources |
 | Verification | Schema checks, model audit, SDK tool traces, retrieved source excerpts/hashes and explicit quality gaps | Per-claim evidence matching and independently reproducible calculations |
-| Memory | Saved jobs/reports, immutable thesis rules and on-demand evidence checkpoints | Scheduled disclosure collection, material-change notifications and historical replay |
+| Memory | Saved jobs/reports, thesis checkpoints and scheduled local SEC watches | Wider disclosure sources, external notifications and historical replay |
 | Operation | Local Streamlit workbench and CLI; separate extended MCP services | Resumable jobs and provider plugins |
 
 See the [target architecture](docs/architecture.md#target-global-research-architecture)
@@ -200,6 +239,7 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Research jobs | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` |
 | Trading research | Quotes, news, trade sizing, watchlist scans, persistent price alerts |
 | Thesis Watch | `create_thesis`, `evaluate_thesis`, `get_thesis`, `list_theses`: source-linked assumption checks and change history |
+| Company research | Financial statements, filing ingestion/discovery/watches, explainable screens, peers, valuation scenarios and guidance tracking |
 | Indicators | Six grouped tools exposing 38 curated indicators |
 | Portfolio | Seven optimization methods with chronological holdout evaluation |
 | Backtests | Seven rule-based strategy tools |
@@ -208,13 +248,20 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Filing analysis | `inspect_filing` (read-only, also available internally) and `analyze_filings` (saved India/US document comparisons); [workflow and limits](docs/filing-workflow.md) |
 | Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **41 tool names, parameters, and response conventions** are documented in the
+All **52 tool names, parameters, and response conventions** are documented in the
 [tool reference](docs/tools.md). The internal research MCP exposes only 22
 read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
 
-The 29 October Thesis Watch release passed **1,268 tests**, with 21 optional
+The integrated Research Desk passed **1,303 tests**, with 21 optional integration
+skips. A clean standalone installation passed dependency checks and its demo;
+dashboard tests cover all six tabs and historical cutoff persistence. The new
+filing-to-thesis, screening, peer, valuation and guidance journey passed through
+the running authenticated MCP, and the original six-call live market smoke
+passed with 52 tools discovered. See the [release checks](docs/research-desk-validation.md).
+
+The earlier 29 October Thesis Watch release passed **1,268 tests**, with 21 optional
 integration skips, plus **24 thesis tests in the lean demo environment**.
 The synthetic journey passed through the running authenticated MCP over HTTP,
 and the original six-call live market check also passed. The checks cover the

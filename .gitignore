@@ -4,6 +4,7 @@ __pycache__/
 .env.local
 .venv
 .demo-venv/
+.desk-venv/
 venv/
 
 # Node / frontend

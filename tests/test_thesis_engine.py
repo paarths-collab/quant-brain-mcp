@@ -70,7 +70,7 @@ def test_baseline_and_threshold_refusals():
     with pytest.raises(ValueError):
         validate_baseline('E', [rule(measure='pct_change')], {'old': fact('old', 2023, '-1')}, {'s': SNAP}, NOW)
     with pytest.raises(ValueError):
-        validate_baseline('E', [rule()], {'old': fact('old', 2023, period_start=date(2024, 1, 1))}, {'s': SNAP}, NOW)
+        validate_baseline('E', [rule()], {'old': fact('old', 2023, period_start=date(2024, 2, 1))}, {'s': SNAP}, NOW)
 
 
 def test_calculation_matches_value_and_initial_breach():
@@ -103,3 +103,12 @@ def test_future_source_publication_does_not_leak_observation():
     result = evaluate_rules('E', [rule()], {'old': old, 'new': new}, {'s': SNAP, 'future': future}, {'r': 'new'}, NOW)
     assert result['assumptions'][0]['status'] == 'unknown'
     assert '987654' not in json.dumps(result)
+
+
+def test_rolling_ttm_overlapping_window():
+    old = fact('old', 2023, fiscal_convention='TTM:FY')
+    new = fact('new', 2023, '110', period_start=date(2023, 7, 1), period_end=date(2024, 6, 30), fiscal_convention='TTM:FY')
+    result = run(old, new, rule(measure='pct_change', threshold='10'))
+    assert result['status'] == 'holding'
+    assert result['assumptions'][0]['value'] == '10'
+    assert 'overlap' in result['assumptions'][0]['warnings'][0]

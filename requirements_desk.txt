@@ -1,0 +1,6 @@
+# Standalone company research dashboard and deterministic filing workflows.
+# No paid-model SDK, broker or hosted database is required.
+-r requirements_demo.txt
+pypdf==6.21.0
+pdfplumber==0.11.10
+pypdfium2==5.14.0
