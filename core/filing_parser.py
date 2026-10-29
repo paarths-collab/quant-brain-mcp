@@ -638,22 +638,151 @@ def _inline(result: ParsedFiling, body: bytes, available_at: datetime | None) ->
     result.parser="sec_inline_xbrl"
 
 
+def _india_xbrl(result: ParsedFiling, body: bytes, available_at: datetime | None, basis: str | None):
+    """NSE/BSE 2020 Ind-AS instance facts with agreeing, unsegmented contexts."""
+    import io
+    import xml.etree.ElementTree as ET
+    x = 'http://www.xbrl.org/2003/instance'
+    fin_legacy = 'http://www.bseindia.com/xbrl/fin/2020-03-31/in-bse-fin'
+    fin_integrated = 'http://www.sebi.gov.in/xbrl/2026-01-31/in-capmkt'
+    iso = 'http://www.xbrl.org/2003/iso4217'
+    try:
+        body.decode('utf-8-sig')
+    except UnicodeDecodeError as exc:
+        raise ValueError('Indian XBRL must use UTF-8 encoding') from exc
+    if b'\x00' in body or b'<!DOCTYPE' in body.upper() or b'<!ENTITY' in body.upper():
+        raise ValueError('XML declarations with entities or DTDs are unsupported')
+    namespaces = {}
+    try:
+        for _, pair in ET.iterparse(io.BytesIO(body), events=('start-ns',)):
+            prefix, namespace = pair
+            if prefix in namespaces and namespaces[prefix] != namespace:
+                raise ValueError('namespace prefix rebinding is unsupported')
+            namespaces[prefix] = namespace
+        root = ET.fromstring(body)
+    except ET.ParseError as exc:
+        raise ValueError('invalid XBRL XML') from exc
+    if root.tag != f'{{{x}}}xbrl' or len(list(root.iter())) > 20000:
+        raise InsufficientEvidence('unsupported or oversized Indian XBRL instance')
+    available_taxonomies = set(namespaces.values()) & {fin_legacy, fin_integrated}
+    if len(available_taxonomies) != 1:
+        raise InsufficientEvidence('unsupported or ambiguous Indian XBRL taxonomy')
+    fin = available_taxonomies.pop()
+    contexts, units = {}, {}
+    for node in root:
+        if node.tag == f'{{{x}}}context':
+            key = node.get('id')
+            if not key or key in contexts: raise ValueError('duplicate XBRL context')
+            contexts[key] = node
+        elif node.tag == f'{{{x}}}unit':
+            key = node.get('id')
+            if not key or key in units: raise ValueError('duplicate XBRL unit')
+            units[key] = node
+    def qname(text):
+        if not text or ':' not in text: return None
+        prefix, local = text.strip().split(':', 1)
+        return (namespaces.get(prefix), local)
+    def measures(unit):
+        return [qname(n.text) for n in unit.findall(f'.//{{{x}}}measure')]
+    def currency_unit(ref, per_share):
+        unit = units.get(ref)
+        if unit is None: return False
+        if not per_share:
+            return len(unit) == 1 and unit[0].tag == f'{{{x}}}measure' and measures(unit) == [(iso, 'INR')]
+        divide = unit.find(f'{{{x}}}divide')
+        if len(unit) != 1 or divide is None or len(divide) != 2: return False
+        num, den = divide.find(f'{{{x}}}unitNumerator'), divide.find(f'{{{x}}}unitDenominator')
+        return num is not None and den is not None and measures(num) == [(iso, 'INR')] and measures(den) == [(x, 'shares')]
+    def metadata(name, context=None):
+        return [n.text.strip() for n in root if n.tag == f'{{{fin}}}{name}' and n.text and (context is None or n.get('contextRef') == context)]
+    names = metadata('NameOfTheCompany')
+    if not names or any(_key(n) != _key(result.entity_name) for n in names):
+        raise InsufficientEvidence('XBRL issuer name does not match requested entity')
+    if fin == fin_integrated:
+        symbols, codes = metadata('Symbol'), metadata('ScripCode')
+        if not symbols or any(symbol != result.entity_id[3:] for symbol in symbols) or not codes or len(set(codes)) != 1 or not re.fullmatch(r'[0-9]{1,12}', codes[0]):
+            raise InsufficientEvidence('integrated XBRL symbol or scrip code does not match requested entity')
+        for node in root:
+            if node.tag in (f'{{{fin}}}Symbol', f'{{{fin}}}ScripCode', f'{{{fin}}}NameOfTheCompany'):
+                ctx = contexts.get(node.get('contextRef'))
+                identifier = ctx.find(f'{{{x}}}entity/{{{x}}}identifier') if ctx is not None else None
+                if (identifier is None or identifier.get('scheme') != 'http://www.sebi.gov.in/in-capmkt/ScripCode'
+                    or (identifier.text or '').strip() != codes[0] or ctx.find(f'.//{{{x}}}scenario') is not None
+                    or ctx.find(f'.//{{{x}}}segment') is not None):
+                    raise InsufficientEvidence('integrated XBRL identity metadata has an ambiguous context')
+    mapping = {'RevenueFromOperations': ('revenue', 'monetary'),
+               'ProfitLossForPeriod': ('net_income', 'monetary'),
+               'BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations': ('basic_eps', 'per_share'),
+               'DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations': ('diluted_eps', 'per_share')}
+    skipped = False
+    seen = set()
+    for node in root:
+        if not node.tag.startswith(f'{{{fin}}}'): continue
+        concept = node.tag.split('}', 1)[1]
+        if concept not in mapping: continue
+        context_id = node.get('contextRef')
+        context = contexts.get(context_id)
+        if context is None: raise ValueError('XBRL fact has unknown context')
+        entity = context.find(f'{{{x}}}entity')
+        ident = entity.find(f'{{{x}}}identifier') if entity is not None else None
+        expected_scheme = 'http://www.sebi.gov.in/in-capmkt/ScripCode' if fin == fin_integrated else 'http://www.nseindia.com/NSESymbol'
+        expected_identifier = codes[0] if fin == fin_integrated else result.entity_id[3:]
+        if ident is None or ident.get('scheme') != expected_scheme or (ident.text or '').strip() != expected_identifier:
+            raise InsufficientEvidence('XBRL context issuer identifier does not match requested entity')
+        if context.find(f'.//{{{x}}}segment') is not None or context.find(f'.//{{{x}}}scenario') is not None:
+            skipped = True; continue
+        period = context.find(f'{{{x}}}period')
+        try:
+            start = date.fromisoformat(period.findtext(f'{{{x}}}startDate'))
+            end = date.fromisoformat(period.findtext(f'{{{x}}}endDate'))
+        except (AttributeError, TypeError, ValueError):
+            skipped = True; continue
+        starts, ends = metadata('DateOfStartOfReportingPeriod', context_id), metadata('DateOfEndOfReportingPeriod', context_id)
+        bases = metadata('NatureOfReportStandaloneConsolidated', context_id)
+        if starts != [start.isoformat()] or ends != [end.isoformat()] or len(bases) != 1 or bases[0].lower() not in ('standalone', 'consolidated'):
+            skipped = True; continue
+        fact_basis = bases[0].lower()
+        if basis and basis != fact_basis: continue
+        metric, kind = mapping[concept]
+        if not currency_unit(node.get('unitRef'), kind == 'per_share'):
+            skipped = True; continue
+        raw = (node.text or '').strip()
+        if len(raw) > 128 or not re.fullmatch(r'-?\d+(?:\.\d+)?', raw):
+            skipped = True; continue
+        days = (end - start).days + 1
+        if not (89 <= days <= 92 or 175 <= days <= 280 or days in (365, 366)):
+            skipped = True; continue
+        signature = (metric, context_id)
+        if signature in seen: raise InsufficientEvidence('duplicate Indian XBRL fact in one context')
+        seen.add(signature)
+        _add(result, metric=metric, definition=f'Ind-AS {concept}', value=Decimal(raw), raw=raw, scale='ones', currency='INR',
+             start=start, end=end, basis=fact_basis, locator=f'xbrl:{concept};context={context_id};unit={node.get("unitRef")}',
+             excerpt=f'{concept}; context={context_id}; value={raw}; unit={node.get("unitRef")}', available_at=available_at,
+             fiscal='reported_period', kind=kind)
+    if skipped: result.warnings.append('Some Indian XBRL facts were skipped because context, period, basis, unit or dimensions were ambiguous')
+    result.parser = 'india_indas_xbrl'
+
+
 def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
                  source_url: str | None = None, available_at: str | datetime | None = None,
                  accession: str | None = None, pages: list[int] | None = None,
                  retrieved_at: datetime | None = None, source_kind: str = "uploaded_filing",
-                 basis: str | None = None, currency_hint: str | None = None) -> ParsedFiling:
+                 basis: str | None = None, currency_hint: str | None = None,
+                 _processing: dict | None = None) -> ParsedFiling:
     if not isinstance(body, bytes) or not 0 < len(body) <= MAX_BYTES:
         raise ValueError("document must contain between 1 byte and 40 MiB")
     if not body.startswith(b"%PDF-") and len(body) > MAX_TEXT_BYTES:
         raise ValueError("HTML and JSON documents must not exceed 20 MiB")
     if basis not in {None, "consolidated", "standalone"}: raise ValueError("unsupported reporting basis")
     if currency_hint not in {None, "INR", "USD"}: raise ValueError("currency_hint must be INR or USD")
-    if currency_hint and not body.startswith(b"%PDF-"): raise ValueError("currency_hint is supported only for PDF filings")
+    if currency_hint and not body.startswith(b"%PDF-") and not (market == "IN" and body.lstrip().startswith(b"<?xml")):
+        raise ValueError("currency_hint is supported only for PDF or Indian XBRL filings")
+    if market == "IN" and not body.startswith(b"%PDF-") and currency_hint not in (None, "INR"):
+        raise ValueError("Indian XBRL currency hint conflicts with supported INR units")
     if market not in {"IN", "US"}: raise ValueError("market must be IN or US")
     if source_kind not in {"uploaded_filing", "official_https_download"}:
         raise ValueError("unsupported source acquisition kind")
-    if not re.fullmatch(r"(?:IN:[A-Z0-9._-]{1,80}|US:[0-9]{10})", entity_id):
+    if not re.fullmatch(r"(?:IN:[A-Z0-9._&-]{1,80}|US:[0-9]{10})", entity_id):
         raise ValueError("entity_id must be IN:<issuer identifier> or US:<10-digit CIK>")
     if not entity_id.startswith(market+":"): raise ValueError("entity_id does not match market")
     if not isinstance(entity_name,str) or not 3<=len(entity_name)<=200: raise ValueError("entity_name must contain 3 to 200 characters")
@@ -666,10 +795,18 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
     digest=hashlib.sha256(body).hexdigest()
     identity_fields=[digest,source_url,available.isoformat() if available else None,accession,source_kind]
     if currency_hint is not None: identity_fields.append({"currency_hint":currency_hint})
+    rights="Source access is not a redistribution or commercial-data license"
+    if _processing is not None:
+        fields=('original_sha256','derived_sha256','original_archive_id','derived_archive_id','processing_id')
+        if not isinstance(_processing,dict) or any(not re.fullmatch(r'[a-f0-9]{64}',str(_processing.get(k,''))) for k in fields):
+            raise ValueError('invalid preprocessing source linkage')
+        if _processing['derived_sha256']!=digest: raise ValueError('derived source content mismatch')
+        identity_fields.append({k:_processing[k] for k in fields})
+        rights+='; rewritten PDF; original_sha256='+_processing['original_sha256']+'; original_archive_id='+_processing['original_archive_id']+'; processing_id='+_processing['processing_id']+'; review asserted by caller, not independently attested'
     source_identity=hashlib.sha256(json.dumps(identity_fields).encode()).hexdigest()
     snapshot=SourceSnapshot(id="source-"+source_identity,provider=source_kind,url=source_url,
         retrieved_at=retrieved_at or datetime.now(timezone.utc),published_at=available,content_hash=digest,
-        document_id=accession,rights_policy="Source access is not a redistribution or commercial-data license")
+        document_id=accession,rights_policy=rights)
     out=ParsedFiling(snapshot,market,entity_id,entity_name)
     out.warnings.append("Machine extraction is source-bound, not independently audited; facts remain unverified")
     if market == "IN": out.warnings.append("Indian issuer identifier supplied by caller; company name checked in document, ticker mapping not independently resolved")
@@ -679,8 +816,10 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
     elif body.lstrip().startswith(b"{"):
         if market!="US": raise ValueError("SEC companyfacts JSON is supported for US entities")
         _sec_json(out,body,accession)
+    elif market == "IN" and (body.lstrip().startswith(b"<?xml") or body.lstrip().startswith(b"<xbrli:xbrl")):
+        _india_xbrl(out,body,available,basis)
     else:
-        if market!="US": raise InsufficientEvidence("Indian filings currently require a supported text-based statement PDF")
+        if market!="US": raise InsufficientEvidence("Indian filings require a supported statement PDF or Ind-AS XBRL")
         _inline(out,body,available)
     if not out.facts:
         raise InsufficientEvidence("no supported source-bound duration/instant/per-share facts found; scanned PDFs, ambiguous tables and custom tags are not guessed")

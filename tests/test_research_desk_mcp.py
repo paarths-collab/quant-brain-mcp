@@ -12,7 +12,18 @@ from scripts.demo_research_desk import ASOF, ENTITY, scenarios, synthetic_docume
 
 TOOLS = {'get_company_financials','ingest_company_filings','sync_company_filings','watch_company_filings','poll_filing_watches','list_filing_watches','screen_companies','compare_peers','valuation_scenarios','record_guidance','review_guidance'}
 TOOLS |= {'configure_filing_sources','get_filing_source_status','get_filing_original'}
+TOOLS |= {'configure_filing_feed','list_filing_feeds','discover_company_filings','register_companies',
+          'search_companies','screen_universe','preprocess_filing','get_preprocessed_filing',
+          'ingest_preprocessed_filing','get_system_status'}
+TOOLS.add('lookup_listed_companies')
 ARGS = {
+ 'configure_filing_feed':dict(entity_id=ENTITY,entity_name='Synthetic Corp',market='US',feed_url='https://www.sec.gov/feed.xml'),
+ 'list_filing_feeds':{},'discover_company_filings':dict(entity_id=ENTITY),
+ 'register_companies':dict(companies=[]),'search_companies':{},
+ 'lookup_listed_companies':dict(market='IN'),
+ 'screen_universe':dict(rules=[],as_of=ASOF),'preprocess_filing':dict(entity_id=ENTITY,content_base64=''),
+ 'get_preprocessed_filing':dict(processing_id='missing'),
+ 'ingest_preprocessed_filing':dict(processing_id='missing',document={},as_of=ASOF),'get_system_status':{},
  'configure_filing_sources':dict(entity_id=ENTITY,documents=[]),
  'get_filing_source_status':dict(entity_id=ENTITY),
  'get_filing_original':dict(entity_id=ENTITY,archive_id='missing'),
@@ -61,7 +72,7 @@ def test_auth_gate_flag_registry_and_payload_bounds(tmp_path,monkeypatch):
     assert not TOOLS.intersection(ALLOWED_TOOLS)
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
     assert TOOLS <= names
-    assert len(names)==55
+    assert len(names)==66
 
 
 def journey(tool):

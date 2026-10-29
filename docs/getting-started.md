@@ -4,7 +4,7 @@ Hosted connections require an operator-issued bearer token. Use a client with cu
 
 ## Run the original MCP server locally
 
-This runs the 55-tool server, including opt-in Thesis Watch and company research tools. The optional dashboard is not required.
+This runs the 66-tool server, including opt-in Thesis Watch and company research tools. The optional dashboard is not required.
 Use Python 3.12 on macOS or Linux:
 
 ```bash

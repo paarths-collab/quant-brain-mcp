@@ -6,6 +6,10 @@ import importlib
 import pytest
 
 EXPECTED_TOOLS = {
+    'configure_filing_feed','list_filing_feeds','discover_company_filings',
+    'register_companies','search_companies','screen_universe',
+    'lookup_listed_companies',
+    'preprocess_filing','get_preprocessed_filing','ingest_preprocessed_filing','get_system_status',
     "configure_filing_sources", "get_filing_source_status", "get_filing_original",
     "get_company_financials", "ingest_company_filings", "sync_company_filings",
     "watch_company_filings", "poll_filing_watches", "list_filing_watches",
@@ -64,7 +68,7 @@ def _list_tools(server):
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 55
+    assert len(names) == 66
 
 
 def test_no_individual_indicator_tools_exposed(server):
@@ -76,6 +80,7 @@ def test_no_individual_indicator_tools_exposed(server):
         "get_thesis",
         "get_company_financials",
         "get_filing_source_status", "get_filing_original",
+        'get_preprocessed_filing','get_system_status',
     }
     names = {tool.name for tool in _list_tools(server)}
     assert not any(name.startswith("get_") and name not in allowed_get_tools for name in names)

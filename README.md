@@ -1,6 +1,11 @@
 # Quant Brain MCP
 
-**A free local company research desk, with evidence-backed workflows through MCP.**
+**A model-independent local company research desk, with evidence-backed workflows through MCP.**
+
+Connect Claude, GPT, Gemini or a local model through an MCP-capable client. The
+core server does not require a model account or inference SDK. See the
+[client connection guide](mcp_universal_config.md) and [self-host operations](docs/selfhost-operations.md).
+The separate Codex background research workflow is optional and requires its own setup.
 
 | Workflow | Implemented capability |
 | --- | --- |
@@ -37,9 +42,14 @@ for offline tools.
 
 US discovery targets recent SEC filings; reviewed official document URLs can also be
 configured for US or Indian issuers. These links cover only the documents supplied
-and do not discover new issuer URLs. Saved copies can be used explicitly when an
+and do not themselves discover new issuer URLs. Configured official RSS/Atom feeds
+now discover supported new reports, including NSE integrated financial XBRL.
+The official issuer directory supplies searchable metadata; financial coverage
+requires successfully imported supported reports. Saved copies can be used explicitly when an
 eligible retrieval fails, with their age and degraded status shown. See [filing
 reliability](docs/filing-reliability.md) for setup and limits.
+Optional PDF repair, local password-based decryption, and review-only OCR are
+described in [PDF preprocessing](docs/document-processing.md).
 
 The NSE archive route passed a real TCS quarterly filing through authenticated MCP,
 including 12 extracted facts and retained-original verification. Its graphical
@@ -72,7 +82,7 @@ are implemented; Telegram/email delivery and broader issuer discovery remain
 future work. Source extraction and caller-supplied facts remain unverified;
 "holding" means the selected numeric rules passed, not that an investment is safe.
 
-Start with the authenticated server and its 55 tools. Follow the
+Start with the authenticated server and its 66 tools. Follow the
 [local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
 to install dependencies, generate a private token and launch it. Then run
 `python smoke_test.py --live` from a second configured terminal to verify real
@@ -86,11 +96,11 @@ See [the original-server repair checks](docs/original-mcp-validation.md).
 ## Original MCP server
 
 Quant Brain combines 25 market tools with four research-job tools, five
-financial-fact tools, three filing tools, four thesis tools and fourteen company-research tools
-(55 in total). Ask for a quote,
+financial-fact tools, three filing tools, four thesis tools and twenty-five company-research tools
+(66 in total). Ask for a quote,
 run a backtest, size a hypothetical trade, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
-execution trace. Claude reviews the report and explains its judgment to you.
+execution trace. An MCP-capable client can present the report using its chosen model.
 
 [![Tests](https://github.com/paarths-collab/quant-brain-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/paarths-collab/quant-brain-mcp/actions/workflows/test.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](requirements.txt)
@@ -251,7 +261,7 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Research jobs | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` |
 | Trading research | Quotes, news, trade sizing, watchlist scans, persistent price alerts |
 | Thesis Watch | `create_thesis`, `evaluate_thesis`, `get_thesis`, `list_theses`: source-linked assumption checks and change history |
-| Company research | Financial statements, filing ingestion/discovery/watches, explainable screens, peers, valuation scenarios and guidance tracking |
+| Company research | Financial statements, filing ingestion/discovery/watches, issuer catalogs and screens, PDF preprocessing, worker health, peers, valuation scenarios and guidance tracking |
 | Indicators | Six grouped tools exposing 38 curated indicators |
 | Portfolio | Seven optimization methods with chronological holdout evaluation |
 | Backtests | Seven rule-based strategy tools |
@@ -260,11 +270,16 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Filing analysis | `inspect_filing` (read-only, also available internally) and `analyze_filings` (saved India/US document comparisons); [workflow and limits](docs/filing-workflow.md) |
 | Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **55 tool names, parameters, and response conventions** are documented in the
+All **66 tool names, parameters, and response conventions** are documented in the
 [tool reference](docs/tools.md). The internal research MCP exposes only 22
 read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
+
+The current 66-tool server passed live authenticated MCP discovery and import of a
+new NSE Kalpataru filing: eight retained facts, with zero new facts on repeat. Real
+stdio clients and optional native PDF processing were also tested. The latest full
+local suite passed **1,460 tests** with three optional skips; focused review checks also passed. See the [validation report](docs/research-desk-validation.md).
 
 The reliability release adds failure/recovery checks, retained-original verification,
 source revision guards and supported Indian interim extraction. A real NSE TCS

@@ -11,6 +11,7 @@ PATH = "/submissions/CIK0000789019.json"
 def transport(monkeypatch):
     monkeypatch.setenv("QUANT_SEC_USER_AGENT", "Public research contact@example.org")
     monkeypatch.setattr(monitor, "_SEC_LAST", 0.0)
+    monkeypatch.setattr(monitor, "acquire_sec_slot", lambda deadline: None)
     clock = [100.0]
     monkeypatch.setattr(monitor.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(monitor.time, "sleep", lambda delay: clock.__setitem__(0, clock[0] + delay))
@@ -97,3 +98,16 @@ def test_rejects_unsupported_path_and_missing_contact(transport, monkeypatch):
     with pytest.raises(ValueError):
         monitor._sec_get(PATH)
     assert calls == []
+
+
+def test_transport_timeout_uses_budget_remaining_after_shared_wait(transport, monkeypatch):
+    calls, clock = transport(lambda req, n: httpx.Response(200, content=b'ok'))
+    original = httpx.Client
+    timeouts = []
+    def client(**kwargs):
+        timeouts.append(kwargs['timeout'].connect)
+        return original(**kwargs)
+    monkeypatch.setattr(monitor.httpx, 'Client', client)
+    monkeypatch.setattr(monitor, 'acquire_sec_slot', lambda deadline: clock.__setitem__(0, clock[0] + 33))
+    assert monitor._sec_get(PATH) == b'ok'
+    assert calls and 0 < timeouts[0] <= 2

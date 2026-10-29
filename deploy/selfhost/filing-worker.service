@@ -1,0 +1,16 @@
+[Unit]
+Description=Local filing watch worker
+
+[Service]
+Type=simple
+# Create this file with mode 0600; set QUANT_RESEARCH_DB, QUANT_OWNER and
+# QUANT_SEC_USER_AGENT. Adjust both paths for the local installation.
+EnvironmentFile=%h/.config/quant-brain/worker.env
+WorkingDirectory=%h/quant-brain-mcp
+ExecStart=%h/quant-brain-mcp/.venv/bin/python scripts/monitor_filings.py --db ${QUANT_RESEARCH_DB} --owner ${QUANT_OWNER} --interval 300
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=600
+
+[Install]
+WantedBy=default.target

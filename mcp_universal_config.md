@@ -1,114 +1,76 @@
-# Universal MCP Configuration Guide
+# Connecting an MCP client
 
-This guide provides the configuration snippets required to connect the `mcp-quant-brain` server to your favorite AI IDE agents and clients.
+Quant Brain's canonical server exposes 66 tools through MCP. A model and an MCP
+client are different: the model reasons over results, while the client starts or
+connects to the server and makes tool calls. Claude, GPT, Gemini and local models
+can use the same server **when the chosen client supports the relevant MCP
+transport**. The core server does not require an inference SDK or model account;
+provider credentials are not bundled. The separate Codex background research
+workflow is optional and requires its own setup and model access.
 
-## Global Parameters
+## Local stdio
 
-- **Python Executable**: `C:/projects/quant-brain-mcp/.venv/Scripts/python.exe`
-- **Main Script**: `C:/projects/quant-brain-mcp/main.py`
+Install Python 3.12 and the project dependencies, then create the private desk
+configuration from the project directory:
 
----
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt -r requirements_desk.txt
+.venv/bin/python scripts/setup_research_desk.py
+```
 
-## 1. Claude Desktop (Windows)
-
-**File Path**: `%APPDATA%\Claude\claude_desktop_config.json`
-
-Add the following to your `mcpServers` object:
+In a client that accepts the standard `mcpServers` JSON format, substitute your
+absolute project and Python paths:
 
 ```json
 {
   "mcpServers": {
-    "mcp-quant-brain": {
-      "command": "C:/projects/quant-brain-mcp/.venv/Scripts/python.exe",
-      "args": ["C:/projects/quant-brain-mcp/main.py"],
-      "env": {
-        "YFINANCE_CACHE": "True",
-        "DEFAULT_MARKET": "US"
-      }
+    "quant-brain": {
+      "command": "/path/to/project/.venv/bin/python",
+      "args": [
+        "/path/to/project/mcp_stdio.py",
+        "--config-directory",
+        "/path/to/project/.quant-brain"
+      ]
     }
   }
 }
 ```
 
----
+Use the equivalent absolute `python.exe` path on Windows. Client configuration
+locations and supported syntax vary. The launcher reads the generated private
+`research-desk.env` and optional `research-sec.env` itself; a client does not
+need to source a shell file. The OS user running the local process controls access;
+`QUANT_STDIO_OWNER` selects its owner scope (default `local-research`). Keep the
+configuration directory private. For optional SEC discovery, each self-hosted
+installation supplies its own public contact with
+`python scripts/setup_research_desk.py --configure-sec`. No contact is bundled.
 
-## 2. Windsurf (Windows)
+The legacy `main.py` and `start_mcp.bat` entry points forward to the same
+canonical tool surface. The project tests protocol behavior using the MCP SDK;
+that is not a claim that every product supports the same configuration or
+one-click authentication. Consult the client documentation for its transport
+and installation requirements.
 
-**File Path**: `%USERPROFILE%\.codeium\windsurf\mcp_config.json`
+## HTTP and remote access
 
-Add the following to your `mcpServers` object:
+For local HTTP, source the generated configuration in the server process and run:
 
-```json
-{
-  "mcpServers": {
-    "mcp-quant-brain": {
-      "command": "C:/projects/quant-brain-mcp/.venv/Scripts/python.exe",
-      "args": ["C:/projects/quant-brain-mcp/main.py"],
-      "env": {
-        "YFINANCE_CACHE": "True",
-        "DEFAULT_MARKET": "US"
-      }
-    }
-  }
-}
+```bash
+source .quant-brain/research-desk.env
+# Also source .quant-brain/research-sec.env if SEC access was configured.
+python fastmcp_server.py
 ```
 
----
+The local endpoint is `http://127.0.0.1:8000/mcp` by default. An HTTP client must
+send `Authorization: Bearer <QUANT_CLIENT_TOKEN>`; the configured server stores
+token hashes and maps each token to an owner. Protect the token and avoid
+embedding it in shared config or logs. For remote access, use a reachable HTTPS
+endpoint with TLS and a bearer token; localhost is not reachable from a hosted
+client. OAuth is not implemented by this server. Some hosted clients require
+OAuth or another authentication scheme, in which case an appropriately secured
+gateway is needed. Check the actual client's HTTP and header support before
+choosing this route.
 
-## 3. Roo Code / Cline (VS Code)
-
-**Global Path**: `%APPDATA%\Code\User\globalStorage\rooveterinaryinc.roo-cline\settings\mcp_settings.json`  
-**Project Path**: `.roo/mcp.json`
-
-Add the following configuration:
-
-```json
-{
-  "mcpServers": {
-    "mcp-quant-brain": {
-      "command": "C:/projects/quant-brain-mcp/.venv/Scripts/python.exe",
-      "args": ["C:/projects/quant-brain-mcp/main.py"],
-      "env": {
-        "YFINANCE_CACHE": "True",
-        "DEFAULT_MARKET": "US"
-      },
-      "disabled": false
-    }
-  }
-}
-```
-
----
-
-## 4. Cursor
-
-Cursor allows you to add MCP servers via the GUI:
-
-1. Open **Cursor Settings** (`Ctrl + Shift + J`).
-2. Go to **General** -> **MCP**.
-3. Click **+ Add New MCP Server**.
-4. Set the name to `mcp-quant-brain`.
-5. Set the type to `command`.
-6. Use the following command string:
-   ```text
-   C:/projects/quant-brain-mcp/.venv/Scripts/python.exe C:/projects/quant-brain-mcp/main.py
-   ```
-
----
-
-## 5. Other Clients (Standard Configuration)
-
-For any client that supports the MCP protocol via `stdio`, use:
-
-- **Command**: `C:/projects/quant-brain-mcp/.venv/Scripts/python.exe`
-- **Arguments**: `["C:/projects/quant-brain-mcp/main.py"]`
-- **Environment**:
-  - `YFINANCE_CACHE`: `True`
-  - `DEFAULT_MARKET`: `US`
-
----
-
----
-
-> [!IMPORTANT]
-> This server uses the standard `mcp-python-sdk`. It is optimized for `stdio` transport and does not pollute `stdout` with banners or logs, making it compatible with all modern MCP clients.
+See [self-host operations](docs/selfhost-operations.md) for worker and backup
+procedures, and [the tool reference](docs/tools.md) for the catalog.

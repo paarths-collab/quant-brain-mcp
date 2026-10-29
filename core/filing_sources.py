@@ -95,7 +95,7 @@ class FilingSources:
         payload = json.dumps(result, sort_keys=True, allow_nan=False)
         if len(payload.encode()) > 64 * 1024:
             raise ValueError("source check result exceeds its limit")
-        live = result["checked_at"] if result["status"] in {"live_checked", "partial"} else None
+        live = result["checked_at"] if result["status"] in {"live_checked", "partial",'checked_no_updates'} else None
         with self.store._connection() as db:
             self._schema(db)
             db.execute("INSERT INTO filing_source_checks VALUES (?,?,?,?) ON CONFLICT(owner,entity_id) DO UPDATE SET payload=excluded.payload,last_live_success=COALESCE(excluded.last_live_success,filing_source_checks.last_live_success)",

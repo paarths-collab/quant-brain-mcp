@@ -1,12 +1,12 @@
 # Research Desk validation
 
 Checked locally on 29 October 2026 with Python 3.12. The public MCP catalog now
-contains 55 tools. Fourteen company research tools share the existing
+contains 66 tools. Twenty-five company research tools share the existing
 authenticated server, owner identity and financial-fact database.
 
 | Check | Result |
 | --- | --- |
-| Full local regression suite, retained real filings enabled | 1,374 passed; 3 optional integration skips |
+| Full local regression suite, retained real filings enabled | 1,460 passed; 3 optional integration skips |
 | Standalone installation | `requirements_desk.txt` installed into a new virtual environment; dependency check passed |
 | Standalone test profile | 101 tests passed before the final additional historical-cutoff case; all four dashboard cases subsequently passed |
 | Actual MCP client over loopback HTTP | Synthetic filing-to-thesis, screening, peers, three valuation scenarios, guidance and watch registration passed |
@@ -85,7 +85,7 @@ Operators must configure accepted identification and verify access in their
 environment; the adapter never substitutes invented live results. It covers
 recent supported US filings, not the entire SEC archive. Reviewed issuer/exchange
 report links provide independent document routes for US and Indian issuers, but
-do not discover new URLs. Bounded Indian interim extraction passed on the
+do not themselves discover new URLs. Configured RSS/Atom feeds now discover supported new report links, with conservative first-seen availability and retained feed proof. Bounded Indian interim extraction passed on the
 [NSE-hosted TCS filing](https://nsearchives.nseindia.com/corporate/TCS_CORPCS_12012026155209_Post_BM_SE_Letter_final.pdf),
 with a caller-confirmed INR unit because the rupee symbol is graphical. Default
 currency detection refuses that document. Microsoft and Infosys routes returned
@@ -96,3 +96,46 @@ Source binding, arithmetic checks and tests do not independently audit an issuer
 prove management statements, validate investment returns or verify the hosted
 deployment. The local dashboard is a single-user interface bound to loopback;
 the authenticated MCP is the separately controlled remote interface.
+
+## Model-independent self-host extension
+
+The current catalog has **66 tools**. A real SDK MCP client initialized the updated
+HTTP server, received the model-independent instructions, and used the official
+NSE directory and integrated financial filing feed for Kalpataru Limited. The new
+report URL was discovered automatically and eight consolidated XBRL facts were
+retained. The September 2026 quarter returned revenue INR 4,371,700,000 and net
+income INR -706,700,000; repeating the sync added zero fact IDs. Original report
+and feed bytes have separate retained hashes. Availability uses the later of
+first observation and document retrieval, rather than backdating new evidence.
+
+Real subprocess MCP tests initialize both the canonical stdio launcher and legacy
+entrypoint with separate owner identities. No model SDK or model API key is used.
+Client support for MCP transports and authentication still determines which
+commercial or local model application can connect; HTTP OAuth login is not
+implemented. The HTTP endpoint uses operator-provisioned bearer tokens.
+
+A live authenticated MCP request also downloaded the official TCS report, repaired
+it, and OCR-processed page 8. It returned `needs_review` with original and derived
+hashes; no OCR facts were imported.
+
+Optional native PDF tests passed against installed pikepdf, pypdfium2 and
+Tesseract: encrypted PDFs, wrong passwords, damaged cross-references, image-only
+OCR, resource limits, child-process cleanup and CLI password privacy. OCR remains
+review material and does not create financial facts. See the
+[processing guide](document-processing.md) for supported operating systems and
+caller-asserted review semantics.
+
+The deterministic self-host journey covers feed discovery, import, a saved thesis
+change, catalog screening, backup verification and restore into a new database.
+Worker checks cover heartbeat, stale detection, bounded retries and shutdown.
+The worker is supplied as a CLI and optional service template; passing these
+checks does not mean a recurring service has been installed. Shared SEC pacing
+is tested across real processes using the same configuration directory.
+
+The latest full local run passed **1,460 tests with three optional skips**, including
+all 18 retained real-source checks. The isolated lean environment passed **208 tests** and all five synthetic demos;
+its dependency check passed. This used existing pinned packages; a fresh local
+package install was blocked by package-index DNS. GitHub CI checks fresh installs.
+A focused run also passed **41 tests**, including the final empty-feed regression. These are development checks; the source originals
+and private runtime configuration are excluded from the repository. Live SEC access
+still requires the self-host operator's own identification and permitted network.

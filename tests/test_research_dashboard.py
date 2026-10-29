@@ -88,3 +88,36 @@ def test_configure_sources_and_read_health(tmp_path, monkeypatch):
     assert not app.exception
     assert app.session_state['filing_result']['latest_reported_period'] == '2025-03-31'
     assert app.session_state['filing_result']['last_check'] is None
+
+
+def test_discovery_can_register_an_issuer_before_financials_exist(tmp_path,monkeypatch):
+    from core.filing_monitor import FilingMonitor
+    db=tmp_path/'research.sqlite3'
+    monkeypatch.setenv('QUANT_RESEARCH_DB',str(db))
+    app=AppTest.from_file(APP,default_timeout=15).run()
+    next(x for x in app.text_input if x.label=='Discovery issuer ID').set_value('IN:DEMO')
+    next(x for x in app.text_input if x.label=='Discovery company name').set_value('Demo Corporation Limited')
+    next(x for x in app.button if x.label=='Save discovery feed').click().run()
+    assert not app.exception
+    assert next(x for x in app.selectbox if x.label=='Company').value=='IN:DEMO'
+    status=FilingMonitor(db).search_companies('local-research')
+    assert status['coverage_count']==1 and status['stored_facts_ready_count']==0
+    next(x for x in app.button if x.label=='Show database and worker health').click().run()
+    assert not app.exception
+    assert app.session_state['filing_result']['model_provider_required'] is False
+
+
+def test_official_directory_registration_does_not_invent_financial_coverage(tmp_path,monkeypatch):
+    from core.company_universe import CompanyUniverse
+    db=tmp_path/'research.sqlite3'
+    monkeypatch.setenv('QUANT_RESEARCH_DB',str(db))
+    monkeypatch.setattr(CompanyUniverse,'lookup_listed_companies',lambda *a,**kw:{'issuers':[
+        dict(entity_id='IN:DEMO',entity_name='Demo Corporation Limited',market='IN',tickers=['DEMO'],registered=False)],
+        'total_matches':1,'status':'cached','warning':None})
+    app=AppTest.from_file(APP,default_timeout=15).run()
+    next(x for x in app.button if x.label=='Search official listings').click().run()
+    next(x for x in app.multiselect if x.label=='Add listed issuers to this research catalog').set_value(['IN:DEMO']).run()
+    next(x for x in app.button if x.label=='Register selected issuers').click().run()
+    assert not app.exception
+    status=CompanyUniverse(db).search('local-research')
+    assert status['coverage_count']==1 and status['stored_facts_ready_count']==0

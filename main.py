@@ -572,4 +572,6 @@ async def main():
         )
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    # Keep existing client commands on the canonical, owner-scoped tool catalog.
+    from mcp_stdio import main as run_stdio
+    raise SystemExit(run_stdio())

@@ -134,7 +134,7 @@ def _select(parsed: list[ParsedFiling | None], selector: Selector) -> FinancialF
 
 
 def load_document(document: Document, question: str = "", *, _body: bytes | None = None,
-                  _retrieved_at: datetime | None = None) -> ParsedFiling:
+                  _retrieved_at: datetime | None = None, _processing: dict | None = None) -> ParsedFiling:
     if bool(document.content_base64)==bool(document.url): raise ValueError("supply exactly one of content_base64 or url")
     if document.url:
         if document.source_url and document.source_url!=document.url: raise ValueError("source_url must equal the downloaded URL")
@@ -183,7 +183,7 @@ def load_document(document: Document, question: str = "", *, _body: bytes | None
         source_url=document.url or document.source_url,available_at=document.available_at,
         accession=accession,pages=document.pages,
         source_kind="official_https_download" if document.url else "uploaded_filing",basis=requested_basis,
-        retrieved_at=_retrieved_at,currency_hint=document.currency_hint)
+        retrieved_at=_retrieved_at,currency_hint=document.currency_hint,_processing=_processing)
     if not document.url:
         parsed.warnings.append("Uploaded bytes and source URL association were supplied by caller; official-origin authenticity was not checked")
     if document.expected_period_end is not None:

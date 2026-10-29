@@ -23,6 +23,7 @@ from core.fact_store import FactStore, FactStoreError
 from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence, ProviderUnavailable, ProviderAuthFailed, ProviderRateLimited, FactContractError
 from core.thesis_service import ThesisService, _time, _text
 from core.thesis_engine import Rule, evaluate_rules
+from core.sec_rate_limit import acquire_sec_slot
 
 _SEC_LOCK = threading.Lock()
 _SEC_LAST = 0.0
@@ -40,6 +41,10 @@ def _hash(value):
     return hashlib.sha256(_body(value).encode()).hexdigest()
 
 
+class SECIdentificationRequired(ValueError):
+    code='sec_identification_required'
+
+
 def _sec_get(path):
     """Fixed-origin SEC requests with identification, finite retries and a shared deadline."""
     from email.utils import parsedate_to_datetime
@@ -48,7 +53,7 @@ def _sec_get(path):
     global _SEC_LAST
     contact = os.getenv("QUANT_SEC_USER_AGENT", "")
     if not 10 <= len(contact) <= 250 or any(c in contact for c in "\r\n"):
-        raise ValueError("Set QUANT_SEC_USER_AGENT to an application name and public contact before SEC sync")
+        raise SECIdentificationRequired("Set QUANT_SEC_USER_AGENT to an application name and public contact before SEC sync")
     if not isinstance(path, str) or not re.fullmatch(r"/(?:submissions/CIK[0-9]{10}|api/xbrl/companyfacts/CIK[0-9]{10})\.json", path):
         raise ValueError("unsupported SEC endpoint")
     deadline = time.monotonic() + 35
@@ -62,6 +67,10 @@ def _sec_get(path):
                 raise ProviderUnavailable("SEC request deadline exceeded")
             if throttle:
                 time.sleep(throttle)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise ProviderUnavailable("SEC request deadline exceeded")
+            acquire_sec_slot(deadline)
             left = deadline - time.monotonic()
             if left <= 0:
                 raise ProviderUnavailable("SEC request deadline exceeded")
@@ -135,6 +144,10 @@ class FilingMonitor:
         from core.filing_sources import FilingSources
         self.retrieval = RetrievalService(path)
         self.sources = FilingSources(path)
+        from core.filing_discovery import FilingDiscovery
+        from core.company_universe import CompanyUniverse
+        self.feeds = FilingDiscovery(path)
+        self.universe = CompanyUniverse(path)
 
     def _schema(self, db):
         db.executescript("""
@@ -148,7 +161,8 @@ class FilingMonitor:
                 PRIMARY KEY(owner,id), UNIQUE(owner,entity_id,thesis_id));
         """)
 
-    def _import(self, owner, document, as_of, *, _retrieved=None, _read_only=False, _source_config=None):
+    def _import(self, owner, document, as_of, *, _retrieved=None, _read_only=False, _source_config=None,
+                _processing=None, _feed_evidence=None):
         from core.filing_service import Document, load_document
         cutoff = _time(as_of)
         model = Document.model_validate(document)
@@ -157,9 +171,9 @@ class FilingMonitor:
             if not model.entity_id:
                 raise ValueError("Monitored URL imports require an explicit entity_id")
             body, receipt = _retrieved or self.retrieval.retrieve(owner, model.entity_id, [model.url])
-            parsed = load_document(model, _body=body, _retrieved_at=_time(receipt['retrieved_at']))
+            parsed = load_document(model, _body=body, _retrieved_at=_time(receipt['retrieved_at']),_processing=_processing)
         else:
-            parsed = load_document(model)
+            parsed = load_document(model,_processing=_processing)
             body = base64.b64decode(model.content_base64, validate=True)
         snapshot = parsed.snapshot
         if snapshot.published_at and snapshot.published_at > cutoff:
@@ -168,6 +182,8 @@ class FilingMonitor:
                  and f.period_end <= cutoff.date()]
         if not facts:
             raise InsufficientEvidence("no source facts available by cutoff")
+        if _feed_evidence is not None:
+            _source_config={**document,'expected_period_end':max(f.period_end for f in parsed.facts).isoformat()}
         if receipt is None:
             archive_id = self.retrieval.archive(owner, parsed.entity_id, body, model.source_url,
                                                 origin="uploaded_filing")
@@ -183,15 +199,21 @@ class FilingMonitor:
         key = _hash([parsed.entity_id, snapshot.document_id or snapshot.content_hash, signature])
         result = {"id": key, "entity_id": parsed.entity_id, "snapshot": snapshot.model_dump(mode="json"),
                   "parser": parsed.parser, "fact_ids": [f.id for f in facts], "created_at": _now(),
-                  "warnings": list(parsed.warnings), "source_receipt": receipt}
+                  "warnings": list(parsed.warnings), "source_receipt": receipt,
+                  "entity_name":parsed.entity_name,"market":parsed.market}
+        if _processing is not None: result['preprocessing'] = _processing
+        if _feed_evidence is not None: result['discovery_evidence'] = _feed_evidence
         with self.store._connection() as db:
             self._schema(db)
             if _source_config is not None:
                 self.sources._schema(db)
+            self.universe._schema(db)
             db.execute("BEGIN IMMEDIATE")
             if _source_config is not None:
                 self.sources.guard_in(db, owner, parsed.entity_id, _source_config,
                                       hashlib.sha256(body).hexdigest(), read_only=_read_only)
+            if not _read_only:
+                self.universe.register_in(db,owner,parsed.entity_id,parsed.entity_name,parsed.market)
             old = db.execute("SELECT * FROM desk_imports WHERE owner=? AND id=?", (owner, key)).fetchone()
             if old:
                 saved = json.loads(old["payload"])
@@ -200,7 +222,9 @@ class FilingMonitor:
                 # The retained receipt binds the bytes that produced these fact
                 # IDs. A later check of a changing companyfacts response is a
                 # separate observation, not a replacement for that provenance.
-                return {**saved, "duplicate": True, "retrieval_check_receipt": receipt}
+                duplicate={**saved, "duplicate": True, "retrieval_check_receipt": receipt}
+                if _processing is not None: duplicate['processing_observation']=_processing
+                return duplicate
             if _read_only:
                 raise InsufficientEvidence("Saved bytes have no accepted import for this accession, selection and cutoff; cached replay cannot create new facts")
             if db.execute("SELECT count(*) FROM desk_imports WHERE owner=?", (owner,)).fetchone()[0] >= 500:
@@ -290,8 +314,42 @@ class FilingMonitor:
     def configure_filing_sources(self, owner, entity_id, documents):
         return self.sources.configure(owner, entity_id, documents)
 
+    def configure_filing_feed(self, owner, entity_id, entity_name, market, feed_url, basis=None, currency_hint=None,
+                              feed_timezone=None, enabled=True):
+        if type(enabled) is not bool: raise ValueError('enabled must be boolean')
+        if not enabled: return {'removed':self.feeds.remove(owner,entity_id),'entity_id':entity_id}
+        config=self.feeds.configure(owner,entity_id,entity_name,market,feed_url,basis,currency_hint,feed_timezone=feed_timezone)
+        self.universe.register(owner,entity_id,entity_name,market)
+        return {**config,'coverage':'configured_feed_only','warnings':['New report URLs can be discovered from this feed. Unsupported entries remain for review; feed coverage is not issuer-wide completeness.']}
+
+    def list_filing_feeds(self, owner, entity_id=None):
+        return {'feeds':self.feeds.list_feeds(owner,entity_id)}
+
+    def discover_company_filings(self, owner, entity_id):
+        return self.feeds.discover(owner,entity_id)
+
+    def register_companies(self, owner, companies):
+        return self.universe.register_many(owner,companies)
+
+    def search_companies(self, owner, query='', limit=50, offset=0, as_of=None):
+        return self.universe.search(owner,query,limit,offset,as_of)
+
+    def lookup_listed_companies(self, owner, market, query='', limit=50, offset=0, refresh=False):
+        return self.universe.lookup_listed_companies(owner,market,query,limit,offset,refresh)
+
+    def screen_universe(self, owner, rules, as_of, query='', limit=25, offset=0):
+        if type(limit) is not int or not 1<=limit<=25: raise ValueError('screen page limit must be 1-25')
+        page=self.universe.search(owner,query,limit,offset,as_of)
+        from core.research_analytics import ResearchAnalytics
+        ids=[x['entity_id'] for x in page['issuers']]
+        screen=ResearchAnalytics(self.store.path).screen_companies(owner,ids,rules,as_of) if ids else {'companies':[]}
+        return {**screen,'status':'completed' if ids else 'no_companies','catalog':page,'warnings':list(screen.get('warnings',[]))+['Results cover this catalog page only, not the entire exchange. Follow next_offset to inspect more registered issuers.']}
+
     def get_filing_source_status(self, owner, entity_id):
-        return self.sources.status(owner, entity_id)
+        result=self.sources.status(owner, entity_id)
+        result['feeds']=self.feeds.list_feeds(owner,entity_id)
+        if result['feeds']: result['coverage']='configured_feed_and_documents' if not entity_id.startswith('US:') else 'SEC_recent_feed_and_documents'
+        return result
 
     def get_filing_original(self, owner, entity_id, archive_id):
         """Read verified archive metadata; byte export is local to avoid oversized MCP replies."""
@@ -302,11 +360,13 @@ class FilingMonitor:
         return {**metadata, "byte_count": len(body), "hash_verified": True,
                 "warnings": ["Retained bytes establish what was parsed, not the accuracy of the issuer's accounts."]}
 
-    def sync_company_filings(self, owner, entity_id, as_of, max_filings=8,
+    def sync_company_filings(self, owner, entity_id, as_of=None, max_filings=8,
                              allow_cached=False, max_cache_age_hours=24):
         owner = _text(owner, "owner")
+        live_refresh=as_of is None
+        as_of=as_of or _now()
         _time(as_of)
-        if not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.-]{1,80})", entity_id):
+        if not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.&-]{1,80})", entity_id):
             raise ValueError("use US:10-digit-CIK or IN:issuer-ID")
         if type(max_filings) is not int or not 1 <= max_filings <= 12:
             raise ValueError("max_filings must be 1 to 12")
@@ -315,6 +375,7 @@ class FilingMonitor:
         documents = self.sources.documents(owner, entity_id)
         deadline = time.monotonic() + 180
         attempts, imports, gaps = [], [], []
+        feed_no_updates=False
         primary = None
         if entity_id.startswith("US:"):
             try:
@@ -326,6 +387,39 @@ class FilingMonitor:
         if primary:
             imports.extend(primary['imports'])
             gaps.extend(primary['discovery']['gaps'])
+        if self.feeds.configuration(owner,entity_id):
+            try:
+                discovery=self.feeds.discover(owner,entity_id,deadline=deadline)
+                feed_no_updates=not discovery['candidates'] and not discovery['needs_review']
+                feed_imports=0
+                for candidate in discovery['candidates']:
+                    if time.monotonic()>=deadline:
+                        gaps.append({'provider':'feed','reason':'Sync deadline exceeded'})
+                        break
+                    if not live_refresh and _time(candidate['available_at'])>_time(as_of):
+                        gaps.append({'url':candidate['url'],'reason':'Feed observation was first known after the requested cutoff'})
+                        continue
+                    document={k:candidate[k] for k in ('market','entity_id','entity_name','available_at','url','basis','currency_hint') if candidate.get(k) is not None}
+                    try:
+                        fetched=self.retrieval.retrieve(owner,entity_id,[candidate['url']],deadline=deadline)
+                        _, original=self.retrieval.read(owner,entity_id,fetched[1]['archive_id'])
+                        first_content=_time(original['first_retrieved_at'])
+                        document['available_at']=max(_time(candidate['available_at']),first_content).isoformat()
+                        if live_refresh: as_of=_now()
+                        if _time(document['available_at'])>_time(as_of):
+                            raise InsufficientEvidence('Discovered source content was first observed after the cutoff')
+                        evidence={k:candidate[k] for k in ('source_feed','published_at','first_seen_at','publication_proof')}
+                        item=self._import(owner,document,as_of,_retrieved=fetched,_feed_evidence=evidence)
+                        imports.append(item); feed_imports+=1
+                    except (FactContractError,ValueError,KeyError,TypeError) as exc:
+                        gaps.append({'url':candidate['url'],'reason':'Discovered report requires review or is unsupported','code':getattr(exc,'code','invalid_document')})
+                gaps.extend({'url':c['url'],'reason':c['reason']} for c in discovery['needs_review'])
+                attempts.append({'provider':'feed','outcome':'live_checked' if feed_imports else 'checked_no_updates' if feed_no_updates else 'review_required',
+                                 'feed_url':discovery['feed_url'],'candidates':len(discovery['candidates']),
+                                 'needs_review':len(discovery['needs_review']),'truncated':discovery['truncated']})
+            except (FactContractError,ValueError,KeyError,TypeError,TimeoutError):
+                attempts.append({'provider':'feed','outcome':'unavailable'})
+                gaps.append({'provider':'feed','reason':'Configured feed discovery failed; previous evidence was retained'})
         # Independent configured documents are all evaluated. A successful HTTP
         # response containing an error page or wrong issuer cannot stop fallback.
         for doc in documents:
@@ -346,20 +440,26 @@ class FilingMonitor:
         live_imports = [i for i in imports if not i.get('retrieval_check_receipt', i.get('source_receipt', {})).get('stale')]
         cached_imports = [i for i in imports if i.get('retrieval_check_receipt', i.get('source_receipt', {})).get('stale')]
         status = "partial" if live_imports and (gaps or any(a['outcome'] in {'unavailable', 'failed', 'cached_only'} for a in attempts)) else "live_checked" if live_imports else "cached_only" if cached_imports else "failed"
+        if not imports and feed_no_updates:
+            status='partial' if gaps or any(a['outcome'] in {'unavailable','failed'} for a in attempts) else 'checked_no_updates'
         check = {"entity_id": entity_id, "checked_at": _now(), "status": status, "attempts": attempts,
-                 "gaps": gaps, "coverage": "SEC_recent_and_configured_documents" if entity_id.startswith('US:') else "configured_documents_only"}
+                 "gaps": gaps, "as_of":as_of,"coverage": "SEC_recent_and_configured_documents" if entity_id.startswith('US:') else "configured_documents_only"}
+        if self.feeds.configuration(owner,entity_id):
+            check['coverage']='SEC_recent_feed_and_documents' if entity_id.startswith('US:') else 'configured_feed_and_documents'
         self.sources.record(owner, entity_id, check)
-        if not imports:
+        if not imports and not feed_no_updates:
             raise ProviderUnavailable("No supported live filing could be ingested. Inspect get_filing_source_status; configure reviewed issuer links or upload a report. Existing evidence was retained.")
         # Cached replay cannot certify a new filing check or trigger a new thesis
         # checkpoint. Existing cached imports remain readable during an outage.
         updates = self._update_theses(owner, entity_id, as_of) if live_imports else []
-        warnings = ["Configured links cover only those documents; new report URLs are not discovered automatically.",
+        warnings = ["Discovery covers only the configured bounded feed window, not the issuer's full archive." if self.feeds.configuration(owner,entity_id) else "Configured links cover only those documents; new report URLs are not discovered automatically.",
                     "Check reported periods separately from retrieval time; source extraction remains unverified."]
-        if status != "live_checked":
+        if status in {'partial','cached_only'}:
             warnings.append("Source coverage is degraded; a successful download does not mean every route is available.")
         if cached_imports:
             warnings.append("Saved copies were used during a live retrieval failure. Their original verification times were preserved.")
+        if feed_no_updates:
+            warnings.append('The feed returned no matching report in its current window. '+('No facts or thesis checkpoints were changed. ' if not imports else 'Other configured documents were processed separately. ')+'This does not prove no other disclosure exists.')
         return {"imports": imports, "updated_fact_ids": [fid for i in live_imports if not i['duplicate'] for fid in i['fact_ids']],
                 "thesis_updates": updates, "source_check": check,
                 "discovery": {**(primary['discovery'] if primary else {"provider": "configured_sources", "entity_id": entity_id, "selected_accessions": []}),
@@ -380,13 +480,19 @@ class FilingMonitor:
             raise InsufficientEvidence("SEC issuer identity mismatch")
         recent = metadata.get("filings", {}).get("recent", {})
         selected = []
-        for form, accession, filed in zip(recent.get("form", []), recent.get("accessionNumber", []), recent.get("filingDate", [])):
+        primary_documents={}
+        for index,(form, accession, filed) in enumerate(zip(recent.get("form", []), recent.get("accessionNumber", []), recent.get("filingDate", []))):
             if form not in {"10-K", "10-K/A", "10-Q", "10-Q/A"}:
                 continue
             available = datetime.combine(datetime.fromisoformat(filed).date() + timedelta(days=1),
                                          datetime.min.time(), ZoneInfo("America/New_York")).astimezone(timezone.utc)
             if available <= cutoff and re.fullmatch(r"[0-9]{10}-[0-9]{2}-[0-9]{6}", accession):
                 selected.append((filed, accession))
+                filenames=recent.get('primaryDocument',[])
+                filename=filenames[index] if isinstance(filenames,list) and index<len(filenames) else None
+                if isinstance(filename,str) and re.fullmatch(r'[A-Za-z0-9_.-]{1,180}\.(?:htm|html|xml|pdf)',filename,re.I) and '..' not in filename:
+                    primary_documents[accession]={'accession':accession,'form':form,'filing_date':filed,
+                        'url':f"https://www.sec.gov/Archives/edgar/data/{int(cik)}/{accession.replace('-','')}/{filename}"}
         selected = sorted(set(selected), reverse=True)[:max_filings]
         if not selected:
             raise InsufficientEvidence("no eligible recent filings by cutoff; older submissions files are not automatically backfilled")
@@ -416,16 +522,17 @@ class FilingMonitor:
         return {"imports": imports, "updated_fact_ids": [fid for item in imports if not item["duplicate"] for fid in item["fact_ids"]],
                 "thesis_updates": [],
                 "discovery": {"provider": "SEC", "entity_id": entity_id, "selected_accessions": [a for _, a in selected],
+                              "primary_documents":[primary_documents[a] for _,a in selected if a in primary_documents],
                               "gaps": gaps, "fetched_at": _now()},
                 "warnings": ["Recent submissions only; coverage is bounded. Filed-date availability is conservative, not intraday."]}
 
     def watch_company_filings(self, owner, entity_id, thesis_id, interval_minutes=60):
         owner = _text(owner, "owner")
         state = self.theses.get_thesis(owner, thesis_id)
-        if state["thesis"]["entity_id"] != entity_id or not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.-]{1,80})", entity_id):
+        if state["thesis"]["entity_id"] != entity_id or not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.&-]{1,80})", entity_id):
             raise ValueError("watch must match an owned US or Indian issuer thesis")
-        if entity_id.startswith('IN:') and not self.sources.documents(owner, entity_id):
-            raise ValueError("Indian issuer watches require configured official report links")
+        if entity_id.startswith('IN:') and not self.sources.documents(owner, entity_id) and not self.feeds.configuration(owner,entity_id):
+            raise ValueError("Indian issuer watches require configured official report links or a discovery feed")
         if type(interval_minutes) is not int or not 15 <= interval_minutes <= 10080:
             raise ValueError("interval_minutes must be from 15 to 10080")
         with self.store._connection() as db:
@@ -449,9 +556,9 @@ class FilingMonitor:
         return {"watches": [{k: json.loads(row[k]) if k == "last_result" and row[k] else row[k]
                              for k in row.keys() if k != "owner"} for row in rows]}
 
-    def poll_filing_watches(self, owner, as_of):
+    def poll_filing_watches(self, owner, as_of=None):
         owner = _text(owner, "owner")
-        _time(as_of)
+        if as_of is not None: _time(as_of)
         results = []
         attempted = []
         for _ in range(3):
@@ -470,7 +577,7 @@ class FilingMonitor:
                 try:
                     update = self.sync_company_filings(owner, row['entity_id'], as_of)
                     source_status = update.get('discovery', {}).get('status', 'live_checked')
-                    result = {'watch_id': row['id'], 'status': 'checked' if source_status == 'live_checked' else 'degraded', 'checked_at': _now(), 'new_fact_count': len(update['updated_fact_ids']), 'thesis_updates': update['thesis_updates'], 'discovery': update['discovery']}
+                    result = {'watch_id': row['id'], 'status': 'checked' if source_status in {'live_checked','checked_no_updates'} else 'degraded', 'checked_at': _now(), 'new_fact_count': len(update['updated_fact_ids']), 'thesis_updates': update['thesis_updates'], 'discovery': update['discovery']}
                 except Exception:
                     result = {'watch_id': row['id'], 'status': 'failed', 'checked_at': _now(), 'error': 'Filing check did not complete. Existing evidence was retained; inspect source status for any completed imports.'}
                 with self.store._connection() as db:

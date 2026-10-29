@@ -14,6 +14,7 @@ from core.financial_facts import FinancialFact
 from core.company_financials import CompanyFinancials, period_class
 from core.research_analytics import ResearchAnalytics
 from core.thesis_service import ThesisService
+from core.company_universe import CompanyUniverse
 
 OWNER = 'local-research'
 DB = str(FactStore().path)
@@ -59,6 +60,7 @@ def unit(f):
 def show_warnings(result):
     for warning in result.get('warnings', []):
         st.warning(warning)
+    if result.get('warning'): st.warning(result['warning'])
 
 
 def show_result(key):
@@ -70,6 +72,8 @@ def show_result(key):
 
 with st.sidebar:
     st.header('Research workspace')
+    if '_next_research_as_of' in st.session_state:
+        st.session_state['research_as_of']=st.session_state.pop('_next_research_as_of')
     if 'research_as_of' not in st.session_state:
         st.session_state['research_as_of'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
     as_of = st.text_input('As of (timezone required)', key='research_as_of')
@@ -82,15 +86,19 @@ with st.sidebar:
             st.session_state['synthetic_example'] = True
             st.success('Synthetic example loaded.')
     facts = store.list_facts(OWNER)
-    entity_ids = sorted({f.entity_id for f in facts})
+    company_query=st.text_input('Company search',value='')
+    catalog=CompanyUniverse(DB).search(OWNER,query=company_query,limit=100,as_of=as_of)
+    entity_ids = sorted({f.entity_id for f in facts if company_query.casefold() in f.entity_id.casefold()} | {c['entity_id'] for c in catalog['issuers']})
     entity = st.selectbox('Company', entity_ids) if entity_ids else None
+    catalog_name=next((c['entity_name'] for c in catalog['issuers'] if c['entity_id']==entity),'')
     research_basis = st.selectbox('Reporting basis', ['consolidated', 'standalone', 'not_applicable'])
     currencies = sorted({f.currency for f in facts if f.entity_id == entity and f.currency})
     currency_options = currencies + ['All currencies']
     selected_currency = st.selectbox('Research currency', currency_options, index=currencies.index('USD') if 'USD' in currencies else 0)
     research_currency = None if selected_currency == 'All currencies' else selected_currency
+    st.caption(f"Registered issuers: {catalog['coverage_count']} · With usable facts: {catalog['stored_facts_ready_count']}. Search shows up to 100 catalog matches.")
 
-if st.session_state.get('synthetic_example') or any((store.get_snapshot(OWNER, f.source_id) and store.get_snapshot(OWNER, f.source_id).provider == 'synthetic_example') for f in facts):
+if any((store.get_snapshot(OWNER, f.source_id) and store.get_snapshot(OWNER, f.source_id).provider == 'synthetic_example') for f in facts if f.entity_id==entity):
     st.warning('Synthetic example data is loaded. It is illustrative and is not live company information.')
 if not entity:
     st.info('Load the synthetic example or import a fact bundle to begin.')
@@ -134,10 +142,10 @@ with filings:
         if count is not None: st.success(f'Imported {count} facts. Refresh to select a company.')
     st.download_button('Download fact bundle template', json.dumps({'facts': [{'fact': {}, 'snapshot': {}}]}, indent=2), 'facts-template.json')
     with st.form('filing_upload'):
-        upload = st.file_uploader('Filing PDF or SEC JSON', type=['pdf', 'json'])
+        upload = st.file_uploader('Filing PDF, SEC JSON or Indian XBRL', type=['pdf', 'json','xml'])
         market = st.selectbox('Market', ['US', 'IN'])
         filing_id = st.text_input('Filing entity ID', value=entity or '')
-        name = st.text_input('Company name')
+        name = st.text_input('Company name',value=catalog_name)
         source_url = st.text_input('Source URL')
         available = st.text_input('Available at (timezone required)', value=as_of)
         basis = st.selectbox('Filing basis', ['consolidated', 'standalone'])
@@ -158,22 +166,65 @@ with filings:
             from core.filing_monitor import FilingMonitor
             result = run(lambda: FilingMonitor(DB).configure_filing_sources(OWNER, entity, json.loads(sources_json)))
             if result: st.session_state['filing_result'] = result; st.success('Report sources saved.')
+    with st.expander('Automatic report discovery'):
+        st.caption('New URLs can be found in a reviewed official RSS or Atom feed. The report itself must still pass identity, period and unit checks.')
+        with st.form('feed_configuration'):
+            feed_entity=st.text_input('Discovery issuer ID',value=entity or '')
+            feed_name=st.text_input('Discovery company name',value=catalog_name)
+            feed_market=st.selectbox('Discovery market',['IN','US'],index=1 if entity and entity.startswith('US:') else 0)
+            feed_url=st.text_input('Official RSS or Atom URL',value='https://nsearchives.nseindia.com/content/RSS/Integrated_Filing_Financials.xml')
+            feed_zone=st.text_input('Feed timezone for dates without an offset',value='Asia/Kolkata')
+            feed_basis=st.selectbox('Discovery reporting basis',['consolidated','standalone'])
+            feed_enabled=st.checkbox('Enable this discovery feed',value=True)
+            configure_feed=st.form_submit_button('Save discovery feed')
+        if configure_feed:
+            from core.filing_monitor import FilingMonitor
+            result=run(lambda:FilingMonitor(DB).configure_filing_feed(OWNER,feed_entity,feed_name,feed_market,feed_url,
+                       basis=feed_basis,feed_timezone=feed_zone or None,enabled=feed_enabled))
+            if result:
+                st.session_state['filing_result']=result
+                st.rerun()
+    live_refresh=st.checkbox('Refresh filings available now',value=True,help='Updates the evidence cutoff after live discovery. Uncheck to preserve the historical cutoff.')
     allow_cache = st.checkbox('Allow previously accepted saved copies during an outage', value=False)
     if entity and st.button('Sync configured filing sources'):
         def sync():
             from core.filing_monitor import FilingMonitor
-            return FilingMonitor(DB).sync_company_filings(OWNER, entity, as_of, allow_cached=allow_cache)
+            return FilingMonitor(DB).sync_company_filings(OWNER, entity, None if live_refresh else as_of, allow_cached=allow_cache)
         result = run(sync)
         if result:
             st.session_state['filing_result'] = result
+            if live_refresh:
+                st.session_state['_next_research_as_of']=result['source_check']['as_of']
             status = result['source_check']['status']
-            if status == 'live_checked': st.success('Configured sources checked. Review reported periods and coverage.')
+            if status in {'live_checked','checked_no_updates'}: st.success('Configured sources checked. Review reported periods and coverage.')
             else: st.warning(f'Source check: {status}. Some live sources are unavailable; inspect the evidence below.')
+            if live_refresh: st.rerun()
     if entity and st.button('Show source health and reported periods'):
         from core.filing_monitor import FilingMonitor
         result = run(lambda: FilingMonitor(DB).get_filing_source_status(OWNER, entity))
         if result: st.session_state['filing_result'] = result
-    st.caption('US SEC discovery needs a CIK and QUANT_SEC_USER_AGENT. Indian issuers use configured reviewed report links. Cached checks do not create facts or thesis checkpoints.')
+    st.caption('US SEC discovery needs a CIK and local SEC identification. Indian issuers can use reviewed report links or RSS/Atom discovery. Cached checks do not create facts or thesis checkpoints.')
+    with st.expander('PDF repair and OCR review'):
+        st.caption('Optional local tools retain originals. OCR text requires review before recording financial facts. Decrypt password-protected documents locally with scripts/preprocess_pdf.py --decrypt; passwords do not go through a model.')
+        processing_upload=st.file_uploader('PDF to preprocess',type=['pdf'])
+        repair_pdf=st.checkbox('Rewrite or repair this PDF',value=False)
+        ocr_pdf=st.checkbox('Recognize scanned text for review',value=False)
+        selected_pages=st.text_input('OCR page numbers (comma separated, optional)')
+        if entity and st.button('Process PDF for review') and processing_upload:
+            def preprocess():
+                from core.filing_documents import FilingDocuments
+                if processing_upload.size>10_000_000: raise ValueError('PDF is too large for dashboard processing; use the bounded local CLI')
+                pages=[int(p.strip()) for p in selected_pages.split(',')] if selected_pages.strip() else None
+                return FilingDocuments(DB).preprocess_filing(OWNER,entity,base64.b64encode(processing_upload.getvalue()).decode(),repair_pdf,ocr_pdf,pages)
+            result=run(preprocess)
+            if result:
+                st.session_state['filing_result']=result
+                if result['status']=='needs_action': st.warning(result['reason'])
+                else: st.info('Processing completed. Review the original, derived document and OCR candidates before recording financial facts.')
+    if st.button('Show database and worker health'):
+        from core.selfhost_status import SelfhostStatus
+        result=run(lambda:SelfhostStatus(DB).get_system_status(OWNER))
+        if result: st.session_state['filing_result']=result
     show_result('filing_result')
 
 with thesis_tab:
@@ -231,6 +282,25 @@ with thesis_tab:
                 show_result('thesis_result')
 
 with screen_tab:
+    with st.expander('Find listed companies'):
+        listing_market=st.selectbox('Official directory market',['IN','US'])
+        listing_query=st.text_input('Listing name or symbol')
+        refresh_directory=st.checkbox('Refresh official directory',value=False)
+        if st.button('Search official listings'):
+            from core.company_universe import CompanyUniverse
+            result=run(lambda:CompanyUniverse(DB).lookup_listed_companies(OWNER,listing_market,listing_query,limit=100,refresh=refresh_directory))
+            if result: st.session_state['directory_result']=result
+        directory=st.session_state.get('directory_result')
+        if directory:
+            show_warnings(directory)
+            st.caption(f"Listing matches: {directory['total_matches']} · Source status: {directory['status']}. Listing metadata does not establish financial coverage.")
+            st.dataframe(directory['issuers'],hide_index=True)
+            choices={c['entity_id']:c for c in directory['issuers']}
+            chosen=st.multiselect('Add listed issuers to this research catalog',list(choices))
+            if chosen and st.button('Register selected issuers'):
+                records=[{k:choices[e][k] for k in ('entity_id','entity_name','market')} for e in chosen]
+                result=run(lambda:CompanyUniverse(DB).register_many(OWNER,records))
+                if result: st.rerun()
     if entity_ids:
         selected = st.multiselect('Companies to screen', entity_ids, default=entity_ids[:25])
         metric = st.selectbox('Screen metric', ['revenue', 'net_margin', 'operating_margin', 'cash_conversion', 'revenue_growth_yoy', 'debt_to_equity', 'liabilities_to_equity'])

@@ -8,6 +8,7 @@ from urllib.parse import urljoin, urlsplit
 from core.research_evidence import _PinnedHTTPS, public_addresses
 from core.financial_facts import ProviderRateLimited, ProviderUnavailable, ProviderAuthFailed
 from core.filing_parser import MAX_BYTES
+from core.sec_rate_limit import acquire_sec_slot
 
 HOSTS = ("sec.gov", "ril.com", "infosys.com", "tcs.com", "microsoft.com", "apple.com", "nseindia.com", "bseindia.com", "hcltech.com", "wipro.com", "asianpaints.com", "itcportal.com")
 
@@ -65,6 +66,13 @@ def fetch_filing_result(url: str, *, deadline: float | None = None) -> tuple[byt
                     if not 10 <= len(configured) <= 250 or any(c in configured for c in "\r\n"):
                         raise ValueError("Set QUANT_SEC_USER_AGENT to an application name and public contact before SEC retrieval")
                     agent = configured
+                    acquire_sec_slot(deadline)
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise ProviderUnavailable("SEC request deadline exceeded")
+                    conn.timeout = min(left, 15)
+                    if conn.sock:
+                        conn.sock.settimeout(conn.timeout)
                 conn.request("GET", u.path or "/", headers={"User-Agent": agent, "Accept-Encoding":"identity"})
                 response = conn.getresponse()
                 if response.status in {301,302,303,307,308}:

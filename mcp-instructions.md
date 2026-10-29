@@ -2,6 +2,13 @@
 
 Use Quant Brain for evidence-based market research and reproducible calculations. The public server exposes analysis tools and optional background research jobs. Claude or another connected client presents the final judgment to the user; the MCP does not execute trades.
 
+The core server is model-independent. Any MCP-capable client can use the same
+standard stdio or authenticated Streamable HTTP tools with its chosen model.
+The tools do not require a model API key or call a model for financial extraction,
+calculations, discovery, OCR, catalog screening, thesis checks or backups. Optional
+legacy Codex research jobs have separate runtime requirements; use the client's
+own model to plan ordinary tool calls when that runtime is not configured.
+
 ## Accuracy and scope
 
 1. Report actual tool values with their units, periods, and limitations. Do not invent metrics, sources, tool calls, or confidence percentages.
@@ -19,7 +26,28 @@ and conservative TTM values. It does not fetch new data. Save a supported docume
 with `ingest_company_filings`; this also reevaluates matching saved theses. SEC
 `sync_company_filings` discovers recent supported US filings when operator access
 and identification are configured. Do not invent success when SEC denies access.
-Other issuers use supported uploads; Indian PDF extraction remains annual-only.
+Indian issuers can use supported interim PDFs or bounded Indian XBRL reports.
+`configure_filing_feed` and `discover_company_filings` find new report URLs from
+reviewed official RSS/Atom feeds; `sync_company_filings` can import supported
+discoveries. Omit as_of for a live refresh. Explicit historical cutoffs exclude
+evidence first observed later. Keep feed publication, first observation, actual
+document acquisition and financial periods distinct; recent retrieval is not
+proof of complete or current issuer coverage.
+
+Start with `get_system_status` to see configuration and worker health without
+exposing secrets. Use `register_companies` and `search_companies` for the owned
+issuer catalog. `screen_universe` evaluates one catalog page; follow next_offset
+and state the actual coverage count rather than implying exchange-wide screening.
+
+`preprocess_filing` accepts a reviewed official URL, an owned archive ID or PDF
+bytes. Prefer references over putting full PDFs in model context. OCR is always
+needs_review material, never verified financial facts. Inspect original/derived
+hashes with `get_preprocessed_filing`; preserve that chain when importing a
+rewritten PDF. Do not set reviewed=true based on model confidence: it represents
+an explicit user assertion of review, not independent attestation. Never request
+a PDF password in model chat; the self-hosting user can decrypt locally with
+the secure CLI prompt. Each installation also configures its own SEC contact
+locally; no shared developer email or model-provider account is required.
 
 `watch_company_filings` saves a watch. A running local worker or scheduled calls to
 `poll_filing_watches` are required for recurring checks; `list_filing_watches`
