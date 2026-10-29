@@ -5,14 +5,28 @@ MAX_PDF_PAGES = 1000
 MAX_SELECTED_PAGES = 100
 MAX_SCAN_TEXT = 10_000_000
 TITLE = re.compile(
-    r"^(?:(?:consolidated|standalone)\s+)?(?:balance\s+sheets?|statements?\s+of\s+"
+    r"^(?:(?:audited|unaudited)\s+)?(?:(?:consolidated|standalone)\s+)?(?:interim\s+statement\s+of\s+financial\s+results|balance\s+sheets?|statements?\s+of\s+"
     r"(?:profit\s+and\s+loss|cash\s+flows?|income)|income\s+statements?)"
     r"(?:\s*\(contd\.?\))?(?:\s+(?:as\s+at|for\s+the\s+year\s+ended)\s+"
     r"(?:\d{1,2}(?:st|nd|rd|th)?\s+[A-Za-z]+,?\s+20\d{2}|[A-Za-z]+\s+\d{1,2},?\s+20\d{2}|\d{1,2}\.\d{1,2}\.20\d{2}))?$", re.I)
 
 
+# Only strip an explicit legal-name prefix; the suffix must still match TITLE
+# exactly. The parser separately checks the caller's requested issuer name.
+_ISSUER_PREFIX = re.compile(r"^(?:(?:[A-Z][A-Za-z0-9&.,'()\-]*|&)\s+){1,19}(?i:limited|ltd\.?)\s+")
+
+
 def statement_titles(lines):
-    return [line for line in lines if TITLE.fullmatch(re.sub(r"\s+", " ", line.strip()))]
+    titles = []
+    for line in lines:
+        normalized = re.sub(r"\s+", " ", line.strip())
+        if TITLE.fullmatch(normalized):
+            titles.append(normalized)
+            continue
+        prefix = _ISSUER_PREFIX.match(normalized)
+        if prefix and prefix.end() <= 200 and TITLE.fullmatch(normalized[prefix.end():]):
+            titles.append(normalized[prefix.end():])
+    return titles
 
 
 def discover(body, requested_basis=None):
@@ -90,7 +104,9 @@ def extract(body, pages, basis):
                 if font and "rupee" in str(font.get("/BaseFont", "")).lower() and text.strip():
                     currencies.append("INR")
             plain = reader.pages[n-1].extract_text(visitor_text=visitor) or ""
-            text = (layout_pdf.pages[n-1].extract_text(layout=True) or "") if statement_titles(plain.splitlines()) else plain
+            titles = statement_titles(plain.splitlines())
+            interim = any(re.search(r"\binterim\s+statement\s+of\s+financial\s+results\b", title, re.I) for title in titles)
+            text = (layout_pdf.pages[n-1].extract_text(layout=True, **({"x_density": 4} if interim else {})) or "") if titles else plain
             text = "\n".join(line for line in text.splitlines() if line.strip())
             count += len(text)
             if count > 2_000_000:

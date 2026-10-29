@@ -1229,7 +1229,8 @@ def ingest_company_filings(documents: list[dict], as_of: str) -> dict:
 
     Use the existing analyze_filings document schema: official HTTPS URL or content_base64,
     market/entity identity, known available_at, optional pages/basis and SEC accession.
-    SEC JSON/inline XBRL supports quarterly/YTD/annual facts; PDF tables remain annual.
+    SEC JSON/inline XBRL supports quarterly/YTD/annual facts. Indian PDFs support
+    bounded explicit interim headings; ambiguous tables are refused. Originals are retained.
     Refused/unsupported evidence is never replaced with guessed values. No paid model.
     Returns imports, updated_fact_ids, thesis_updates and source warnings.
     """
@@ -1237,21 +1238,63 @@ def ingest_company_filings(documents: list[dict], as_of: str) -> dict:
 
 
 @tracked_tool("company_research")
-def sync_company_filings(entity_id: str, as_of: str, max_filings: int = 8) -> dict:
-    """Discover and ingest recent US SEC 10-K/10-Q filings and reevaluate stored theses.
+def sync_company_filings(entity_id: str, as_of: str, max_filings: int = 8,
+                         allow_cached: bool = False, max_cache_age_hours: int = 24) -> dict:
+    """Sync recent US SEC filings and independently configured US/Indian official documents.
 
     entity_id is US:########## (CIK). Requires operator QUANT_SEC_USER_AGENT identification.
-    Uses public SEC submissions/companyfacts only; max_filings 1-12, default8. Uses
+    Uses public SEC submissions/companyfacts plus configured official report links;
+    max_filings 1-12, default8. Uses
     conservative filed-date availability and as_of; older submissions files, custom tags
-    and unsupported issuers remain explicit gaps. No NSE scraping or paid feeds.
+    and unsupported issuers remain explicit gaps. Configured links do not discover
+    new URLs automatically. No NSE scraping or paid feeds. allow_cached defaults false;
+    opt-in copies up to max_cache_age_hours old (1-8760) cannot add facts/checkpoints.
     Existing facts survive provider failures. Repeated unchanged imports are idempotent.
     """
-    return _desk_call("monitor", "sync_company_filings", entity_id=entity_id, as_of=as_of, max_filings=max_filings)
+    return _desk_call("monitor", "sync_company_filings", entity_id=entity_id, as_of=as_of, max_filings=max_filings,
+                      allow_cached=allow_cached, max_cache_age_hours=max_cache_age_hours)
+
+
+@tracked_tool("company_research")
+def configure_filing_sources(entity_id: str, documents: list[dict]) -> dict:
+    """Save zero to four reviewed official report links for the authenticated owner.
+
+    documents use the filing schema with url, market, matching entity_id, entity_name,
+    known available_at, expected_period_end and optional accession/pages/basis.
+    PDF currency_hint is an explicit caller-confirmed INR/USD unit for unreadable
+    graphical labels and remains warned as such. No content_base64. Empty
+    list removes configured links. Allowed domains are reviewed in filing_fetch.py;
+    private/unreviewed URLs are refused. Caller-selected links are bounded document
+    coverage, not automatic issuer-wide discovery. No fetch occurs in this call.
+    """
+    return _desk_call("monitor", "configure_filing_sources", entity_id=entity_id, documents=documents)
+
+
+@tracked_tool("company_research")
+def get_filing_source_status(entity_id: str) -> dict:
+    """Read owned source configuration, last attempts, last live check and reported periods.
+
+    Distinguishes live_checked, partial, cached_only and failed. Download recency is
+    separate from publication time and latest stored financial period; none proves
+    every issuer disclosure was discovered. Does not fetch or update financial facts.
+    """
+    return _desk_call("monitor", "get_filing_source_status", entity_id=entity_id)
+
+
+@tracked_tool("company_research")
+def get_filing_original(entity_id: str, archive_id: str) -> dict:
+    """Verify the owner's retained original hash and return bounded provenance metadata.
+
+    Includes byte_count and retrieval/source context. Upload associations remain
+    caller-asserted. Export actual bytes locally with scripts/export_filing_original.py;
+    this metadata call never emits a large base64 document or filesystem path.
+    """
+    return _desk_call("monitor", "get_filing_original", entity_id=entity_id, archive_id=archive_id)
 
 
 @tracked_tool("company_research")
 def watch_company_filings(entity_id: str, thesis_id: str, interval_minutes: int = 60) -> dict:
-    """Register an owned SEC issuer thesis for filing checks every 15-10080 minutes.
+    """Register an owned US or configured Indian issuer thesis for 15-10080 minute checks.
 
     Registration persists a watch, not a background thread. Run scripts/monitor_filings.py
     or call poll_filing_watches from your scheduler. Updates appear in thesis history and

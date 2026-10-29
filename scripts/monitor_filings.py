@@ -25,7 +25,7 @@ def main():
             result = service.poll_filing_watches(args.owner, datetime.now(timezone.utc).isoformat())
             print(json.dumps(result), flush=True)
             if args.interval is None:
-                return 1 if any(r["status"] == "failed" for r in result["results"]) else 0
+                return 1 if any(r["status"] != "checked" for r in result["results"]) else 0
             time.sleep(args.interval)
     except KeyboardInterrupt:
         return 0

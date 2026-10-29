@@ -65,3 +65,26 @@ def test_historical_cutoff_survives_actions(tmp_path, monkeypatch):
     row = app.session_state['screen_result']['companies'][0]['criteria'][0]
     assert row['period_end'] == '2024-12-31'
     assert row['value'] == '410000000'
+
+
+def test_configure_sources_and_read_health(tmp_path, monkeypatch):
+    import base64
+    import json
+    from core.filing_monitor import FilingMonitor
+    from scripts.demo_filing_reliability import synthetic_body, ENTITY, ASOF, ACCESSION, URLS
+    path = tmp_path / 'research.sqlite3'
+    monkeypatch.setenv('QUANT_RESEARCH_DB', str(path))
+    FilingMonitor(path).ingest_company_filings('local-research', [dict(market='US', entity_id=ENTITY,
+        entity_name='Synthetic Demo Corporation', content_base64=base64.b64encode(synthetic_body()).decode(),
+        accession=ACCESSION)], ASOF)
+    app = AppTest.from_file(APP, default_timeout=15).run()
+    source = dict(market='US', entity_id=ENTITY, entity_name='Synthetic Demo Corporation', url=URLS[1],
+                  accession=ACCESSION, expected_period_end='2025-03-31', available_at='2025-05-02T04:00:00Z')
+    next(t for t in app.text_area if t.label == 'Official report sources (JSON list)').set_value(json.dumps([source]))
+    next(b for b in app.button if b.label == 'Save official report sources').click().run()
+    assert not app.exception
+    assert len(app.session_state['filing_result']['documents']) == 1
+    next(b for b in app.button if b.label == 'Show source health and reported periods').click().run()
+    assert not app.exception
+    assert app.session_state['filing_result']['latest_reported_period'] == '2025-03-31'
+    assert app.session_state['filing_result']['last_check'] is None

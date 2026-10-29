@@ -29,13 +29,19 @@ run `python scripts/demo_research_desk.py` for the full synthetic CLI journey.
 The [research desk guide](docs/research-desk.md) covers real inputs, MCP setup,
 scheduled filing checks and the exact coverage of each feature.
 
-Automatic discovery currently targets recent US SEC filings. The SEC live check
-from this environment returned **HTTP 403**; discovery and retry behavior are
-tested with synthetic responses, and the actual ingestion-to-thesis pipeline
-passes over authenticated MCP. Live SEC access requires successful operator
-identification/access and is **not claimed verified** here. Indian PDF parsing
-remains annual-only; quarterly sourced fact bundles are supported. No paid
-competitor data is scraped or bundled.
+US discovery targets recent SEC filings; reviewed official document URLs can also be
+configured for US or Indian issuers. These links cover only the documents supplied
+and do not discover new issuer URLs. Saved copies can be used explicitly when an
+eligible retrieval fails, with their age and degraded status shown. See [filing
+reliability](docs/filing-reliability.md) for setup and limits.
+
+The NSE archive route passed a real TCS quarterly filing through authenticated MCP,
+including 12 extracted facts and retained-original verification. Its graphical
+rupee label requires explicit, warned INR confirmation. SEC, Microsoft and Infosys
+routes returned **HTTP 403** here. Apple report retrieval succeeded, but its mixed
+quarterly/annual PDF layout is refused; US structured filing support is separate.
+Coverage remains bounded to supported formats and configured documents.
+No paid competitor data is scraped or bundled.
 
 ### Saved assumptions and changes
 
@@ -60,7 +66,7 @@ are implemented; Telegram/email delivery and broader issuer discovery remain
 future work. Source extraction and caller-supplied facts remain unverified;
 "holding" means the selected numeric rules passed, not that an investment is safe.
 
-Start with the authenticated server and its 52 tools. Follow the
+Start with the authenticated server and its 55 tools. Follow the
 [local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
 to install dependencies, generate a private token and launch it. Then run
 `python smoke_test.py --live` from a second configured terminal to verify real
@@ -74,8 +80,8 @@ See [the original-server repair checks](docs/original-mcp-validation.md).
 ## Original MCP server
 
 Quant Brain combines 25 market tools with four research-job tools, five
-financial-fact tools, three filing tools, four thesis tools and eleven company-research tools
-(52 in total). Ask for a quote,
+financial-fact tools, three filing tools, four thesis tools and fourteen company-research tools
+(55 in total). Ask for a quote,
 run a backtest, size a hypothetical trade, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
 execution trace. Claude reviews the report and explains its judgment to you.
@@ -248,18 +254,18 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Filing analysis | `inspect_filing` (read-only, also available internally) and `analyze_filings` (saved India/US document comparisons); [workflow and limits](docs/filing-workflow.md) |
 | Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **52 tool names, parameters, and response conventions** are documented in the
+All **55 tool names, parameters, and response conventions** are documented in the
 [tool reference](docs/tools.md). The internal research MCP exposes only 22
 read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
 
-The integrated Research Desk passed **1,303 tests**, with 21 optional integration
-skips. A clean standalone installation passed dependency checks and its demo;
-dashboard tests cover all six tabs and historical cutoff persistence. The new
-filing-to-thesis, screening, peer, valuation and guidance journey passed through
-the running authenticated MCP, and the original six-call live market smoke
-passed with 52 tools discovered. See the [release checks](docs/research-desk-validation.md).
+The reliability release adds failure/recovery checks, retained-original verification,
+source revision guards and supported Indian interim extraction. A real NSE TCS
+filing passed through the running authenticated MCP with **55 tools**, and all
+**18 retained real India/US filing checks** passed. The offline fallback/outage/recovery
+demo runs in both installation profiles. See the [release checks](docs/research-desk-validation.md)
+and [filing reliability](docs/filing-reliability.md) for current results and limits.
 
 The earlier 29 October Thesis Watch release passed **1,268 tests**, with 21 optional
 integration skips, plus **24 thesis tests in the lean demo environment**.

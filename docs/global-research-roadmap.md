@@ -3,9 +3,10 @@
 Current delivery update (29 October 2026): the [Research Desk](research-desk.md)
 implements quarterly/TTM facts, a bounded SEC discovery/polling adapter, a company
 dashboard, explainable screens, peers/valuation scenarios and sourced guidance
-tracking. The public catalog now contains 52 tools. SEC live access returned
-HTTP 403 in this environment; uploaded-data and synthetic protocol workflows
-are verified separately. Broader source coverage and the global features below
+tracking. The public catalog now contains 55 tools, including source configuration,
+source health and retained-original verification. A real NSE-hosted TCS interim
+filing passed through MCP with explicit currency confirmation; SEC access returned
+HTTP 403 here. Configured report links do not discover new URLs. Broader source coverage and the global features below
 remain future work.
 
 Status: proposed future work, saved for later on 16 October 2026. This roadmap does not change the running application.

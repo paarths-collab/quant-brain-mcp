@@ -1,6 +1,6 @@
 # Tool Reference
 
-The public MCP exposes **52 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and eleven company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
+The public MCP exposes **55 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and fourteen company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
 
 For which agents use these tools, see the [agent and tool map](agents-and-tools.md).
 All six implemented roles share the same internal allowlist. The proposed browser,
@@ -306,19 +306,22 @@ All three take `tickers` (`string[]`, **required**), `amount` (default `10000`),
 
 ## Filing tools
 
-`inspect_filing(document, comparisons, as_of)` parses an Indian annual-statement PDF or US SEC companyfacts/inline-XBRL document and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
+`inspect_filing(document, comparisons, as_of)` parses a supported Indian annual or bounded interim statement PDF or US SEC companyfacts/inline-XBRL document and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. For PDF currency symbols that cannot be extracted as text, an operator can confirm `currency_hint` as `INR` or `USD` after inspecting the source; missing currency is otherwise refused, and a source conflict is refused. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
 
 `review_filing_earnings(document, company_type, as_of)` saves an annual earnings checklist for an explicitly asserted non-financial profile, with source-linked flags and partial-coverage reporting. Financial profiles are refused by this generic checklist. See [use case and limits](trader-use-case.md).
 
 ## Company research tools
 
-These eleven tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
+These fourteen tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
 
 | Tool | Parameters and behavior |
 | --- | --- |
 | `get_company_financials` | **`entity_id`, `as_of`**; optional `basis` (default `consolidated`), `currency`. Returns available financial rows, aligned comparisons, TTM and warnings. |
 | `ingest_company_filings` | **`documents`, `as_of`**; 1–3 documents using the existing [filing document schema](filing-workflow.md). Saves supported facts and updates matching owned theses. |
-| `sync_company_filings` | **`entity_id`, `as_of`**; optional `max_filings` (default 8, maximum 12). Discovers SEC filings for a US CIK and needs `QUANT_SEC_USER_AGENT`. |
+| `sync_company_filings` | **`entity_id`, `as_of`**; optional `max_filings` (default 8, maximum 12), `allow_cached` (default false), and `max_cache_age_hours` (default 24, range 1–8760). Checks recent SEC filings for a US CIK and all configured document links; Indian issuers use configured links. SEC access needs `QUANT_SEC_USER_AGENT`. Cached replay is explicit, labelled and cannot by itself create a new thesis checkpoint. |
+| `configure_filing_sources` | **`entity_id`, `documents`**; replace the owner’s list with up to four reviewed official HTTPS document URLs using the filing document schema including required `available_at` and `expected_period_end`. An empty list removes links. Report period and pinned document hash must match; revised content requires reviewed, updated metadata. These links do not discover new issuer URLs. |
+| `get_filing_source_status` | **`entity_id`**. Returns configured links, latest check, last live success, stored fact count, latest reported period and warnings. |
+| `get_filing_original` | **`entity_id`, `archive_id`**. Verifies retained bytes and returns archive metadata, hash and byte count; it does not return the bytes. Use the local export CLI described in [filing reliability](filing-reliability.md). |
 | `watch_company_filings` | **`entity_id`, `thesis_id`**; optional `interval_minutes` (default 60, range 15–10080). Registers a watch; a separate worker or poll must run. |
 | `poll_filing_watches` | **`as_of`**. Claims and checks up to three due watches for this owner. |
 | `list_filing_watches` | No parameters. Lists this owner's watches and results. |

@@ -20,7 +20,7 @@ import httpx
 
 from core.company_financials import CompanyFinancials, period_class
 from core.fact_store import FactStore, FactStoreError
-from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence, ProviderUnavailable
+from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence, ProviderUnavailable, ProviderAuthFailed, ProviderRateLimited, FactContractError
 from core.thesis_service import ThesisService, _time, _text
 from core.thesis_engine import Rule, evaluate_rules
 
@@ -41,39 +41,87 @@ def _hash(value):
 
 
 def _sec_get(path):
-    """Fixed-origin requests with identification, throttling and bounded bodies."""
+    """Fixed-origin SEC requests with identification, finite retries and a shared deadline."""
+    from email.utils import parsedate_to_datetime
+    import math
+
     global _SEC_LAST
     contact = os.getenv("QUANT_SEC_USER_AGENT", "")
     if not 10 <= len(contact) <= 250 or any(c in contact for c in "\r\n"):
         raise ValueError("Set QUANT_SEC_USER_AGENT to an application name and public contact before SEC sync")
-    if not re.fullmatch(r"/(?:submissions/CIK[0-9]{10}|api/xbrl/companyfacts/CIK[0-9]{10})\.json", path):
+    if not isinstance(path, str) or not re.fullmatch(r"/(?:submissions/CIK[0-9]{10}|api/xbrl/companyfacts/CIK[0-9]{10})\.json", path):
         raise ValueError("unsupported SEC endpoint")
     deadline = time.monotonic() + 35
-    if not _SEC_LOCK.acquire(timeout=35):
-        raise ProviderUnavailable('SEC request deadline exceeded')
+    if not _SEC_LOCK.acquire(timeout=max(0, deadline - time.monotonic())):
+        raise ProviderUnavailable("SEC request deadline exceeded")
     try:
-        delay = max(0, .3 - (time.monotonic() - _SEC_LAST))
-        if delay:
-            time.sleep(delay)
-        _SEC_LAST = time.monotonic()
-        try:
-            with httpx.Client(timeout=httpx.Timeout(5.0), follow_redirects=False, trust_env=False) as client:
-                with client.stream("GET", "https://data.sec.gov" + path,
-                                   headers={"User-Agent": contact, "Accept-Encoding": "identity"}) as response:
-                    if response.status_code != 200:
-                        raise ProviderUnavailable("SEC source unavailable or rate limited; retry later")
-                    chunks, total = [], 0
-                    for chunk in response.iter_bytes():
-                        if time.monotonic() >= deadline: raise ProviderUnavailable('SEC request deadline exceeded')
-                        total += len(chunk)
-                        if total > 20 * 1024 * 1024:
-                            raise ValueError("SEC response exceeds 20 MiB")
-                        chunks.append(chunk)
-                    return b"".join(chunks)
-        except (ValueError, ProviderUnavailable):
-            raise
-        except Exception as exc:
-            raise ProviderUnavailable("SEC retrieval failed; stored evidence was not replaced") from exc
+        for attempt in range(2):
+            left = deadline - time.monotonic()
+            throttle = max(0, .3 - (time.monotonic() - _SEC_LAST))
+            if left <= throttle:
+                raise ProviderUnavailable("SEC request deadline exceeded")
+            if throttle:
+                time.sleep(throttle)
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise ProviderUnavailable("SEC request deadline exceeded")
+            _SEC_LAST = time.monotonic()
+            retry_after = None
+            try:
+                with httpx.Client(timeout=httpx.Timeout(min(5.0, left)), follow_redirects=False, trust_env=False) as client:
+                    with client.stream("GET", "https://data.sec.gov" + path,
+                                       headers={"User-Agent": contact, "Accept-Encoding": "identity"}) as response:
+                        status = response.status_code
+                        if status in (401, 403):
+                            raise ProviderAuthFailed("SEC denied access")
+                        if status == 429:
+                            error = ProviderRateLimited("SEC rate limited the request")
+                        elif 500 <= status <= 599:
+                            error = ProviderUnavailable("SEC source unavailable")
+                        elif status != 200:
+                            raise ProviderUnavailable("SEC source did not return a document")
+                        else:
+                            chunks, total = [], 0
+                            for chunk in response.iter_bytes():
+                                if time.monotonic() >= deadline:
+                                    raise ProviderUnavailable("SEC request deadline exceeded")
+                                total += len(chunk)
+                                if total > 20 * 1024 * 1024:
+                                    raise ValueError("SEC response exceeds 20 MiB")
+                                chunks.append(chunk)
+                            if time.monotonic() >= deadline:
+                                raise ProviderUnavailable("SEC request deadline exceeded")
+                            return b"".join(chunks)
+                        retry_after = response.headers.get("Retry-After")
+            except httpx.TransportError:
+                error = ProviderUnavailable("SEC retrieval failed")
+            except (ValueError, ProviderAuthFailed, ProviderRateLimited, ProviderUnavailable):
+                raise
+            except Exception as exc:
+                raise ProviderUnavailable("SEC retrieval failed") from exc
+            if attempt:
+                raise error
+            delay = .3
+            if retry_after:
+                try:
+                    delay = float(retry_after)
+                except (TypeError, ValueError):
+                    try:
+                        date = parsedate_to_datetime(retry_after)
+                        if date.tzinfo is None:
+                            raise ValueError
+                        delay = (date - datetime.now(timezone.utc)).total_seconds()
+                    except (TypeError, ValueError, OverflowError):
+                        delay = .3
+                if not math.isfinite(delay):
+                    raise error
+                delay = max(0, delay)
+            # Long requested waits are not truncated into premature retries.
+            if time.monotonic() + delay + .3 >= deadline:
+                raise error
+            if delay:
+                time.sleep(delay)
+        raise ProviderUnavailable("SEC retrieval failed")
     finally:
         _SEC_LOCK.release()
 
@@ -83,6 +131,10 @@ class FilingMonitor:
         self.store = FactStore(path)
         self.financials = CompanyFinancials(path)
         self.theses = ThesisService(path)
+        from core.filing_retrieval import RetrievalService
+        from core.filing_sources import FilingSources
+        self.retrieval = RetrievalService(path)
+        self.sources = FilingSources(path)
 
     def _schema(self, db):
         db.executescript("""
@@ -96,10 +148,19 @@ class FilingMonitor:
                 PRIMARY KEY(owner,id), UNIQUE(owner,entity_id,thesis_id));
         """)
 
-    def _import(self, owner, document, as_of):
+    def _import(self, owner, document, as_of, *, _retrieved=None, _read_only=False, _source_config=None):
         from core.filing_service import Document, load_document
         cutoff = _time(as_of)
-        parsed = load_document(Document.model_validate(document))
+        model = Document.model_validate(document)
+        receipt = None
+        if model.url:
+            if not model.entity_id:
+                raise ValueError("Monitored URL imports require an explicit entity_id")
+            body, receipt = _retrieved or self.retrieval.retrieve(owner, model.entity_id, [model.url])
+            parsed = load_document(model, _body=body, _retrieved_at=_time(receipt['retrieved_at']))
+        else:
+            parsed = load_document(model)
+            body = base64.b64decode(model.content_base64, validate=True)
         snapshot = parsed.snapshot
         if snapshot.published_at and snapshot.published_at > cutoff:
             raise InsufficientEvidence("disclosure was not available by the cutoff")
@@ -107,6 +168,13 @@ class FilingMonitor:
                  and f.period_end <= cutoff.date()]
         if not facts:
             raise InsufficientEvidence("no source facts available by cutoff")
+        if receipt is None:
+            archive_id = self.retrieval.archive(owner, parsed.entity_id, body, model.source_url,
+                                                origin="uploaded_filing")
+            _, receipt = self.retrieval.read(owner, parsed.entity_id, archive_id)
+            receipt = {**receipt, "stale": False, "network_verified": False}
+        else:
+            receipt = {**receipt, "network_verified": True}
         # An unchanged accession remains one import even if the containing live
         # companyfacts JSON changes when unrelated new filings are published.
         signature = sorted((_body({k: f.model_dump(mode="json")[k] for k in (
@@ -115,16 +183,26 @@ class FilingMonitor:
         key = _hash([parsed.entity_id, snapshot.document_id or snapshot.content_hash, signature])
         result = {"id": key, "entity_id": parsed.entity_id, "snapshot": snapshot.model_dump(mode="json"),
                   "parser": parsed.parser, "fact_ids": [f.id for f in facts], "created_at": _now(),
-                  "warnings": list(parsed.warnings)}
+                  "warnings": list(parsed.warnings), "source_receipt": receipt}
         with self.store._connection() as db:
             self._schema(db)
+            if _source_config is not None:
+                self.sources._schema(db)
             db.execute("BEGIN IMMEDIATE")
+            if _source_config is not None:
+                self.sources.guard_in(db, owner, parsed.entity_id, _source_config,
+                                      hashlib.sha256(body).hexdigest(), read_only=_read_only)
             old = db.execute("SELECT * FROM desk_imports WHERE owner=? AND id=?", (owner, key)).fetchone()
             if old:
                 saved = json.loads(old["payload"])
                 if _hash(saved) != old["checksum"]:
                     raise FactStoreError("invalid saved filing import")
-                return {**saved, "duplicate": True}
+                # The retained receipt binds the bytes that produced these fact
+                # IDs. A later check of a changing companyfacts response is a
+                # separate observation, not a replacement for that provenance.
+                return {**saved, "duplicate": True, "retrieval_check_receipt": receipt}
+            if _read_only:
+                raise InsufficientEvidence("Saved bytes have no accepted import for this accession, selection and cutoff; cached replay cannot create new facts")
             if db.execute("SELECT count(*) FROM desk_imports WHERE owner=?", (owner,)).fetchone()[0] >= 500:
                 raise ValueError("filing import limit reached (500 per owner)")
             old_snapshot = db.execute("SELECT * FROM fact_snapshots WHERE owner=? AND id=?", (owner, snapshot.id)).fetchone()
@@ -200,7 +278,7 @@ class FilingMonitor:
         for index, document in enumerate(documents):
             try:
                 imports.append(self._import(owner, document, as_of))
-            except (ValueError, InsufficientEvidence) as exc:
+            except (ValueError, FactContractError) as exc:
                 failures.append({"index": index, "reason": str(exc)[:500]})
         if not imports:
             raise InsufficientEvidence("no supported facts extracted from supplied filings", {"failures": failures})
@@ -209,7 +287,85 @@ class FilingMonitor:
         return {"imports": imports, "failures": failures, "updated_fact_ids": [fid for item in imports if not item["duplicate"] for fid in item["fact_ids"]],
                 "thesis_updates": updates, "warnings": ["Extraction remains unverified; inspect source locations and coverage."]}
 
-    def sync_company_filings(self, owner, entity_id, as_of, max_filings=8):
+    def configure_filing_sources(self, owner, entity_id, documents):
+        return self.sources.configure(owner, entity_id, documents)
+
+    def get_filing_source_status(self, owner, entity_id):
+        return self.sources.status(owner, entity_id)
+
+    def get_filing_original(self, owner, entity_id, archive_id):
+        """Read verified archive metadata; byte export is local to avoid oversized MCP replies."""
+        try:
+            body, metadata = self.retrieval.read(owner, entity_id, archive_id)
+        except KeyError:
+            raise InsufficientEvidence("Filing original not found") from None
+        return {**metadata, "byte_count": len(body), "hash_verified": True,
+                "warnings": ["Retained bytes establish what was parsed, not the accuracy of the issuer's accounts."]}
+
+    def sync_company_filings(self, owner, entity_id, as_of, max_filings=8,
+                             allow_cached=False, max_cache_age_hours=24):
+        owner = _text(owner, "owner")
+        _time(as_of)
+        if not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.-]{1,80})", entity_id):
+            raise ValueError("use US:10-digit-CIK or IN:issuer-ID")
+        if type(max_filings) is not int or not 1 <= max_filings <= 12:
+            raise ValueError("max_filings must be 1 to 12")
+        if type(allow_cached) is not bool or type(max_cache_age_hours) is not int or not 1 <= max_cache_age_hours <= 8760:
+            raise ValueError("allow_cached must be boolean and max_cache_age_hours from 1 to 8760")
+        documents = self.sources.documents(owner, entity_id)
+        deadline = time.monotonic() + 180
+        attempts, imports, gaps = [], [], []
+        primary = None
+        if entity_id.startswith("US:"):
+            try:
+                primary = self._sync_sec(owner, entity_id, as_of, max_filings)
+                attempts.append({"provider": "SEC", "outcome": "live_checked"})
+            except (FactContractError, ValueError, KeyError, TypeError, RuntimeError) as exc:
+                attempts.append({"provider": "SEC", "outcome": "unavailable",
+                                 "code": getattr(exc, "code", "provider_unavailable")})
+        if primary:
+            imports.extend(primary['imports'])
+            gaps.extend(primary['discovery']['gaps'])
+        # Independent configured documents are all evaluated. A successful HTTP
+        # response containing an error page or wrong issuer cannot stop fallback.
+        for doc in documents:
+            if time.monotonic() >= deadline:
+                gaps.append({"url": doc['url'], "reason": "sync deadline exceeded"})
+                break
+            try:
+                fetched = self.retrieval.retrieve(owner, entity_id, [doc['url']],
+                    allow_stale=allow_cached, max_age_hours=max_cache_age_hours, deadline=deadline)
+                item = self._import(owner, doc, as_of, _retrieved=fetched, _read_only=fetched[1]['stale'], _source_config=doc)
+                imports.append(item)
+                attempts.append({"url": doc['url'], "outcome": "cached_only" if fetched[1]['stale'] else "live_checked",
+                                 "retrieval": fetched[1]})
+            except (FactContractError, ValueError, KeyError, TypeError) as exc:
+                attempts.append({"url": doc['url'], "outcome": "failed", "code": getattr(exc, "code", "invalid_document"),
+                                 "retrieval_attempts": getattr(exc, "attempts", [])})
+                gaps.append({"url": doc['url'], "reason": "Document unavailable, unsupported or identity/period evidence insufficient"})
+        live_imports = [i for i in imports if not i.get('retrieval_check_receipt', i.get('source_receipt', {})).get('stale')]
+        cached_imports = [i for i in imports if i.get('retrieval_check_receipt', i.get('source_receipt', {})).get('stale')]
+        status = "partial" if live_imports and (gaps or any(a['outcome'] in {'unavailable', 'failed', 'cached_only'} for a in attempts)) else "live_checked" if live_imports else "cached_only" if cached_imports else "failed"
+        check = {"entity_id": entity_id, "checked_at": _now(), "status": status, "attempts": attempts,
+                 "gaps": gaps, "coverage": "SEC_recent_and_configured_documents" if entity_id.startswith('US:') else "configured_documents_only"}
+        self.sources.record(owner, entity_id, check)
+        if not imports:
+            raise ProviderUnavailable("No supported live filing could be ingested. Inspect get_filing_source_status; configure reviewed issuer links or upload a report. Existing evidence was retained.")
+        # Cached replay cannot certify a new filing check or trigger a new thesis
+        # checkpoint. Existing cached imports remain readable during an outage.
+        updates = self._update_theses(owner, entity_id, as_of) if live_imports else []
+        warnings = ["Configured links cover only those documents; new report URLs are not discovered automatically.",
+                    "Check reported periods separately from retrieval time; source extraction remains unverified."]
+        if status != "live_checked":
+            warnings.append("Source coverage is degraded; a successful download does not mean every route is available.")
+        if cached_imports:
+            warnings.append("Saved copies were used during a live retrieval failure. Their original verification times were preserved.")
+        return {"imports": imports, "updated_fact_ids": [fid for i in live_imports if not i['duplicate'] for fid in i['fact_ids']],
+                "thesis_updates": updates, "source_check": check,
+                "discovery": {**(primary['discovery'] if primary else {"provider": "configured_sources", "entity_id": entity_id, "selected_accessions": []}),
+                              "status": status, "gaps": gaps, "attempts": attempts}, "warnings": warnings}
+
+    def _sync_sec(self, owner, entity_id, as_of, max_filings=8):
         owner = _text(owner, "owner")
         cutoff = _time(as_of)
         if not re.fullmatch(r"US:[0-9]{10}", entity_id):
@@ -218,7 +374,8 @@ class FilingMonitor:
             raise ValueError("max_filings must be 1 to 12")
         deadline = time.monotonic() + 180
         cik = entity_id[3:]
-        metadata = json.loads(_sec_get(f"/submissions/CIK{cik}.json"))
+        metadata_body = _sec_get(f"/submissions/CIK{cik}.json")
+        metadata = json.loads(metadata_body)
         if f"{int(metadata['cik']):010}" != cik:
             raise InsufficientEvidence("SEC issuer identity mismatch")
         recent = metadata.get("filings", {}).get("recent", {})
@@ -238,20 +395,26 @@ class FilingMonitor:
         company = json.loads(body)
         if f"{int(company['cik']):010}" != cik:
             raise InsufficientEvidence("SEC financial-data identity mismatch")
+        self.retrieval.archive(owner, entity_id, metadata_body, f"https://data.sec.gov/submissions/CIK{cik}.json")
+        url = f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"
+        archive_id = self.retrieval.archive(owner, entity_id, body, url)
+        _, receipt = self.retrieval.read(owner, entity_id, archive_id)
+        receipt.update(stale=False, network_verified=True, attempts=[{"url": url, "outcome": "success"}])
         imports, gaps = [], []
         for _, accession in reversed(selected):
-            if time.monotonic() >= deadline: raise ProviderUnavailable("filing sync deadline exceeded")
+            if time.monotonic() >= deadline:
+                gaps.append({"accession": accession, "reason": "Sync deadline exceeded; earlier imports were retained"})
+                break
             doc = {"market": "US", "entity_id": entity_id, "entity_name": company["entityName"],
-                   "accession": accession, "content_base64": base64.b64encode(body).decode(),
-                   "source_url": f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json"}
+                   "accession": accession, "url": url}
             try:
-                imports.append(self._import(owner, doc, as_of))
-            except InsufficientEvidence:
+                imports.append(self._import(owner, doc, as_of, _retrieved=(body, receipt)))
+            except (FactContractError, ValueError, FactStoreError):
                 gaps.append({"accession": accession, "reason": "Supported source-bound facts unavailable; no values guessed"})
         if not imports:
             raise InsufficientEvidence("no supported facts extracted from discovered filings")
         return {"imports": imports, "updated_fact_ids": [fid for item in imports if not item["duplicate"] for fid in item["fact_ids"]],
-                "thesis_updates": self._update_theses(owner, entity_id, as_of),
+                "thesis_updates": [],
                 "discovery": {"provider": "SEC", "entity_id": entity_id, "selected_accessions": [a for _, a in selected],
                               "gaps": gaps, "fetched_at": _now()},
                 "warnings": ["Recent submissions only; coverage is bounded. Filed-date availability is conservative, not intraday."]}
@@ -259,8 +422,10 @@ class FilingMonitor:
     def watch_company_filings(self, owner, entity_id, thesis_id, interval_minutes=60):
         owner = _text(owner, "owner")
         state = self.theses.get_thesis(owner, thesis_id)
-        if state["thesis"]["entity_id"] != entity_id or not re.fullmatch(r"US:[0-9]{10}", entity_id):
-            raise ValueError("watch must match an owned US issuer thesis")
+        if state["thesis"]["entity_id"] != entity_id or not re.fullmatch(r"(?:US:[0-9]{10}|IN:[A-Z0-9_.-]{1,80})", entity_id):
+            raise ValueError("watch must match an owned US or Indian issuer thesis")
+        if entity_id.startswith('IN:') and not self.sources.documents(owner, entity_id):
+            raise ValueError("Indian issuer watches require configured official report links")
         if type(interval_minutes) is not int or not 15 <= interval_minutes <= 10080:
             raise ValueError("interval_minutes must be from 15 to 10080")
         with self.store._connection() as db:
@@ -304,9 +469,10 @@ class FilingMonitor:
             try:
                 try:
                     update = self.sync_company_filings(owner, row['entity_id'], as_of)
-                    result = {'watch_id': row['id'], 'status': 'checked', 'checked_at': _now(), 'new_fact_count': len(update['updated_fact_ids']), 'thesis_updates': update['thesis_updates'], 'discovery': update['discovery']}
+                    source_status = update.get('discovery', {}).get('status', 'live_checked')
+                    result = {'watch_id': row['id'], 'status': 'checked' if source_status == 'live_checked' else 'degraded', 'checked_at': _now(), 'new_fact_count': len(update['updated_fact_ids']), 'thesis_updates': update['thesis_updates'], 'discovery': update['discovery']}
                 except Exception:
-                    result = {'watch_id': row['id'], 'status': 'failed', 'checked_at': _now(), 'error': 'Filing check failed; stored evidence and thesis history were preserved'}
+                    result = {'watch_id': row['id'], 'status': 'failed', 'checked_at': _now(), 'error': 'Filing check did not complete. Existing evidence was retained; inspect source status for any completed imports.'}
                 with self.store._connection() as db:
                     self._schema(db)
                     db.execute("BEGIN IMMEDIATE")

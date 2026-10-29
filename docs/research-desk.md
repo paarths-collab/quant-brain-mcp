@@ -30,7 +30,7 @@ Try the free synthetic journey with `python scripts/demo_research_desk.py`. It u
 
 ## Financials and comparisons
 
-Upload supported source-bound facts or filings, then query at an aware, nonfuture `as_of`. SEC companyfacts and inline XBRL support annual, 10-Q quarterly and YTD durations. Supported Indian PDF tables are annual only; quarter dates are not guessed. The selector normalizes monetary scales to currency ones, preserves source IDs, selects revisions available at the cutoff, and refuses ambiguous definitions, units or currencies. QoQ compares adjacent quarters; YoY compares aligned quarters. Missing or incompatible evidence is explicit.
+Upload supported source-bound facts or filings, then query at an aware, nonfuture `as_of`. SEC companyfacts and inline XBRL support annual, 10-Q quarterly and YTD durations. Supported Indian text PDF tables include annual statements and a bounded interim layout with explicit, aligned three-, six-, nine- and twelve-month or year headings and March fiscal-year ends. Ambiguous dates and layouts are refused; a year-to-date column is not treated as a quarter. An authenticated MCP run extracted the NSE TCS December 2025 statement after the operator confirmed its drawn rupee symbol with `currency_hint="INR"`; without the hint, currency is refused. The selector normalizes monetary scales to currency ones, preserves source IDs, selects revisions available at the cutoff, and refuses ambiguous definitions, units or currencies. QoQ compares adjacent quarters; YoY compares aligned quarters. Missing or incompatible evidence is explicit.
 
 TTM sums four contiguous additive flow quarters, never EPS, percentages or balance-sheet values. A standalone quarter can be derived from cumulative figures only when compatible evidence has the same source, declared document vintage, or content hash; differing vintages are not silently combined. Derived facts retain source IDs and are saved for thesis use. A gap prevents a TTM result.
 
@@ -42,9 +42,9 @@ DCF scenarios use caller-supplied assumptions and a sourced positive annual or T
 
 Record a management guidance range with its source and locator, then review matching reported actuals for the exact annual or quarterly target period. Missing, future or incompatible actuals remain unknown; the source and management attribution are assertions, not independently verified.
 
-## SEC watches
+## Filing sources and watches
 
-Set `QUANT_SEC_USER_AGENT` to an operator identification with full contact information before SEC access. `sync_company_filings` discovers recent SEC 10-K/10-Q filings for a US CIK: default eight, maximum twelve. Upload ingestion remains available for supported disclosures. Registration of a watch does not start a worker.
+Set `QUANT_SEC_USER_AGENT` to an operator identification with full contact information before SEC access. `sync_company_filings` discovers recent SEC 10-K/10-Q filings for a US CIK: default eight, maximum twelve. Configure up to four reviewed official document URLs per issuer with `configure_filing_sources`, including a known availability time and expected report-period end; `get_filing_source_status` shows source checks, periods and coverage. For US issuers, sync checks SEC discovery and the configured links; for Indian issuers, it checks the configured links. It does not discover new issuer URLs. Upload ingestion remains available for supported disclosures. Registration of a watch does not start a worker. See [filing reliability](filing-reliability.md) for cache behavior, retained originals and an offline failure/recovery demo.
 
 ```bash
 source .quant-brain/research-desk.env
@@ -52,4 +52,4 @@ export QUANT_SEC_USER_AGENT='Your organization contact@example.com'
 python scripts/monitor_filings.py --owner local-research --db .quant-brain/research.sqlite3 --interval 60
 ```
 
-Omit `--interval` for one poll. Up to 25 watches per owner are supported; a poll claims at most three with ten-minute leases. SEC HTTP requests have a 35-second total deadline plus one five-second read allowance. Results update thesis history and watch state; no Telegram or email is sent. SEC live access in this environment returned HTTP 403, so live access was not verified here. Fixture and protocol pipelines and uploaded-document parsing were exercised; provider failures remain explicit.
+Omit `--interval` for one poll. Up to 25 watches per owner are supported; a poll claims at most three with ten-minute leases. SEC HTTP requests have a 35-second total deadline plus one five-second read allowance. Results update thesis history and watch state; no Telegram or email is sent. The NSE TCS source was retrieved and parsed with operator-confirmed currency. The Apple Q4 FY2025 PDF was retrieved but its mixed-period layout was refused. SEC, Microsoft and Infosys live probes returned HTTP 403; those routes remain unverified here. Provider failures remain explicit.

@@ -6,6 +6,7 @@ import importlib
 import pytest
 
 EXPECTED_TOOLS = {
+    "configure_filing_sources", "get_filing_source_status", "get_filing_original",
     "get_company_financials", "ingest_company_filings", "sync_company_filings",
     "watch_company_filings", "poll_filing_watches", "list_filing_watches",
     "screen_companies", "compare_peers", "valuation_scenarios", "record_guidance", "review_guidance",
@@ -63,7 +64,7 @@ def _list_tools(server):
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
     assert names == EXPECTED_TOOLS
-    assert len(names) == 52
+    assert len(names) == 55
 
 
 def test_no_individual_indicator_tools_exposed(server):
@@ -74,6 +75,7 @@ def test_no_individual_indicator_tools_exposed(server):
         "get_fact", "get_run_evidence",
         "get_thesis",
         "get_company_financials",
+        "get_filing_source_status", "get_filing_original",
     }
     names = {tool.name for tool in _list_tools(server)}
     assert not any(name.startswith("get_") and name not in allowed_get_tools for name in names)

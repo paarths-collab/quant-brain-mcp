@@ -35,6 +35,8 @@ class Document(_Strict):
     accession: str | None = Field(default=None,max_length=30)
     pages: list[int] | None = Field(default=None,max_length=100)
     basis: Literal["consolidated","standalone"] | None = None
+    expected_period_end: date | None = None
+    currency_hint: Literal["INR", "USD"] | None = None
 
 
 class Selector(_Strict):
@@ -131,12 +133,16 @@ def _select(parsed: list[ParsedFiling | None], selector: Selector) -> FinancialF
     return sorted(candidates,key=lambda f:f.source_locator)[0]
 
 
-def load_document(document: Document, question: str = "") -> ParsedFiling:
+def load_document(document: Document, question: str = "", *, _body: bytes | None = None,
+                  _retrieved_at: datetime | None = None) -> ParsedFiling:
     if bool(document.content_base64)==bool(document.url): raise ValueError("supply exactly one of content_base64 or url")
     if document.url:
         if document.source_url and document.source_url!=document.url: raise ValueError("source_url must equal the downloaded URL")
-        from core.filing_fetch import fetch_filing
-        body=fetch_filing(document.url)
+        if _body is None:
+            from core.filing_fetch import fetch_filing
+            body=fetch_filing(document.url)
+        else:
+            body = _body
     else:
         try: body=base64.b64decode(document.content_base64,validate=True)
         except (ValueError,TypeError) as exc: raise ValueError("content_base64 is invalid") from exc
@@ -176,9 +182,15 @@ def load_document(document: Document, question: str = "") -> ParsedFiling:
     parsed=parse_filing(body,market=market,entity_id=entity_id,entity_name=entity_name,
         source_url=document.url or document.source_url,available_at=document.available_at,
         accession=accession,pages=document.pages,
-        source_kind="official_https_download" if document.url else "uploaded_filing",basis=requested_basis)
+        source_kind="official_https_download" if document.url else "uploaded_filing",basis=requested_basis,
+        retrieved_at=_retrieved_at,currency_hint=document.currency_hint)
     if not document.url:
         parsed.warnings.append("Uploaded bytes and source URL association were supplied by caller; official-origin authenticity was not checked")
+    if document.expected_period_end is not None:
+        if not parsed.facts or max(f.period_end for f in parsed.facts) != document.expected_period_end:
+            raise InsufficientEvidence("Report period does not match expected_period_end; refresh the selected report metadata")
+    if document.market == "US" and document.accession and not body.lstrip().startswith(b"{"):
+        parsed.warnings.append("Inline report accession was caller-selected; source bytes and expected period are retained for review")
     return parsed
 
 

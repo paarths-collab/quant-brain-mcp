@@ -141,22 +141,39 @@ with filings:
         source_url = st.text_input('Source URL')
         available = st.text_input('Available at (timezone required)', value=as_of)
         basis = st.selectbox('Filing basis', ['consolidated', 'standalone'])
+        currency_hint = st.selectbox('Confirm currency from report (optional)', [None, 'INR', 'USD'], format_func=lambda x: x or 'Read from document')
         submit = st.form_submit_button('Import filing')
     if submit and upload:
         def ingest():
             from core.filing_monitor import FilingMonitor
             if upload.size > 10_000_000: raise ValueError('filing too large')
-            doc = {'market': market, 'entity_id': filing_id, 'entity_name': name, 'content_base64': base64.b64encode(upload.getvalue()).decode(), 'source_url': source_url or None, 'available_at': available, 'basis': basis}
+            doc = {'market': market, 'entity_id': filing_id, 'entity_name': name, 'content_base64': base64.b64encode(upload.getvalue()).decode(), 'source_url': source_url or None, 'available_at': available, 'basis': basis, 'currency_hint': currency_hint}
             return FilingMonitor(DB).ingest_company_filings(OWNER, [doc], as_of)
         result = run(ingest)
         if result: st.session_state['filing_result'] = result; st.success('Filing processed.')
-    if entity and st.button('Fetch SEC filings'):
+    with st.expander('Configure official report sources'):
+        st.caption('Add up to four dated company reports. New report URLs need a configuration update. Changed document bytes require revised publication metadata.')
+        sources_json = st.text_area('Official report sources (JSON list)', value='[]', help='Each entry needs url, market, entity_id, entity_name, available_at, expected_period_end; optional accession, basis, pages and visually confirmed currency_hint.')
+        if entity and st.button('Save official report sources'):
+            from core.filing_monitor import FilingMonitor
+            result = run(lambda: FilingMonitor(DB).configure_filing_sources(OWNER, entity, json.loads(sources_json)))
+            if result: st.session_state['filing_result'] = result; st.success('Report sources saved.')
+    allow_cache = st.checkbox('Allow previously accepted saved copies during an outage', value=False)
+    if entity and st.button('Sync configured filing sources'):
         def sync():
             from core.filing_monitor import FilingMonitor
-            return FilingMonitor(DB).sync_company_filings(OWNER, entity, as_of)
+            return FilingMonitor(DB).sync_company_filings(OWNER, entity, as_of, allow_cached=allow_cache)
         result = run(sync)
-        if result: st.session_state['filing_result'] = result; st.success('Filing sync completed.')
-    st.caption('SEC fetch requires a US CIK entity ID and operator-configured QUANT_SEC_USER_AGENT. Fetching occurs only when requested.')
+        if result:
+            st.session_state['filing_result'] = result
+            status = result['source_check']['status']
+            if status == 'live_checked': st.success('Configured sources checked. Review reported periods and coverage.')
+            else: st.warning(f'Source check: {status}. Some live sources are unavailable; inspect the evidence below.')
+    if entity and st.button('Show source health and reported periods'):
+        from core.filing_monitor import FilingMonitor
+        result = run(lambda: FilingMonitor(DB).get_filing_source_status(OWNER, entity))
+        if result: st.session_state['filing_result'] = result
+    st.caption('US SEC discovery needs a CIK and QUANT_SEC_USER_AGENT. Indian issuers use configured reviewed report links. Cached checks do not create facts or thesis checkpoints.')
     show_result('filing_result')
 
 with thesis_tab:

@@ -11,7 +11,11 @@ from core.http_security import authenticated_owner, SecureMCPMiddleware
 from scripts.demo_research_desk import ASOF, ENTITY, scenarios, synthetic_documents
 
 TOOLS = {'get_company_financials','ingest_company_filings','sync_company_filings','watch_company_filings','poll_filing_watches','list_filing_watches','screen_companies','compare_peers','valuation_scenarios','record_guidance','review_guidance'}
+TOOLS |= {'configure_filing_sources','get_filing_source_status','get_filing_original'}
 ARGS = {
+ 'configure_filing_sources':dict(entity_id=ENTITY,documents=[]),
+ 'get_filing_source_status':dict(entity_id=ENTITY),
+ 'get_filing_original':dict(entity_id=ENTITY,archive_id='missing'),
  'get_company_financials':dict(entity_id=ENTITY,as_of=ASOF),
  'ingest_company_filings':dict(documents=[],as_of=ASOF),
  'sync_company_filings':dict(entity_id=ENTITY,as_of=ASOF),
@@ -57,7 +61,7 @@ def test_auth_gate_flag_registry_and_payload_bounds(tmp_path,monkeypatch):
     assert not TOOLS.intersection(ALLOWED_TOOLS)
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
     assert TOOLS <= names
-    assert len(names)==52
+    assert len(names)==55
 
 
 def journey(tool):
