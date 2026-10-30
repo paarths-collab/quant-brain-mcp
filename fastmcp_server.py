@@ -120,6 +120,10 @@ mcp = FastMCP(
 )
 
 
+# A prompt is guidance for any MCP-capable client; it does not execute tools.
+from core.dashboard_prompt import company_dashboard
+mcp.prompt(name='company_dashboard')(company_dashboard)
+
 _TOOL_SLOTS = threading.BoundedSemaphore(4)
 
 

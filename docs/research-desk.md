@@ -5,7 +5,7 @@ The Research Desk works with owner-scoped, sourced financial facts. It provides 
 ## Optional legacy interface
 
 The primary workflow uses the authenticated MCP server or CLI. See the
-[client guide](../mcp_universal_config.md). The Streamlit setup below is retained
+[client guide](clients/mcp-clients.md). The Streamlit setup below is retained
 for existing local installations; the proposed Next.js interface is deferred.
 
 ## Legacy local setup

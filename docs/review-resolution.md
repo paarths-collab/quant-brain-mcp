@@ -30,7 +30,10 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 
 ## Backend validation
 
-- Full local suite: **1,578 passed, three optional skips**. All 18 retained real
+- Current MCP-focused local suite: **1,563 passed, 21 optional checks skipped**.
+  The deferred Next.js code and launcher tests are excluded. All 43 tracked
+  Markdown files have valid relative links.
+- Earlier backend baseline: **1,578 passed, three optional skips**. All 18 retained real
   filing checks were enabled. The skips require PostgreSQL or opt-in live market data.
 - Fresh installation from the hash-pinned desk lock: **292 passed**, dependency
   consistency passed, and the research/thesis/reliability/self-host demos passed.

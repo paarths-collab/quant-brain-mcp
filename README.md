@@ -4,8 +4,11 @@
 
 Connect Claude, GPT, Gemini or a local model through an MCP-capable client. The
 core server does not require a model account or inference SDK. See the
-[client connection guide](mcp_universal_config.md) and [self-host operations](docs/selfhost-operations.md).
+[client connection guide](docs/clients/mcp-clients.md) and [self-host operations](docs/selfhost-operations.md).
 The separate Codex background research workflow is optional and requires its own setup.
+
+Browse the [documentation index](docs/README.md) or [repository layout](docs/repository-layout.md)
+for the Python services, tools, tests, examples and operator scripts.
 
 | Workflow | Implemented capability |
 | --- | --- |
@@ -31,7 +34,13 @@ python fastmcp_server.py
 ```
 
 Connect a local client to the authenticated endpoint at `http://127.0.0.1:8000/mcp`,
-or use the canonical stdio launcher in the [client guide](mcp_universal_config.md).
+or use the canonical stdio launcher in the [client guide](docs/clients/mcp-clients.md).
+For a research view inside a model client, select the optional `company_dashboard`
+MCP prompt or use the [natural-language request guide](docs/claude-dashboard.md).
+The prompt returns instructions for using the existing tools; it does not run a
+web interface, fetch new sources or send a model request. Presentation depends
+on the client.
+
 Keep the generated configuration private. See [operator controls](docs/selfhost-operations.md)
 for storage, backups, source permissions and the separate filing worker.
 
