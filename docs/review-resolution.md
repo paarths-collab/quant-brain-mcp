@@ -30,7 +30,7 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 
 ## Backend validation
 
-- Current MCP-focused local suite: **1,563 passed, 21 optional checks skipped**.
+- Current MCP-focused local suite: **1,574 passed, 21 optional checks skipped**.
   The deferred Next.js code and launcher tests are excluded. All 46 tracked
   Markdown files have valid relative links.
 - Earlier backend baseline: **1,578 passed, three optional skips**. All 18 retained real
@@ -64,10 +64,25 @@ also passed. These synthetic workflows do not establish live SEC/NSE access.
 Live authenticated market checks passed for AAPL and TCS.NS: quotes, company
 profiles, momentum, trend, SMA backtests and historical risk calculations.
 Additional MSFT and INFY.NS checks passed for ATR/Bollinger volatility, RSI
-backtests and a minimum-volatility portfolio. Yahoo returned empty news lists for
-both extra symbols. The default maximum-Sharpe optimizer explicitly rejected the
+backtests and a minimum-volatility portfolio. The original news adapter reported
+empty lists for both extra symbols; direct diagnosis found HTTP 404 from Yahoo's
+ticker-news endpoint, silently converted to an empty list by yfinance. Yahoo's
+separate search route returned MSFT articles and no INFY.NS articles. The RSS
+route returned HTTP 429 and was not adopted as a fallback.
+The adapter now checks the bounded search route when needed, requires exact
+ticker associations and distinguishes available articles, no coverage and
+unavailable/invalid source responses. All 23 quote/news regression tests passed;
+the complete local suite passed 1,574 tests with 21 optional skips. A subsequent
+authenticated MCP check returned three MSFT articles and explicit `no_coverage`
+for INFY.NS. This search result describes current provider coverage, not the
+absence of real-world company news.
+The default maximum-Sharpe optimizer explicitly rejected the
 portfolio's estimated returns relative to its risk-free rate; switching objectives
-is a separate research choice. Live results describe that check, not guaranteed
+is a separate research choice. Its training sample (30 October 2024 to 25 March
+2026) estimated annualized arithmetic returns of approximately -6.60% for MSFT
+and -18.57% for INFY.NS, both below the installed optimizer's default 0% risk-free
+rate. That is a valid refusal on historical inputs, not a forecast or a failure
+of the successful volatility/backtest tools. Live results describe that check, not guaranteed
 future provider availability, quote freshness or investment performance.
 
 The [MCP-only deployment guide](deploy-mcp.md) covers a persistent Linux host,

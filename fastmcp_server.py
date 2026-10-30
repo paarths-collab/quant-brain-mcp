@@ -326,9 +326,10 @@ def get_news(ticker: str, limit: int = 8) -> dict:
     """Recent news headlines for a ticker via Yahoo Finance's news feed.
 
     Returns structured articles (title, publisher, url, published_at,
-    summary) for you to read and synthesize. Not a scraper -- uses Yahoo's
-    aggregated feed, so coverage is strongest for large-cap US and Indian
-    names.
+    summary). Empty or failed ticker feeds use a bounded Yahoo Search fallback
+    restricted to the exact ticker. Check status: ok, no_coverage or unavailable;
+    an empty list does not establish that a company has no news. Source attempts
+    and warnings disclose degraded coverage.
     """
     return serialize_output(get_ticker_news(ticker, limit=limit))
 

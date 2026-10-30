@@ -155,7 +155,7 @@ def test_news_respects_limit():
 def test_news_empty_coverage_is_empty_list_not_error():
     t = MagicMock()
     t.news = []
-    with patch("yfinance.Ticker", return_value=t):
+    with patch("yfinance.Ticker", return_value=t), patch("yfinance.Search", return_value=_search([])):
         result = get_ticker_news("OBSCURE.NS")
     assert result["articles"] == []
     assert "error" not in result
@@ -171,6 +171,83 @@ def test_news_malformed_item_skipped_not_fatal():
 
 
 def test_news_fetch_failure_is_clean_error():
-    with patch("yfinance.Ticker", side_effect=RuntimeError("network down")):
+    with patch("yfinance.Ticker", side_effect=RuntimeError("network down")), patch("yfinance.Search", side_effect=RuntimeError("offline")):
         result = get_ticker_news("AAPL")
     assert "error" in result
+
+
+def _search(news, response=None):
+    result = MagicMock()
+    result.news = news
+    result.response = {'news': news} if response is None else response
+    return result
+
+
+def test_empty_primary_falls_back_to_exact_symbol_search():
+    ticker = MagicMock(); ticker.news = []
+    news = [{'title': 'Synthetic headline', 'link': 'https://example.com/news', 'publisher': 'Example',
+             'providerPublishTime': 1750000000, 'relatedTickers': ['MSFT']}]
+    with patch('yfinance.Ticker', return_value=ticker), patch('yfinance.Search', return_value=_search(news)) as search:
+        result = get_ticker_news('MSFT', limit=3)
+    search.assert_called_once_with('MSFT', news_count=3, enable_fuzzy_query=False, timeout=10)
+    assert result['status'] == 'ok' and result['fallback_used'] is True
+    assert result['source_attempts'] == [{'source':'ticker_news','status':'empty'},{'source':'search','status':'ok'}]
+    assert result['articles'][0] == {'title':'Synthetic headline','url':'https://example.com/news',
+                                    'publisher':'Example','published_at':'2025-06-15T15:06:40Z','summary':None}
+
+
+def test_successful_primary_does_not_call_search():
+    ticker=MagicMock();ticker.news=[_fake_news_item()]
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search') as search:
+        result=get_ticker_news('MSFT')
+    assert result['status']=='ok' and result['fallback_used'] is False
+    search.assert_not_called()
+
+
+def test_search_content_shape_and_exact_ticker_filter():
+    ticker=MagicMock();ticker.news=[]
+    wrong={'title':'Wrong listing','relatedTickers':['INFY']}
+    matched={**_fake_news_item('Exact listing'), 'relatedTickers':['INFY.NS']}
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search([wrong,matched])):
+        result=get_ticker_news('INFY.NS')
+    assert result['status']=='ok' and [x['title'] for x in result['articles']]==['Exact listing']
+    assert any('other ticker' in warning for warning in result['warnings'])
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search([wrong])):
+        result=get_ticker_news('INFY.NS')
+    assert result['status']=='no_coverage' and result['articles']==[]
+
+
+def test_search_empty_is_no_coverage_but_provider_failure_is_unavailable():
+    ticker=MagicMock();ticker.news=[]
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search([])):
+        result=get_ticker_news('INFY.NS')
+    assert result['status']=='no_coverage' and 'error' not in result
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',side_effect=RuntimeError('secret /private/path')):
+        result=get_ticker_news('INFY.NS')
+    assert result['status']=='unavailable' and 'error' in result
+    assert 'secret' not in str(result) and '/private/path' not in str(result)
+
+
+@pytest.mark.parametrize('bad', [{}, {'news': None}, {'news': [],'finance':{'error':{'description':'failed'}}}, {'news': [],'finance':{'error':{}}}, {'news': [],'error':'failed'}])
+def test_malformed_or_error_search_response_is_unavailable(bad):
+    ticker=MagicMock();ticker.news=[]
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search([],bad)):
+        result=get_ticker_news('MSFT')
+    assert result['status']=='unavailable' and result['articles']==[]
+
+
+def test_malformed_search_items_are_not_misreported_as_empty_coverage():
+    ticker=MagicMock();ticker.news=[]
+    items=[None,{'title':'no ticker'},{'title':None,'relatedTickers':['MSFT']}]
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search(items)):
+        result=get_ticker_news('MSFT')
+    assert result['status']=='unavailable' and result['articles']==[]
+
+
+def test_truncated_search_without_matches_does_not_claim_complete_coverage():
+    ticker=MagicMock();ticker.news=[]
+    news=[{'title':'Other issuer','relatedTickers':['OTHER']} for _ in range(101)]
+    with patch('yfinance.Ticker',return_value=ticker), patch('yfinance.Search',return_value=_search(news)):
+        result=get_ticker_news('MSFT')
+    assert result['status']=='unavailable' and result['articles']==[]
+    assert any('truncated' in warning for warning in result['warnings'])

@@ -179,6 +179,12 @@ Recent headlines via Yahoo Finance's aggregated feed (not a scraper).
 | `limit` | `int` | default 8, max 25 |
 
 Returns `articles[]` with `title`, `publisher`, `url`, `published_at`, `summary`.
+If the ticker feed is empty or fails, a bounded Yahoo Search request checks for
+articles explicitly associated with the same symbol. It does not substitute an
+ADR or another listing. `status` distinguishes `ok`, `no_coverage` and
+`unavailable`; inspect `fallback_used`, `source_attempts` and `warnings`.
+Provider failure includes an `error` and means coverage is unknown. An empty
+article list alone is not proof that a company has no news.
 
 ### `build_trade_plan`
 
