@@ -1,6 +1,0 @@
-.next/
-out/
-*.tsbuildinfo
-.env*
-!.env.example
-next-env.d.ts

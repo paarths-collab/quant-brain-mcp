@@ -11,41 +11,34 @@ The separate Codex background research workflow is optional and requires its own
 | --- | --- |
 | Financials | Stored quarterly and annual facts, aligned QoQ/YoY comparisons, conservative TTM derivations and point-in-time revisions |
 | Filing updates | Supported document ingestion, SEC discovery adapter and a local polling worker that reevaluates saved theses |
-| Company dashboard | Financials, filing imports, thesis history, screening, peers, valuation and guidance in one interface |
 | Screening | Explicit pass/fail/unknown criteria, financial ratios, source references and currency/period checks |
 | Valuation | User-defined DCF scenarios, FCFF/FCFE distinction and bounded reverse-DCF implied growth |
 | Guidance | Immutable sourced guidance ranges compared with matching reported actuals |
 
-### Run the research desk
+### Run the MCP research server
 
-The primary web interface is a clean Next.js workspace. Use Python 3.12 and
-Node.js 22 or later; no model account, broker or hosted database is required:
+Use Python 3.12. The core research tools need no model account, broker or hosted
+database. Models access them through an MCP-capable client:
 
 ```bash
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m pip install --require-hashes -r requirements_filing.lock
-.venv/bin/python scripts/setup_research_desk.py
-npm ci --prefix web
-.venv/bin/python scripts/start_research_web.py
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install --require-hashes -r requirements_filing.lock
+python scripts/setup_research_desk.py
+source .quant-brain/research-desk.env
+python fastmcp_server.py
 ```
 
-Open **http://127.0.0.1:3000**. The launcher connects to the authenticated MCP
-server, starts it locally if needed, and keeps its token out of the browser.
-The workspace includes company financials and source evidence, filing imports,
-thesis checks, explainable screening, peers, valuation scenarios and guidance.
-See the [Next.js workspace guide](docs/nextjs-workspace.md) for setup and limits.
+Connect a local client to the authenticated endpoint at `http://127.0.0.1:8000/mcp`,
+or use the canonical stdio launcher in the [client guide](mcp_universal_config.md).
+Keep the generated configuration private. See [operator controls](docs/selfhost-operations.md)
+for storage, backups, source permissions and the separate filing worker.
 
-Choose **Explore demo** for an invented, clearly labelled walkthrough with writes
-disabled. Real data is never silently replaced with sample figures. The interface
-is single-user and local-only; dashboard login/OAuth and public hosting are not
-included. Existing facts are preserved: this interface does not add automatic
-restatement reconciliation, split adjustment or migration of older imports.
-
-The [research desk guide](docs/research-desk.md) documents the underlying workflows
-and the optional legacy Streamlit interface. The synthetic CLI journey remains
-available with `python scripts/demo_research_desk.py` after installing its documented
-Python dependencies.
+The Next.js dashboard is deferred and excluded from this change. The existing
+Streamlit interfaces remain optional legacy entry points. The [research desk guide](docs/research-desk.md)
+describes their setup and the underlying MCP workflows. For an offline CLI journey,
+install the documented desk profile and run `python scripts/demo_research_desk.py`.
 
 Each self-hosting user supplies their own SEC contact locally. SEC setup is optional:
 run `python scripts/setup_research_desk.py --configure-sec`, then source the generated
@@ -139,7 +132,7 @@ planned; they are not activated by installing the current release.
 | Web access | Live web search; bounded official HTML/PDF retrieval; browser control disabled | Isolated browser worker, OCR and broader sources |
 | Verification | Schema checks, model audit, SDK tool traces, retrieved source excerpts/hashes and explicit quality gaps | Per-claim evidence matching and independently reproducible calculations |
 | Memory | Saved jobs/reports, thesis checkpoints and scheduled local SEC watches | Wider disclosure sources, external notifications and historical replay |
-| Operation | Local Next.js workspace, legacy Streamlit and CLI; separate extended MCP services | Resumable jobs and provider plugins |
+| Operation | Authenticated MCP and CLI, optional legacy Streamlit; separate extended MCP services | Resumable jobs and provider plugins |
 
 See the [target architecture](docs/architecture.md#target-global-research-architecture)
 and [delivery roadmap](docs/global-research-roadmap.md).

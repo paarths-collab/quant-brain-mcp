@@ -28,7 +28,7 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 | Worker and backup operations | Hardened service template with explicit writable paths. Backups stream bytes, default to 1 GiB, and support a bounded operator override with a distinct size refusal. Live systemd operation is not claimed by unit tests. |
 | Documentation drift | Current tool contracts/counts corrected, competitor self-scores removed, instructions shortened, and the walkthrough uses product-focused language. Historical validation counts remain labeled as historical. |
 
-## Backend validation before the Next.js addition
+## Backend validation
 
 - Full local suite: **1,578 passed, three optional skips**. All 18 retained real
   filing checks were enabled. The skips require PostgreSQL or opt-in live market data.
@@ -41,27 +41,10 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 - An existing upstream Pydantic settings warning remains. Public fixtures are
   synthetic; retained official sources and private configuration are not committed.
 
-## Next.js workspace validation
-
-The primary web interface now lives in `web/`. Its server-only bridge uses the
-existing authenticated MCP contract; financial calculations remain in Python.
-The README and [workspace guide](nextjs-workspace.md) document explicit installation
-and the local launcher. Legacy Streamlit entrypoints remain available.
-
-- Web suite: **17 passed**; Python launcher suite: **eight passed**.
-- TypeScript checks and the optimized Next.js build passed.
-- Browser checks covered stored Indian INR financials with negative earnings and
-  exact source values, plus isolated synthetic thesis creation/evaluation, screening,
-  peer comparison, DCF valuation and guidance-versus-actual review.
-- Desktop and narrow-screen layouts were checked. The browser demo labels invented
-  data and disables mutations; connected synthetic records also carry a warning.
-- Shared SEC pacing refreshes its grant clock after database work and fails closed
-  when a commit crosses the deadline; delayed-operation regressions cover both paths.
-- Authentication, same-origin/loopback guards, catalog pagination, credential/error
-  redaction and uncertain write outcomes are covered by automated checks.
-
-These interface checks do not establish universal filing coverage or live provider
-availability. The product limits below still apply.
+Shared SEC pacing refreshes its grant clock after database work and fails closed
+when a commit crosses the deadline; delayed-operation regressions cover both paths.
+The Next.js interface, launcher and frontend CI job are deferred and excluded from
+this change. MCP tools, financial calculations and source controls remain supported.
 
 ## Operational and product limits
 
