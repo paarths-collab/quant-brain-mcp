@@ -222,6 +222,9 @@ The research execution trace is separate from tool telemetry. It is saved with a
 
 ## Repository map
 
+See the [full repository layout](repository-layout.md) for tests, examples and
+operator commands, and the [documentation index](README.md) for workflow guides.
+
 ```text
 render_app.py              Outer authenticated ASGI app and server lifecycle
 fastmcp_server.py          66 public tools, health/metrics routes, bounded dispatch

@@ -1,6 +1,6 @@
 # Ask for a company dashboard
 
-Connect Quant Brain to an MCP-capable client using the [local connection guide](../mcp_universal_config.md). Claude can use the same MCP server as other supported clients; the client and model decide how to render the response. A client that supports MCP prompts can select `company_dashboard`, enter one to five comma-separated registered company names in `company_names` (or canonical issuer IDs in `entity_ids`), and optionally set `period_count` from 1 to 12 (default 8). Use one selection field at a time. The prompt itself makes no tool calls.
+Connect Quant Brain to an MCP-capable client using the [local connection guide](clients/mcp-clients.md). Claude can use the same MCP server as other supported clients; the client and model decide how to render the response. A client that supports MCP prompts can select `company_dashboard`, enter one to five comma-separated registered company names in `company_names` (or canonical issuer IDs in `entity_ids`), and optionally set `period_count` from 1 to 12 (default 8). Use one selection field at a time. The prompt itself makes no tool calls.
 
 If your client does not expose MCP prompts, ask it naturally after connecting Quant Brain. For example:
 

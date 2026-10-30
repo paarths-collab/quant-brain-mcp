@@ -73,5 +73,5 @@ OAuth or another authentication scheme, in which case an appropriately secured
 gateway is needed. Check the actual client's HTTP and header support before
 choosing this route.
 
-See [self-host operations](docs/selfhost-operations.md) for worker and backup
-procedures, and [the tool reference](docs/tools.md) for the catalog.
+See [self-host operations](../selfhost-operations.md) for worker and backup
+procedures, and [the tool reference](../tools.md) for the catalog.
