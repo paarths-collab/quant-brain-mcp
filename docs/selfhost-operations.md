@@ -101,3 +101,18 @@ list/get responses. This is an explicit operator action, not an MCP tool:
 .venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research watch WATCH_ID
 .venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research thesis THESIS_ID
 ```
+
+Parser 3.3 refuses number cells whose sign or bracket is printed apart from the
+digits (such as `($ 10 )` or `10 )`), reads leading-dot values such as `.52`
+correctly, and refuses interim columns headed "Year to date" or other unrecognised
+period wording. Facts saved by older parsers can fail validation, which makes fact
+listing for that owner fail closed. List them, then move them to a quarantine
+table (rows are kept, not deleted) and re-import the affected filings:
+
+```bash
+.venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research check-facts
+.venv/bin/python scripts/manage_research.py --db "$QUANT_RESEARCH_DB" --owner local-research quarantine-facts
+```
+
+Facts from older parsers that still pass validation are not rewritten. Re-import
+filings ingested before parser 3.3 if they contained split-sign or leading-dot cells.

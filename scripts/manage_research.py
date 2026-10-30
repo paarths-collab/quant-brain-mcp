@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Explicit local deletion of an owned watch or thesis; never invoked by MCP."""
+"""Explicit local maintenance, never invoked by MCP: remove an owned watch or thesis,
+or list/quarantine stored facts that no longer pass validation."""
 import argparse
 import json
 import sys
@@ -35,13 +36,25 @@ def remove_record(path,owner,kind,record_id):
         return removed
 
 
+def fact_maintenance(path,owner,kind):
+    path=Path(path)
+    if not path.is_file() or path.is_symlink(): raise ValueError('Existing local database required')
+    store=FactStore(path)
+    if kind=='check-facts': return {'invalid_facts':store.invalid_facts(owner)}
+    return {'quarantined':store.quarantine_invalid_facts(owner)}
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--db',required=True)
     parser.add_argument('--owner',required=True)
-    parser.add_argument('kind',choices=('watch','thesis'))
-    parser.add_argument('record_id')
+    parser.add_argument('kind',choices=('watch','thesis','check-facts','quarantine-facts'))
+    parser.add_argument('record_id',nargs='?')
     args=parser.parse_args()
+    if args.kind in ('check-facts','quarantine-facts'):
+        try: print(json.dumps(fact_maintenance(args.db,args.owner,args.kind)));return 0
+        except (ValueError,OSError):
+            print('Fact maintenance refused: an existing local database and owner are required.',file=sys.stderr);return 1
     try: print(json.dumps(remove_record(args.db,args.owner,args.kind,args.record_id)));return 0
     except (ValueError,OSError):
         print('Removal refused: check ownership, record ID and active worker leases.',file=sys.stderr);return 1

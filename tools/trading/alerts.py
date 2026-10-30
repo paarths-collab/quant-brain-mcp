@@ -17,6 +17,7 @@ import math
 import logging
 from datetime import datetime, timezone
 
+from core.symbols import UNSUPPORTED_ASSET_CLASS, is_crypto_symbol
 from core.telemetry import _normalize_dsn
 from tools.trading.quotes import get_quotes
 
@@ -206,6 +207,13 @@ def _do_check(owner_id) -> dict:
             "as_of": datetime.now(timezone.utc).isoformat(),
         }
 
+    # Alerts saved before the equity-only guard existed are reported, not fetched.
+    unsupported = [a for a in active if is_crypto_symbol(a["ticker"])]
+    active = [a for a in active if not is_crypto_symbol(a["ticker"])]
+    unsupported_out = [{"alert_id": a["id"], "ticker": a["ticker"], "code": UNSUPPORTED_ASSET_CLASS} for a in unsupported]
+    if not active:
+        return {"triggered": [], "still_watching": 0, "unsupported": unsupported_out,
+                "as_of": datetime.now(timezone.utc).isoformat()}
     tickers = sorted({a["ticker"] for a in active})
     quote_result = get_quotes(tickers)
     quotes = quote_result.get("quotes", {})
@@ -245,5 +253,6 @@ def _do_check(owner_id) -> dict:
     return {
         "triggered": triggered,
         "still_watching": still_watching,
+        "unsupported": unsupported_out,
         "as_of": quote_result.get("as_of"),
     }

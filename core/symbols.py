@@ -9,6 +9,7 @@ _CRYPTO_BASES = {
     "BTC", "XBT", "ETH", "ETHEREUM", "BITCOIN", "SOL", "XRP", "DOGE", "ADA",
     "BNB", "LTC", "BCH", "DOT", "AVAX", "LINK", "SHIB", "USDT", "USDC",
 }
+_CRYPTO_FUTURES = {"BTC", "ETH", "MBT", "MET", "XRP", "SOL"}
 _BARE_CRYPTO_NAMES = {"BTC", "XBT", "ETH", "BITCOIN", "ETHEREUM", "USDT", "USDC"}
 _QUOTES = "(?:USD|USDT|USDC|EUR|GBP|INR|JPY|BTC|ETH)"
 _MESSAGE = (
@@ -26,6 +27,11 @@ def is_crypto_symbol(value: object) -> bool:
     # Exchange-prefixed pairs and the .NS fallback must not bypass this check.
     symbol = symbol.rsplit(":", 1)[-1]
     symbol = re.sub(r"\.(?:NS|BO)$", "", symbol)
+    # Yahoo futures/FX forms (BTC=F, BTCUSD=X) and perpetual-swap suffixes.
+    futures = symbol.endswith("=F")
+    symbol = re.sub(r"(?:=F|=X|[-_.]?PERP|[-_]SWAP|\.P)$", "", symbol)
+    if futures and symbol in _CRYPTO_FUTURES:
+        return True
     if re.fullmatch(rf"[A-Z0-9]+[-/_]{_QUOTES}", symbol):
         return True
     # Symbols such as LINK and SOL also identify listed equities: only the
