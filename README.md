@@ -32,6 +32,12 @@ python fastmcp_server.py
 
 Connect a local client to the authenticated endpoint at `http://127.0.0.1:8000/mcp`,
 or use the canonical stdio launcher in the [client guide](mcp_universal_config.md).
+For a research view inside a model client, select the optional `company_dashboard`
+MCP prompt or use the [natural-language request guide](docs/claude-dashboard.md).
+The prompt returns instructions for using the existing tools; it does not run a
+web interface, fetch new sources or send a model request. Presentation depends
+on the client.
+
 Keep the generated configuration private. See [operator controls](docs/selfhost-operations.md)
 for storage, backups, source permissions and the separate filing worker.
 
