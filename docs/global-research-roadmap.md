@@ -1,25 +1,27 @@
 # Global market research roadmap
 
-Current delivery update (29 October 2026): the [Research Desk](research-desk.md)
-implements quarterly/TTM facts, a bounded SEC discovery/polling adapter, a company
-dashboard, explainable screens, peers/valuation scenarios and sourced guidance
-tracking. The public catalog now contains 52 tools. SEC live access returned
-HTTP 403 in this environment; uploaded-data and synthetic protocol workflows
-are verified separately. Broader source coverage and the global features below
-remain future work.
+Current delivery update (30 October 2026): the [Research Desk](research-desk.md)
+implements quarterly/TTM facts, bounded filing discovery, a company dashboard,
+screens, peers/valuation scenarios, sourced guidance and optional filing-watch
+polling. The public catalog contains 66 tools; internal research agents receive
+22, and the separate lightweight workbench server exposes three.
 
-Status: proposed future work, saved for later on 16 October 2026. This roadmap does not change the running application.
+[Thesis Watch](thesis-watch.md) saves immutable numeric assumptions and source-linked
+checkpoints. A separately configured local CLI worker can poll due filing watches;
+registration does not install or start a worker. Source access remains bounded by
+provider availability, source permissions and the configured adapters. NSE/BSE
+automated retrieval is disabled unless the operator explicitly enables it after
+confirming permission. Uploaded filings remain available without that setting.
 
-29 October update: [Thesis Watch](thesis-watch.md) implements immutable numeric
-assumptions, on-demand source-linked checkpoints and breach/recovery history.
-Automatic collection, scheduled monitoring, notifications and historical replay
-below remain planned. The current catalog has 41 public and 22 internal tools.
+The broader design below was proposed on 16 October 2026. It describes future
+work unless identified above as implemented; it does not change a running server.
+Notifications, global source coverage and historical decision replay remain future work.
 
 Build Quant Brain into an open-source research desk for India, the US, and other markets. Agents should investigate companies, inspect websites and filings, run calculations, challenge conclusions, and monitor subsequent changes. Every material conclusion should link to evidence and reproducible calculations.
 
 ## Current baseline
 
-The project exposes 34 outer MCP tools and 21 private read-only research tools. Its six research roles are lead, company researcher, quant analyst, skeptic, auditor, and synthesizer. Company and quant research can run in parallel; later review stages depend on those results. Separate research jobs currently execute one at a time.
+The project exposes 66 outer MCP tools and a 22-tool restricted internal catalog. Its six research roles are lead, company researcher, quant analyst, skeptic, auditor, and synthesizer. Company and quant research can run in parallel; later review stages depend on those results. Separate research jobs currently execute one at a time.
 
 The Codex runtime supports web search and restricted calculation tools. Browser control is disabled. Research jobs are NSE-only; individual market tools can use other provider-supported symbols. Evidence verification is model review, not independent proof of every claim. There is no broker live-feed integration or automated trading.
 

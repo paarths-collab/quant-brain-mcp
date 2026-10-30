@@ -196,3 +196,31 @@ def test_existing_database_without_runs_and_invalid_limits(tmp_path):
     for invalid in [0, -1, 1001, True, 1.5]:
         with pytest.raises(ValueError):
             list_runs(db, limit=invalid)
+
+
+@pytest.mark.parametrize('dates', [
+    ['01/11/2024', '01/12/2024', '01/13/2024'],
+    ['11/01/2024', '12/01/2024', '13/01/2024'],
+    ['01-11-2024', '01-12-2024'],
+    ['2024-01-11', '01/12/2024'],
+])
+def test_csv_never_guesses_numeric_month_day_order(dates):
+    csv = 'Date,Open,High,Low,Close,Volume\n' + '\n'.join(f'{date},10,12,9,11,100' for date in dates)
+    with pytest.raises(ValueError, match='ambiguous numeric dates are not guessed'):
+        read_prices_csv(io.StringIO(csv))
+
+
+def test_csv_explicit_formats_preserve_calendar_dates():
+    csv = 'Date,Open,High,Low,Close,Volume\n2024-01-11,10,12,9,11,100\n12-Jan-2024,11,13,10,12,100\n2024-01-13,12,14,11,13,100\n'
+    assert read_prices_csv(io.StringIO(csv)).index.tolist() == list(pd.date_range('2024-01-11', periods=3))
+
+
+@pytest.mark.parametrize('symbol', ['BTC-USD', 'ETH/USDT', 'BTCUSD'])
+def test_workbench_refuses_crypto_in_dataframe_and_csv(symbol):
+    frame = demo_prices()
+    frame.attrs['symbol'] = symbol
+    with pytest.raises(ValueError, match='252'):
+        run_backtest(frame)
+    loaded = read_prices_csv(io.StringIO(frame.to_csv()), symbol=symbol)
+    with pytest.raises(ValueError, match='252'):
+        run_backtest(loaded)

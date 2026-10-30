@@ -131,7 +131,7 @@ def test_sector_pipeline_skips_ticker_whose_quant_analysis_hits_zero_variance():
     assert [(t["ticker"], t["stage"]) for t in failed] == [("BAD", "stock")]
     assert "zero variance" in failed[0]["error"]
     assert any(t["ticker"] == "GOOD" and t["status"] == "ok" for t in result["data_trace"])
-    assert result["verdict"] == "ACCUMULATE"
+    assert result["verdict"] == "MATCHING_HISTORICAL_SCREEN"
 
 
 def test_sector_pipeline_does_not_surface_fake_alpha_from_error_dict():
@@ -143,4 +143,4 @@ def test_sector_pipeline_does_not_surface_fake_alpha_from_error_dict():
     # The error dict never becomes a numeric alpha; the pipeline still completes.
     assert len(result["selected_stocks"]) == 2
     assert all(s["alpha"] is None and s["alpha_verdict"] is None for s in result["selected_stocks"])
-    assert result["verdict"] == "ACCUMULATE"
+    assert result["verdict"] == "MATCHING_HISTORICAL_SCREEN"

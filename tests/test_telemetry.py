@@ -15,6 +15,7 @@ from core.telemetry import Event, derive_session_id, instrument
 def _reset_writer(monkeypatch):
     """Each test gets a fresh, disabled writer unless it opts in."""
     monkeypatch.setattr(telemetry, "_writer", None)
+    monkeypatch.setenv("QUANT_TELEMETRY_ENABLED", "1")
     yield
     monkeypatch.setattr(telemetry, "_writer", None)
 
@@ -54,7 +55,14 @@ def test_instrument_soft_error_dict_counts_as_failure():
         result = instrument(soft_fail, "indicator")("BAD")
     assert result == {"error": "no data"}
     assert events[0].success is False
-    assert events[0].error == "no data"
+    assert events[0].error == "tool_error"
+
+
+def test_null_error_field_is_successful_status_not_a_failure():
+    events = []
+    with patch.object(telemetry, "record", events.append):
+        instrument(lambda: {"status": "completed", "error": None}, "research")()
+    assert events[0].success is True and events[0].error is None
 
 
 def test_instrument_exception_recorded_and_reraised():
@@ -66,7 +74,7 @@ def test_instrument_exception_recorded_and_reraised():
         with pytest.raises(ValueError, match="boom"):
             instrument(hard_fail, "indicator")("BAD")
     assert events[0].success is False
-    assert "boom" in events[0].error
+    assert events[0].error == "invalid_input"
 
 
 def test_instrument_survives_broken_record():
@@ -78,30 +86,18 @@ def test_instrument_survives_broken_record():
 
 
 def test_derive_session_id_without_context_is_unknown():
-    assert derive_session_id(None) == "unknown"
+    assert derive_session_id(None) == "untracked"
 
     def exploding_context():
         raise LookupError("no active request")
 
-    assert derive_session_id(exploding_context) == "unknown"
+    assert derive_session_id(exploding_context) == "untracked"
 
 
-def test_derive_session_id_prefers_header_then_fingerprint():
-    request = MagicMock()
-    request.headers = {"mcp-session-id": "abc123"}
-    ctx = MagicMock()
-    ctx.request_context.request = request
-    assert derive_session_id(lambda: ctx) == "abc123"
-
-    request2 = MagicMock()
-    request2.headers = {"user-agent": "claude/1.0"}
-    request2.client.host = "10.0.0.5"
-    ctx2 = MagicMock()
-    ctx2.request_context.request = request2
-    fp = derive_session_id(lambda: ctx2)
-    assert fp.startswith("fp_") and len(fp) == 19
-    # Deterministic for the same client.
-    assert derive_session_id(lambda: ctx2) == fp
+def test_session_derivation_never_reads_request_identity():
+    context = MagicMock(side_effect=AssertionError("Request context must never be read"))
+    assert derive_session_id(context) == "untracked"
+    context.assert_not_called()
 
 
 def test_record_is_noop_without_database_url(monkeypatch):
@@ -122,3 +118,44 @@ def test_record_queue_full_drops_silently(monkeypatch):
     telemetry.record(Event("b", "indicator", "s", 1.0, True, None))  # dropped
     assert writer.queue.qsize() == 1
     assert writer.dropped == 1
+
+
+def test_telemetry_is_disabled_without_explicit_opt_in(monkeypatch):
+    monkeypatch.delenv("QUANT_TELEMETRY_ENABLED", raising=False)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://configured-for-price-alerts")
+    with patch.object(telemetry, "record") as record:
+        instrument(_sample_tool, "indicator")("PRIVATE-TICKER")
+    record.assert_not_called()
+    writer = telemetry.TelemetryWriter("postgresql://configured", start_thread=False)
+    assert writer.enabled is False
+    assert telemetry.fetch_summary() is None
+
+
+def test_errors_and_supplied_sessions_cannot_leak_into_events():
+    secret = "secret-token /private/client/file user@example.org request-id-123"
+    def soft_fail(ticker):
+        return {"error": secret, "error_type": secret, "request_id": secret, "ticker": ticker}
+    events = []
+    with patch.object(telemetry, "record", events.append):
+        instrument(soft_fail, "indicator")("PRIVATE-TICKER")
+    assert events[0].error == "tool_error"
+    assert events[0].session_id == "untracked"
+    assert secret not in repr(events) and "PRIVATE-TICKER" not in repr(events)
+    event = Event("static_tool", "indicator", secret, 1.0, False, secret)
+    assert event.session_id == "untracked" and event.error == "tool_error"
+
+
+@pytest.mark.parametrize("error, expected", [
+    (ValueError("secret /private/path"), "invalid_input"),
+    (PermissionError("secret"), "permission_denied"),
+    (TimeoutError("private-host"), "timeout"),
+    (RuntimeError("private-user"), "internal_error"),
+])
+def test_exception_events_only_use_fixed_codes(error, expected):
+    def fail():
+        raise error
+    events = []
+    with patch.object(telemetry, "record", events.append):
+        with pytest.raises(type(error)):
+            instrument(fail, "indicator")()
+    assert events[0].error == expected

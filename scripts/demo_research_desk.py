@@ -65,7 +65,9 @@ def local(db):
     return dict(financials=views,screen=screen,peers=peers,valuation=valuation,thesis=thesis,guidance=guidance,filing_baseline=first,filing_update=update,filing_thesis=monitor.theses.get_thesis(owner,saved['thesis']['id']))
 
 
-async def remote(url, token):
+async def remote(url, token, *, allow_synthetic_writes=False):
+    if not allow_synthetic_writes:
+        raise ValueError('Remote synthetic writes require explicit opt-in')
     import httpx
     from mcp import ClientSession
     from mcp.client.streamable_http import streamable_http_client
@@ -93,24 +95,27 @@ async def remote(url, token):
                 peers = await call('compare_peers',{'entity_ids':[ENTITY],'metrics':['revenue','net_margin'],'as_of':ASOF,'currency':'USD'})
                 valuation = await call('valuation_scenarios',dict(entity_id=ENTITY,base_fact_id=ocf,shares_outstanding='10',net_debt='0',scenarios=scenarios(),as_of=ASOF,cash_flow_basis='fcff',ocf_proxy=True,market_cap='500'))
                 review = await call('review_guidance',{'entity_id':ENTITY,'as_of':ASOF})
-                watch = await call('watch_company_filings',{'entity_id':ENTITY,'thesis_id':tid})
-                watches = await call('list_filing_watches',{})
+                # Synthetic issuer IDs must never create jobs that later poll a real provider.
                 saved = await call('get_thesis',{'thesis_id':tid})
-                return dict(filing_baseline=first,filing_update=update,financials=financials,screen=screen,peers=peers,valuation=valuation,guidance=guidance,guidance_review=review,watch=watch,watches=watches,thesis=saved)
+                return dict(filing_baseline=first,filing_update=update,financials=financials,screen=screen,peers=peers,valuation=valuation,guidance=guidance,guidance_review=review,thesis=saved)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--db'); parser.add_argument('--url'); parser.add_argument('--output')
+    parser.add_argument('--allow-synthetic-writes', action='store_true', help='Explicitly allow persistent invented records on --url; use only a disposable demo database/owner')
     args = parser.parse_args()
     try:
         if args.url and args.db: raise ValueError('choose db or url')
         if args.output and Path(args.output).exists(): raise ValueError('output file already exists')
         if args.url:
+            if not args.allow_synthetic_writes:
+                print('Remote demo refused: --url writes invented records. Use an isolated demo owner and add --allow-synthetic-writes, or omit --url for a temporary local database.', file=sys.stderr)
+                return 1
             validate_url(args.url)
             token = os.environ.get('QUANT_CLIENT_TOKEN')
             if not token: raise ValueError('missing token')
-            result = asyncio.run(remote(args.url,token))
+            result = asyncio.run(remote(args.url,token,allow_synthetic_writes=True))
         elif args.db: result = local(args.db)
         else:
             with tempfile.TemporaryDirectory() as tmp: result = local(str(Path(tmp)/'research.sqlite3'))

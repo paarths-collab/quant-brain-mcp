@@ -244,32 +244,32 @@ def test_available_path_reports_available_with_unchanged_semantics():
     assert risk["reason"] is None
     assert risk["one_day_var_95_pct"] == f"{blended['one_day_var_95_pct']:.2f}%"
     assert risk["one_day_var_95_amount"] == round(abs(blended["one_day_var_95_pct"]) / 100 * 10000, 2)
-    assert risk["capital_plan"] in {"LUMP_SUM_ACCEPTABLE", "SIP_PREFERRED"}
+    assert risk["capital_plan"] == "NOT_PROVIDED_RESEARCH_ONLY"
     assert result["factor_exposure"] in {"SYSTEMATIC_BETA", "IDIOSYNCRATIC_ALPHA"}
-    assert "Capital plan:" in result["reasoning"]
+    assert "No capital deployment recommendation" in result["reasoning"]
     assert not any(f.startswith("Risk analysis unavailable") for f in risk["risk_flags"])
     assert set(blended["metric_coverage"]) == {"one_day_var_95_pct", "beta", "alpha_annualized", "r_squared"}
     assert blended["metric_coverage"]["one_day_var_95_pct"] == blended["tickers_used"]
 
 
-def test_sip_preferred_still_reachable_for_small_amount_with_high_var():
+def test_small_notional_high_var_does_not_generate_capital_advice():
     result = _run_with_intel([_entry()], _blended(var="-4.00"), amount=1000)
 
     risk = result["risk_assessment"]
     assert risk["status"] == "available"
     assert risk["one_day_var_95_pct"] == "-4.00%"
     assert risk["one_day_var_95_amount"] == 40.0
-    assert risk["capital_plan"] == "SIP_PREFERRED"
+    assert risk["capital_plan"] == "NOT_PROVIDED_RESEARCH_ONLY"
     assert any("Tail risk elevated" in f for f in risk["risk_flags"])
-    assert "Capital plan: SIP_PREFERRED" in result["reasoning"]
+    assert "No capital deployment recommendation" in result["reasoning"]
 
 
-def test_lump_sum_for_large_amount_or_low_var():
+def test_large_notional_or_low_var_does_not_generate_capital_advice():
     large = _run_with_intel([_entry()], _blended(var="-4.00"), amount=10000)
     low = _run_with_intel([_entry()], _blended(var="-1.00"), amount=1000)
 
-    assert large["risk_assessment"]["capital_plan"] == "LUMP_SUM_ACCEPTABLE"
-    assert low["risk_assessment"]["capital_plan"] == "LUMP_SUM_ACCEPTABLE"
+    assert large["risk_assessment"]["capital_plan"] == "NOT_PROVIDED_RESEARCH_ONLY"
+    assert low["risk_assessment"]["capital_plan"] == "NOT_PROVIDED_RESEARCH_ONLY"
 
 
 # --------------------------- (e) a confirmed zero stays zero ---------------------------
@@ -291,7 +291,7 @@ def test_confirmed_zero_var_is_blended_as_zero_and_counted():
     assert blended["metric_coverage"]["beta"] == ["AAA", "BBB"]
 
 
-def test_genuine_zero_var_stays_zero_and_lump_sum():
+def test_genuine_zero_var_stays_zero_without_capital_advice():
     result = _run_with_intel([_entry()], _blended(var="0.0", alpha_annualized=0.0))
 
     risk = result["risk_assessment"]
@@ -299,7 +299,7 @@ def test_genuine_zero_var_stays_zero_and_lump_sum():
     assert risk["reason"] is None
     assert risk["one_day_var_95_pct"] == "0.00%"
     assert risk["one_day_var_95_amount"] == 0.0
-    assert risk["capital_plan"] == "LUMP_SUM_ACCEPTABLE"
+    assert risk["capital_plan"] == "NOT_PROVIDED_RESEARCH_ONLY"
     assert result["factor_exposure"] == "SYSTEMATIC_BETA"
     assert "capital-at-risk on notional 10000 is 0.00" in result["reasoning"]
 
@@ -328,7 +328,7 @@ def test_chart_pack_does_not_plot_fake_zero_var_when_risk_unavailable():
             "capital_plan": UNAVAILABLE_PLAN,
             "risk_flags": [],
         },
-        "recommended_weights": {"AAA": 0.5, "BBB": 0.5},
+        "historical_weights": {"AAA": 0.5, "BBB": 0.5},
     }
     with patch.object(dash, "_prepare_price_frame", return_value=(price_df, {}, [])), patch.object(
         dash, "run_generate_optimized_verdict", return_value=verdict
@@ -443,7 +443,7 @@ def test_chart_pack_handles_mixed_none_and_float_var():
                 "portfolio_drawdown": "-3.00%",
             },
             "risk_assessment": {"one_day_var_95_pct": var},
-            "recommended_weights": {"AAA": 0.5, "BBB": 0.5},
+            "historical_weights": {"AAA": 0.5, "BBB": 0.5},
         }
 
     def fake_verdict(tickers, amount, optimize_type):

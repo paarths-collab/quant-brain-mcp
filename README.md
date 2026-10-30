@@ -1,41 +1,74 @@
 # Quant Brain MCP
 
-**A free local company research desk, with evidence-backed workflows through MCP.**
+**A model-independent local company research desk, with evidence-backed workflows through MCP.**
+
+Connect Claude, GPT, Gemini or a local model through an MCP-capable client. The
+core server does not require a model account or inference SDK. See the
+[client connection guide](mcp_universal_config.md) and [self-host operations](docs/selfhost-operations.md).
+The separate Codex background research workflow is optional and requires its own setup.
 
 | Workflow | Implemented capability |
 | --- | --- |
 | Financials | Stored quarterly and annual facts, aligned QoQ/YoY comparisons, conservative TTM derivations and point-in-time revisions |
 | Filing updates | Supported document ingestion, SEC discovery adapter and a local polling worker that reevaluates saved theses |
-| Company dashboard | Financials, filing imports, thesis history, screening, peers, valuation and guidance in one interface |
 | Screening | Explicit pass/fail/unknown criteria, financial ratios, source references and currency/period checks |
 | Valuation | User-defined DCF scenarios, FCFF/FCFE distinction and bounded reverse-DCF implied growth |
 | Guidance | Immutable sourced guidance ranges compared with matching reported actuals |
 
-### Run the research desk
+### Run the MCP research server
 
-Use Python 3.12. The standalone desk needs no model account, broker or hosted database:
+Use Python 3.12. The core research tools need no model account, broker or hosted
+database. Models access them through an MCP-capable client:
 
 ```bash
-python3.12 -m venv .desk-venv
-source .desk-venv/bin/activate
-python -m pip install -r requirements_desk.txt
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m pip install --require-hashes -r requirements_filing.lock
 python scripts/setup_research_desk.py
 source .quant-brain/research-desk.env
-python -m streamlit run research_dashboard.py --server.address 127.0.0.1
+python fastmcp_server.py
 ```
 
-Click **Load synthetic example** for a clearly labelled offline walkthrough. Or
-run `python scripts/demo_research_desk.py` for the full synthetic CLI journey.
-The [research desk guide](docs/research-desk.md) covers real inputs, MCP setup,
-scheduled filing checks and the exact coverage of each feature.
+Connect a local client to the authenticated endpoint at `http://127.0.0.1:8000/mcp`,
+or use the canonical stdio launcher in the [client guide](mcp_universal_config.md).
+Keep the generated configuration private. See [operator controls](docs/selfhost-operations.md)
+for storage, backups, source permissions and the separate filing worker.
 
-Automatic discovery currently targets recent US SEC filings. The SEC live check
-from this environment returned **HTTP 403**; discovery and retry behavior are
-tested with synthetic responses, and the actual ingestion-to-thesis pipeline
-passes over authenticated MCP. Live SEC access requires successful operator
-identification/access and is **not claimed verified** here. Indian PDF parsing
-remains annual-only; quarterly sourced fact bundles are supported. No paid
-competitor data is scraped or bundled.
+The Next.js dashboard is deferred and excluded from this change. The existing
+Streamlit interfaces remain optional legacy entry points. The [research desk guide](docs/research-desk.md)
+describes their setup and the underlying MCP workflows. For an offline CLI journey,
+install the documented desk profile and run `python scripts/demo_research_desk.py`.
+
+Each self-hosting user supplies their own SEC contact locally. SEC setup is optional:
+run `python scripts/setup_research_desk.py --configure-sec`, then source the generated
+`.quant-brain/research-sec.env` alongside `research-desk.env` before starting the
+dashboard, MCP or filing worker. No contact is bundled in the project or required
+for offline tools.
+
+US discovery targets recent SEC filings; reviewed official document URLs can also be
+configured for US or Indian issuers. These links cover only the documents supplied
+and do not themselves discover new issuer URLs. Configured official RSS/Atom feeds
+now discover supported new reports, including NSE integrated financial XBRL.
+The official issuer directory supplies searchable metadata; financial coverage
+requires successfully imported supported reports. Saved copies can be used explicitly when an
+eligible retrieval fails, with their age and degraded status shown. See [filing
+reliability](docs/filing-reliability.md) for setup and limits.
+Optional PDF repair, local password-based decryption, and review-only OCR are
+described in [PDF preprocessing](docs/document-processing.md).
+
+The NSE archive route passed a real TCS quarterly filing through authenticated MCP,
+including 12 extracted facts and retained-original verification. Its graphical
+rupee label requires explicit, warned INR confirmation. SEC, Microsoft and Infosys
+routes returned **HTTP 403** here. Apple report retrieval succeeded, but its mixed
+quarterly/annual PDF layout is refused; US structured filing support is separate.
+Coverage remains bounded to supported formats and configured documents.
+No paid competitor data is scraped or bundled.
+
+Automated NSE/BSE requests are now **disabled by default**. Upload permitted reports
+or configure exchange access only when separately authorized. The local dashboards
+are pinned to loopback; telemetry is opt-in. See the [review fixes and limits](docs/review-resolution.md)
+and [operator controls](docs/selfhost-operations.md).
 
 ### Saved assumptions and changes
 
@@ -60,11 +93,11 @@ are implemented; Telegram/email delivery and broader issuer discovery remain
 future work. Source extraction and caller-supplied facts remain unverified;
 "holding" means the selected numeric rules passed, not that an investment is safe.
 
-Start with the authenticated server and its 52 tools. Follow the
+Start with the authenticated server and its 66 tools. Follow the
 [local MCP setup](docs/getting-started.md#run-the-original-mcp-server-locally)
 to install dependencies, generate a private token and launch it. Then run
 `python smoke_test.py --live` from a second configured terminal to verify real
-quotes, company data, indicators, the SMA backtest and trade sizing through MCP.
+quotes, company data, indicators, the SMA backtest and historical risk scenarios through MCP.
 No dashboard, paid model or brokerage account is needed for that workflow.
 
 The original backtests now fill completed-bar signals at the next bar's open,
@@ -74,11 +107,11 @@ See [the original-server repair checks](docs/original-mcp-validation.md).
 ## Original MCP server
 
 Quant Brain combines 25 market tools with four research-job tools, five
-financial-fact tools, three filing tools, four thesis tools and eleven company-research tools
-(52 in total). Ask for a quote,
-run a backtest, size a hypothetical trade, or start an Indian-equity research job
+financial-fact tools, three filing tools, four thesis tools and twenty-five company-research tools
+(66 in total). Ask for a quote,
+run a backtest, inspect historical risk distances, or start an Indian-equity research job
 that coordinates Codex specialists and returns evidence, disagreements, and an
-execution trace. Claude reviews the report and explains its judgment to you.
+execution trace. An MCP-capable client can present the report using its chosen model.
 
 [![Tests](https://github.com/paarths-collab/quant-brain-mcp/actions/workflows/test.yml/badge.svg)](https://github.com/paarths-collab/quant-brain-mcp/actions/workflows/test.yml)
 [![Python 3.12](https://img.shields.io/badge/python-3.12-blue.svg)](requirements.txt)
@@ -99,7 +132,7 @@ planned; they are not activated by installing the current release.
 | Web access | Live web search; bounded official HTML/PDF retrieval; browser control disabled | Isolated browser worker, OCR and broader sources |
 | Verification | Schema checks, model audit, SDK tool traces, retrieved source excerpts/hashes and explicit quality gaps | Per-claim evidence matching and independently reproducible calculations |
 | Memory | Saved jobs/reports, thesis checkpoints and scheduled local SEC watches | Wider disclosure sources, external notifications and historical replay |
-| Operation | Local Streamlit workbench and CLI; separate extended MCP services | Resumable jobs and provider plugins |
+| Operation | Authenticated MCP and CLI, optional legacy Streamlit; separate extended MCP services | Resumable jobs and provider plugins |
 
 See the [target architecture](docs/architecture.md#target-global-research-architecture)
 and [delivery roadmap](docs/global-research-roadmap.md).
@@ -217,7 +250,7 @@ Example request supported by the current version:
 |---|---|
 | “Research TCS.NS and explain the strongest counterargument.” | Collects evidence, runs quant tools, challenges claims, and returns an audited report. |
 | “Compare RELIANCE.NS and INFY.NS over two years.” | Retrieves historical data and computes requested indicators or backtests. |
-| “Size a hypothetical long trade with ₹100,000 equity and 1% risk.” | Calculates entry, stop, shares, targets, and modeled loss with assumptions. |
+| “Show a historical risk scenario for ₹100,000 notional and a 1% budget.” | Reports swing/ATR reference distances and the caller-defined arithmetic budget, with dates and limitations. |
 | “Review this portfolio's historical risk.” | Fits allocation on training history and evaluates frozen weights on held-out observations. |
 | “Watch these prices.” | Stores owner-scoped alerts; an external scheduler/client must poll and deliver notifications. |
 
@@ -237,9 +270,9 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Area | Tools and capabilities |
 |---|---|
 | Research jobs | `start_research`, `get_research_status`, `get_research_report`, `cancel_research` |
-| Trading research | Quotes, news, trade sizing, watchlist scans, persistent price alerts |
+| Market research | Quotes, news, historical risk scenarios, watchlist scans, persistent price alerts |
 | Thesis Watch | `create_thesis`, `evaluate_thesis`, `get_thesis`, `list_theses`: source-linked assumption checks and change history |
-| Company research | Financial statements, filing ingestion/discovery/watches, explainable screens, peers, valuation scenarios and guidance tracking |
+| Company research | Financial statements, filing ingestion/discovery/watches, issuer catalogs and screens, PDF preprocessing, worker health, peers, valuation scenarios and guidance tracking |
 | Indicators | Six grouped tools exposing 38 curated indicators |
 | Portfolio | Seven optimization methods with chronological holdout evaluation |
 | Backtests | Seven rule-based strategy tools |
@@ -248,18 +281,25 @@ For direct calculations, Claude calls the market tools without starting agents.
 | Filing analysis | `inspect_filing` (read-only, also available internally) and `analyze_filings` (saved India/US document comparisons); [workflow and limits](docs/filing-workflow.md) |
 | Financial facts | Five typed-fact tools (`record_fact`, `get_fact`, `compare_periods`, `calculate_metric`, `get_run_evidence`) over caller-supplied, unverified facts; see the [fact contract](docs/fact-contract.md) |
 
-All **52 tool names, parameters, and response conventions** are documented in the
+All **66 tool names, parameters, and response conventions** are documented in the
 [tool reference](docs/tools.md). The internal research MCP exposes only 22
 read-only tools; alerts, charts, and research orchestration are excluded.
 
 ## Validation and limits
 
-The integrated Research Desk passed **1,303 tests**, with 21 optional integration
-skips. A clean standalone installation passed dependency checks and its demo;
-dashboard tests cover all six tabs and historical cutoff persistence. The new
-filing-to-thesis, screening, peer, valuation and guidance journey passed through
-the running authenticated MCP, and the original six-call live market smoke
-passed with 52 tools discovered. See the [release checks](docs/research-desk-validation.md).
+The current review-fix release passed **1,578 local tests**, with three optional
+skips, and **292 tests in a fresh hash-locked desk installation**. All 18 retained
+real India/US filing checks were enabled. Protocol, native PDF, source retention,
+privacy, units and dashboard exposure checks passed. See the
+[review resolution](docs/review-resolution.md) and [validation report](docs/research-desk-validation.md).
+
+The earlier 29 October reliability milestone added failure/recovery checks,
+retained-original verification, source revision guards and supported Indian interim
+extraction. At that revision, a real NSE TCS filing passed through the authenticated
+MCP with its then-current **55 tools**, and all
+**18 retained real India/US filing checks** passed. The offline fallback/outage/recovery
+demo runs in both installation profiles. See the [release checks](docs/research-desk-validation.md)
+and [filing reliability](docs/filing-reliability.md) for current results and limits.
 
 The earlier 29 October Thesis Watch release passed **1,268 tests**, with 21 optional
 integration skips, plus **24 thesis tests in the lean demo environment**.
@@ -291,8 +331,9 @@ revision's Linux checks.
   `model_review`.
 - **Backtests:** holdout performance is historical. Costs vary by tool; portfolio
   holdout results omit fees, slippage, taxes, and currency conversion.
-- **Trade plans:** sizing limits modeled loss at the displayed stop; gaps,
-  slippage, and execution conditions can produce larger actual losses.
+- **Risk scenarios:** historical reference distances and user-defined budgets
+  are not execution levels or loss limits. The public tool returns no share count
+  or order instruction; gaps, slippage and fees are not modeled by its distances.
 - **Scope:** research jobs currently accept NSE symbols. The broader market tools
   also support US and BSE symbols where their providers do. No automatic trading.
 
@@ -329,7 +370,7 @@ python workbench_cli.py demo --output-dir .quant-brain/demo
 
 For a local MCP client, launch `python workbench_mcp.py` as a **stdio** server.
 It exposes `demo_backtest`, `backtest_csv`, and `describe_data_sources` using the
-same calculation engine. See the [five-minute demo and client setup](docs/interview-demo.md)
+same calculation engine. See the [five-minute demo and client setup](docs/demo-walkthrough.md)
 and [free data sources and limitations](docs/free-data-sources.md).
 
 The workbench is a single-user research tool. Its backtests are historical

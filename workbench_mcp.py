@@ -12,6 +12,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 from mcp.server.fastmcp import FastMCP
+from core.tool_policy import annotations_for
+from core.symbols import require_equity_symbols
 
 from core.workbench import demo_prices, read_prices_csv, run_backtest
 
@@ -70,7 +72,7 @@ def _error(exc: Exception) -> dict[str, Any]:
     return {"error": "internal_error", "message": "Unable to run the backtest."}
 
 
-@mcp.tool()
+@mcp.tool(annotations=annotations_for("demo_backtest"))
 def demo_backtest(fast: int = 20, slow: int = 50, initial_cash: float = 100000.0, cost_bps: float = 10.0) -> dict[str, Any]:
     """Run a moving-average backtest on generated synthetic prices, not market data."""
     try:
@@ -81,7 +83,7 @@ def demo_backtest(fast: int = 20, slow: int = 50, initial_cash: float = 100000.0
         return _error(exc)
 
 
-@mcp.tool()
+@mcp.tool(annotations=annotations_for("backtest_csv"))
 def backtest_csv(csv_text: str, symbol: str | None = None, fast: int = 20, slow: int = 50,
                  initial_cash: float = 100000.0, cost_bps: float = 10.0) -> dict[str, Any]:
     """Backtest supplied CSV text. Maximum 2 MiB UTF-8 and 10,000 price rows; no file access."""
@@ -94,7 +96,9 @@ def backtest_csv(csv_text: str, symbol: str | None = None, fast: int = 20, slow:
                 raise ValueError("CSV exceeds the 10,000 price row limit.")
         except csv.Error as exc:
             raise ValueError("Invalid CSV text.") from exc
+        require_equity_symbols(symbol)
         prices = read_prices_csv(io.StringIO(csv_text), symbol=symbol)
+        require_equity_symbols(prices.attrs.get("symbol"))
         if len(prices) > MAX_ROWS:
             raise ValueError("CSV exceeds the 10,000 price row limit.")
         return _result(prices, fast, slow, initial_cash, cost_bps,
@@ -103,7 +107,7 @@ def backtest_csv(csv_text: str, symbol: str | None = None, fast: int = 20, slow:
         return _error(exc)
 
 
-@mcp.tool()
+@mcp.tool(annotations=annotations_for("describe_data_sources"))
 def describe_data_sources() -> dict[str, Any]:
     """Describe available and external data sources without making network requests."""
     return {"sources": [

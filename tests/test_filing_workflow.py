@@ -220,8 +220,10 @@ def test_failed_document_does_not_hide_other_comparisons(monkeypatch):
 
 def test_duplicate_json_keys_are_not_silently_accepted():
     body=sec_data().replace(b'"val": 120',b'"val": 120, "val": 999')
-    with pytest.raises(ValueError,match="duplicate JSON"):
-        inspect_filings([document(body)],[comparison()])
+    result=inspect_filings([document(body)],[comparison()])
+    assert result['facts']==[]
+    assert result['answers'][0]['status']=='refused'
+    assert any('malformed_filing' in warning for warning in result['report']['warnings'])
 
 
 def test_zero_is_preserved_but_percentage_change_refuses(monkeypatch):
@@ -285,7 +287,7 @@ def test_filing_tools_over_authenticated_mcp_http(tmp_path,monkeypatch):
     tokens={"alice":"a"*40,"bob":"b"*40}
     keys={owner:hashlib.sha256(token.encode()).hexdigest() for owner,token in tokens.items()}
     app=SecureMCPMiddleware(server.mcp.streamable_http_app(),keys=keys,requests_per_minute=200)
-    with TestClient(app) as client:
+    with TestClient(app, base_url="http://127.0.0.1") as client:
         counter=0
         def rpc(method,params,owner="alice"):
             nonlocal counter
@@ -330,7 +332,7 @@ def test_public_entrypoint_accepts_filing_upload_larger_than_one_mib(tmp_path,mo
     obj=json.loads(sec_data());obj["synthetic_padding"]="x"*900000
     d=document(json.dumps(obj).encode())
     headers={"Authorization":"Bearer "+token,"Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2025-03-26"}
-    with TestClient(create_app()) as client:
+    with TestClient(create_app(), base_url="http://127.0.0.1") as client:
         initialized=client.post("/mcp",headers=headers,json={"jsonrpc":"2.0","id":0,"method":"initialize",
             "params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"upload-test","version":"1"}}})
         assert initialized.status_code==200

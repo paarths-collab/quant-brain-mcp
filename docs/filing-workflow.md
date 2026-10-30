@@ -217,7 +217,7 @@ comparison convention. Planner method version 2 is saved with the selectors.
 
 ## Annual earnings checklist
 
-`review_filing_earnings` adds a defined non-financial company checklist with source-linked flags and explicit partial coverage. The local CLI supports `--earnings-review --company-type non_financial`. See [the use case and validation](trader-use-case.md). PDF parser 3.1 uses coordinate-based text extraction and supports day/month-first dates and numeric Indian date columns; money, EPS, basis and availability guards remain in force.
+`review_filing_earnings` adds a defined non-financial company checklist with source-linked flags and explicit partial coverage. The local CLI supports `--earnings-review --company-type non_financial`. See [the use case and validation](trader-use-case.md). PDF parser 3.2 uses coordinate-based text extraction and supports day/month-first dates and numeric Indian date columns; money, EPS, basis and availability guards remain in force.
 
 
 ## Revenue components and automatic reports
@@ -242,3 +242,12 @@ This is an annual filing evidence workflow for India and US equities. It support
 checking revenue/profit/cash conversion before further company research. It does
 not establish earnings surprises, recurring profit, trading signals or investment
 returns. Continuing/discontinued-operation warnings require analyst attention.
+
+Parser 3.2 preserves supported Unicode negative signs and refuses ambiguous signs.
+New fact/source identities identify the parser version. Existing facts are not
+rewritten: review older imports affected by ambiguous signs and reimport their
+retained originals. Changed values remain revision candidates; no automatic
+restatement reconciliation or split adjustment is performed. Caller currency and
+identity assumptions, along with extracted assurance qualifications, remain in
+the saved snapshot provenance. Cross-document EPS comparisons are refused when
+split/bonus consistency has not been independently established.

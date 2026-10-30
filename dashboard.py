@@ -13,6 +13,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+from core.dashboard_inputs import is_loopback_address
 from core.workbench import add_indicators, demo_prices, list_runs, load_run, read_prices_csv, run_backtest, save_run
 from workbench_cli import report_payload
 
@@ -22,6 +23,8 @@ SOURCES = ("Synthetic demo · offline", "Upload price CSV", "Yahoo history · op
 
 def fetch_yahoo(symbol: str, period: str) -> pd.DataFrame:
     """Fetch only after an explicit user request. Never substitute demo prices."""
+    from core.symbols import require_equity_symbols
+    require_equity_symbols(symbol)
     try:
         import yfinance as yf
     except ImportError as exc:
@@ -34,6 +37,7 @@ def fetch_yahoo(symbol: str, period: str) -> pd.DataFrame:
     frame.index = pd.DatetimeIndex(frame.index).tz_localize(None)
     frame.index.name = "Date"
     prices = read_prices_csv(io.StringIO(frame.to_csv()))
+    prices.attrs["symbol"] = symbol
     prices.attrs["source"] = f"Yahoo Finance via yfinance · {symbol} · adjusted daily OHLCV"
     return prices
 
@@ -67,7 +71,7 @@ def choose_data() -> tuple[pd.DataFrame, str]:
             with st.spinner(f"Fetching daily history for {symbol}…"):
                 st.session_state["live_prices"] = (request_key, fetch_yahoo(symbol, period))
         except Exception as exc:
-            st.error(f"Live history unavailable: {exc}")
+            st.error("Live history unavailable. Check the symbol, provider access and network connection.")
             st.info("Import a downloaded CSV, or explicitly switch to Synthetic demo.")
             st.stop()
     stored = st.session_state.get("live_prices")
@@ -85,6 +89,9 @@ def metric_value(value: object, suffix: str = "") -> str:
 
 def main() -> None:
     st.set_page_config(page_title="Quant Brain · Research Workbench", page_icon="◈", layout="wide")
+    if not is_loopback_address(st.get_option("server.address")):
+        st.error("This single-user dashboard requires a loopback bind. Restart with --server.address 127.0.0.1.")
+        st.stop()
     st.markdown("<style>.block-container{padding-top:2rem;padding-bottom:2rem} [data-testid=stMetric]{border:1px solid #d9e2e7;border-radius:10px;padding:1rem} [data-testid=stSidebar]{border-right:1px solid #d9e2e7}</style>", unsafe_allow_html=True)
     st.caption("QUANT BRAIN  /  LOCAL RESEARCH WORKBENCH")
     st.title("From prices to a reproducible experiment")
@@ -190,7 +197,7 @@ def main() -> None:
         st.subheader("Continue with primary evidence")
         st.write("Use these sources to obtain permitted data or cross-check a company. The dashboard does not scrape filings or claim live exchange connectivity.")
         st.markdown("- [NSE reports and historical downloads](https://www.nseindia.com/all-reports)\n- [NSE financial results](https://www.nseindia.com/companies-listing/corporate-filings-financial-results)\n- [NSE announcements](https://www.nseindia.com/companies-listing/corporate-filings-announcements)\n- [NSE MCP information](https://www.nseindia.com/nse-mcp)\n- [Screener.in · manual fundamental cross-check](https://www.screener.in/)")
-        st.caption("Respect each provider's terms and data rights. The separate MCP server includes financial-fact and filing tools; see docs/interview-demo.md for the broader project walkthrough.")
+        st.caption("Respect each provider's terms and data rights. The separate MCP server includes financial-fact and filing tools; see docs/demo-walkthrough.md for the broader project walkthrough.")
     st.divider()
     st.caption("Pandas + NumPy calculations · SQLite persistence · Streamlit interface · Research simulation only")
 

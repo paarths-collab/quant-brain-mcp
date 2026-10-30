@@ -1,6 +1,6 @@
 # Tool Reference
 
-The public MCP exposes **52 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and eleven company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
+The public MCP exposes **66 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and twenty-five company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
 
 For which agents use these tools, see the [agent and tool map](agents-and-tools.md).
 All six implemented roles share the same internal allowlist. The proposed browser,
@@ -11,6 +11,31 @@ See [Architecture](architecture.md) for the system boundaries and [Research runt
 
 Common parameter: `period` — history window. One of `1d` `5d` `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` `ytd` `max`. Default `2y` unless noted.
 
+
+
+## Discovery, catalog, document processing and operations
+
+These eleven additions use the current owner scope and require the research desk
+configuration. Feed discovery retains candidates for review; it does not prove
+that a document or extracted fact is correct. Catalog coverage includes registered
+companies only. Optional PDF processing dependencies and OCR must be installed
+locally; OCR output requires review and is not automatically saved as facts.
+
+| Tool | Purpose and key parameters |
+| --- | --- |
+| `configure_filing_feed` | Configure or disable an issuer's reviewed official RSS/Atom feed using `entity_id`, `entity_name`, `market`, `feed_url` and optional source settings. |
+| `list_filing_feeds` | List the owner's feeds, optionally filtered by `entity_id`. |
+| `discover_company_filings` | Fetch bounded candidates from a configured feed for `entity_id` and retain first-seen observations. |
+| `lookup_listed_companies` | Search the official NSE or SEC listing directory by `market`, optional `query`, `limit`, `offset` and `refresh`; returns archived source metadata and cache status, not financial coverage. SEC access requires `QUANT_SEC_USER_AGENT`. |
+| `register_companies` | Register 1–100 issuer metadata objects in the owner's catalog. |
+| `search_companies` | Search and page the owned catalog, with optional `query`, `limit`, `offset` and `as_of`. |
+| `screen_universe` | Screen a page of registered issuers using `rules` and `as_of`; missing facts remain unknown. |
+| `preprocess_filing` | Locally repair a PDF or OCR selected pages from `entity_id` and `content_base64`, with original and derived provenance. |
+| `get_preprocessed_filing` | Read preprocessing provenance and bounded review text using `processing_id` and optional page and offset. |
+| `ingest_preprocessed_filing` | Import a retained rewritten PDF with `processing_id`, document metadata and `as_of` after explicit `reviewed=true`. OCR-only text is not automatically ingested. |
+| `get_system_status` | Inspect model-neutral capabilities, database and owner-scoped worker health without exposing credentials or paths. |
+
+See [self-host operations](selfhost-operations.md) for worker health and recovery.
 
 ## Thesis Watch
 
@@ -157,17 +182,29 @@ Returns `articles[]` with `title`, `publisher`, `url`, `published_at`, `summary`
 
 ### `build_trade_plan`
 
-The core tool: turns analysis into an actionable, sized plan.
+Describe a historical risk scenario using a caller-supplied direction, notional
+and risk percentage. The legacy tool name is retained for compatibility.
 
 | Param | Type | Notes |
 |---|---|---|
 | `ticker` | `string` **required** | |
-| `equity` | `number` **required** | account size in the ticker's currency |
-| `risk_pct` | `number` | % of equity risked if stopped out; default 1.0 |
+| `equity` | `number` **required** | user-supplied notional in the ticker's currency |
+| `risk_pct` | `number` | caller-selected percentage used to calculate an arithmetic budget; default 1.0 |
 | `direction` | `"long"` \| `"short"` | default long |
 | `period` | period | default 1y |
 
-Returns: `entry` (last close), `stop` (tighter of 10-bar swing level or 2×ATR, with a minimum distance of 0.75 ATR), `stop_basis`, `shares` (whole shares sized so the modeled entry-to-stop loss is at most the risk budget, capped by equity), `position_value`, `max_loss`, `targets` (1R/2R/3R), `liquidity` (your order as % of 20-day turnover, with a warning above ~1%), and a one-line `invalidation`. Despite its field name, `max_loss` is a modeled loss at the stated stop, not a guaranteed cap: gaps, slippage, fees, and execution failures can increase realized loss. No order is placed.
+Returns `ticker`, `currency`, the last observation date under `as_of`,
+`reference_close`, a `historical_reference_level` derived from the swing/ATR rule,
+`reference_method`, `distance_per_unit`, `distance_in_atr`, `atr_14`, and
+`avg_daily_turnover_20d`. It echoes the caller's scenario under
+`user_scenario_direction`, `user_notional` and `user_risk_pct`; `user_risk_budget`
+is the notional multiplied by that percentage. `assessment_type` and `limitations`
+explain the calculation's scope.
+
+The public result provides no share count, allocation, order, entry/exit instruction
+or target price. Reference levels describe historical distances; they are not
+execution prices or loss limits. Daily data may be delayed, and gaps, slippage and
+fees are not modeled by the distance calculation.
 
 ### `scan_watchlist`
 
@@ -178,7 +215,7 @@ The Sunday-evening tool: what did my list actually do?
 | `tickers` | `string[]` **required** | your watchlist |
 | `period` | period | default 1y |
 
-Per name: `last_close`, `day_change_pct`, `gap_pct`, distance from 20/50/200-DMA and the 52-week high, `atr_pct`, `volume_vs_20d_avg`, and `rules_fired` from: `near_52w_high`, `volume_spike`, `crossed_above_200dma`, `crossed_below_200dma`, `at_20dma`, `gapped_over_1atr`. Sorted most-actionable first. Failed tickers land in `failed`, never break the scan.
+Per name: `last_close`, `day_change_pct`, `gap_pct`, distance from 20/50/200-DMA and the 52-week high, `atr_pct`, `volume_vs_20d_avg`, and `rules_fired` from: `near_52w_high`, `volume_spike`, `crossed_above_200dma`, `crossed_below_200dma`, `at_20dma`, `gapped_over_1atr`. Sorted by the number of matching historical rules; this is not an action ranking. Failed tickers land in `failed`, never break the scan.
 
 ### `price_alert`
 
@@ -224,7 +261,7 @@ CCI uses the project's own implementation; see [Architecture](architecture.md).
 
 ### `generate_optimized_verdict`
 
-Optimize on a chronological training split → evaluate on the later holdout → risk-blend → verdict, in one call. The split is 70/30 with at least 126 training and 63 holdout observations; insufficient histories return an error. The historical verdict uses holdout performance. This is a historical validation split, not a forecast or a full walk-forward study.
+Fit portfolio weights on a chronological training split, evaluate the frozen weights on the later holdout, and report descriptive risk diagnostics. The split is 70/30 with at least 126 training and 63 holdout observations; insufficient histories return an error. The legacy tool name is retained. Its labels describe historical Sharpe, not suitability or an investment action. A single holdout is not a forecast or a full walk-forward study.
 
 | Param | Type | Notes |
 |---|---|---|
@@ -233,9 +270,35 @@ Optimize on a chronological training split → evaluate on the later holdout →
 | `optimize_type` | enum | `mvo` (default) · `hrp` · `max_sharpe` · `min_volatility` · `black_litterman` · `cvar` · `semivariance` |
 | `period` | period | default 2y |
 
-Returns: `recommended_weights`, `backtest_metrics` (return / Sharpe / drawdown), `portfolio_intelligence` (per-ticker beta, VaR, alpha, regime — **blended by portfolio weight**, so the answer doesn't depend on the order you typed tickers), `risk_assessment` (see below), `final_verdict` (STRONG BUY / PROPER / ACCUMULATE / NEUTRAL / REDUCE / STAY AWAY), transparency fields (`requested_tickers` / `included_tickers` / `excluded_tickers` with per-ticker errors), and an `fx_note` disclosing that USD/INR currency risk is not modeled.
+Returns `historical_weights`, `weight_basis`, split dates and methodology under
+`validation`, `backtest_metrics` (return, Sharpe and drawdown), and
+`portfolio_intelligence` with per-ticker and weight-blended historical diagnostics.
+`requested_tickers`, `included_tickers` and `excluded_tickers` preserve partial
+coverage and per-ticker errors. `fx_note` discloses unmodeled currency risk.
+`assessment_type` and `limitations` describe the research scope and omitted costs.
 
-`risk_assessment` fields: `status` (`"available"` or `"unavailable"`), `reason` (`null` when available; otherwise a short cause such as how many held tickers failed analysis), `one_day_var_95_pct` (e.g. `"-2.31%"`), `one_day_var_95_amount` (currency), `capital_plan` (`LUMP_SUM_ACCEPTABLE` · `SIP_PREFERRED` · `UNDETERMINED_RISK_UNAVAILABLE`), `risk_flags` and `var_coverage` (when available: `tickers_used` that reported VaR, `tickers_analyzed`, and `weight_share`, the 0-1 share of analyzed allocation weight that the VaR covers; `reasoning` notes it when VaR covers only a subset; `null` when unavailable). Missing risk is never reported as zero risk: when portfolio intelligence could not be computed, `status` is `"unavailable"`, `one_day_var_95_pct` and `one_day_var_95_amount` are `null`, `capital_plan` is `UNDETERMINED_RISK_UNAVAILABLE`, `risk_flags` contains an explicit "Risk analysis unavailable" entry, `factor_exposure` is `UNKNOWN` when alpha is unavailable, and `reasoning` states that no capital plan was derived. The verdict itself is unaffected, as it rests on the holdout backtest. In `portfolio_intelligence.blended`, each metric (VaR, beta, alpha, R²) is averaged only over the tickers that report it, with weights renormalized; `metric_coverage` lists the tickers used per metric, and a metric no ticker reports is `null`. A confirmed value of 0.0 stays 0.0.
+The compatibility fields `backtest_verdict`, `final_verdict` and
+`strategic_verdict` carry the same holdout-based label:
+`HIGH_HISTORICAL_SHARPE` (>1.2), `MODERATE_HISTORICAL_SHARPE` (>0.7 and ≤1.2),
+`LOW_HISTORICAL_SHARPE` (≤0.7), or `UNAVAILABLE_HISTORICAL_SHARPE` for an
+undefined result. Full-history risk and alpha diagnostics cannot upgrade this
+label. Frozen training weights are historical experiment inputs, not proposed
+allocations for the current market.
+
+`risk_assessment` contains `status` (`available` or `unavailable`), `reason`,
+`one_day_var_95_pct`, `one_day_var_95_amount`, `risk_flags`, and `var_coverage`.
+When VaR is available, the legacy `capital_plan` field is
+`NOT_PROVIDED_RESEARCH_ONLY`. When unavailable, it is
+`UNDETERMINED_RISK_UNAVAILABLE` and both VaR values are null. No capital deployment
+plan is returned. The amount is a historical VaR estimate for the caller's
+notional; it is not a maximum possible loss.
+
+`var_coverage` identifies `tickers_used`, `tickers_analyzed` and `weight_share`.
+Missing risk remains unavailable, and `reasoning` discloses incomplete coverage.
+In `portfolio_intelligence.blended`, VaR, beta, alpha and R² each use only the
+tickers reporting that metric, with weights renormalized; `metric_coverage`
+lists those inputs. A metric with no observations is null, while a measured
+zero remains zero. `factor_exposure` is `UNKNOWN` if alpha is unavailable.
 
 ---
 
@@ -282,7 +345,7 @@ Ranks sectors (8 Indian / 6 US) by a z-scored composite of risk-adjusted return,
 | `top_n_sectors` | `int` | default 3 |
 | `top_n_stocks` | `int` | default 3 |
 
-The full chain: rank sectors → score each sector's stocks (alpha, beta, Sharpe, regime) → recommend an entry strategy. Includes a `data_trace` of every fetch.
+Returns historical sector rankings and stock-screen scores from alpha, beta, Sharpe and regime inputs, a descriptive `strategy` rule, and a `data_trace` of every fetch. The `verdict` is `MATCHING_HISTORICAL_SCREEN` or `NO_MATCHING_HISTORY`. These fields report matches within the sampled history, not an entry instruction or a recommendation for future returns.
 
 ### `get_company_profile`
 
@@ -306,19 +369,22 @@ All three take `tickers` (`string[]`, **required**), `amount` (default `10000`),
 
 ## Filing tools
 
-`inspect_filing(document, comparisons, as_of)` parses an Indian annual-statement PDF or US SEC companyfacts/inline-XBRL document and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
+`inspect_filing(document, comparisons, as_of)` parses supported Indian Ind-AS XBRL or annual and bounded interim statement PDFs, or US SEC companyfacts/inline-XBRL documents and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. For PDF currency symbols that cannot be extracted as text, an operator can confirm `currency_hint` as `INR` or `USD` after inspecting the source; missing currency is otherwise refused, and a source conflict is refused. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
 
 `review_filing_earnings(document, company_type, as_of)` saves an annual earnings checklist for an explicitly asserted non-financial profile, with source-linked flags and partial-coverage reporting. Financial profiles are refused by this generic checklist. See [use case and limits](trader-use-case.md).
 
 ## Company research tools
 
-These eleven tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
+These fourteen tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
 
 | Tool | Parameters and behavior |
 | --- | --- |
 | `get_company_financials` | **`entity_id`, `as_of`**; optional `basis` (default `consolidated`), `currency`. Returns available financial rows, aligned comparisons, TTM and warnings. |
 | `ingest_company_filings` | **`documents`, `as_of`**; 1–3 documents using the existing [filing document schema](filing-workflow.md). Saves supported facts and updates matching owned theses. |
-| `sync_company_filings` | **`entity_id`, `as_of`**; optional `max_filings` (default 8, maximum 12). Discovers SEC filings for a US CIK and needs `QUANT_SEC_USER_AGENT`. |
+| `sync_company_filings` | **`entity_id`**; optional `as_of` (omit for live refresh), `max_filings` (default 8, maximum 12), `allow_cached` (default false), and `max_cache_age_hours` (default 24, range 1–8760). Checks recent SEC filings for a US CIK, configured document links and any configured issuer feed. SEC access needs `QUANT_SEC_USER_AGENT`. Cached replay is explicit, labelled and cannot by itself create a new thesis checkpoint. |
+| `configure_filing_sources` | **`entity_id`, `documents`**; replace the owner’s list with up to four reviewed official HTTPS document URLs using the filing document schema including required `available_at` and `expected_period_end`. An empty list removes links. Report period and pinned document hash must match; revised content requires reviewed, updated metadata. These links do not discover new issuer URLs. |
+| `get_filing_source_status` | **`entity_id`**. Returns configured links, latest check, last live success, stored fact count, latest reported period and warnings. |
+| `get_filing_original` | **`entity_id`, `archive_id`**. Verifies retained bytes and returns archive metadata, hash and byte count; it does not return the bytes. Use the local export CLI described in [filing reliability](filing-reliability.md). |
 | `watch_company_filings` | **`entity_id`, `thesis_id`**; optional `interval_minutes` (default 60, range 15–10080). Registers a watch; a separate worker or poll must run. |
 | `poll_filing_watches` | **`as_of`**. Claims and checks up to three due watches for this owner. |
 | `list_filing_watches` | No parameters. Lists this owner's watches and results. |
@@ -329,3 +395,13 @@ These eleven tools require `QUANT_THESIS_ENABLED=1` and operate on the authentic
 | `review_guidance` | **`entity_id`, `as_of`**. Matches saved ranges with exact-period actuals and reports met, missed, unknown or not due. |
 
 For example, a screen rule for a maximum instant debt-to-equity ratio is `{"id":"debt","metric":"debt_to_equity","operator":"lte","threshold":"1","period":"instant","basis":"consolidated","currency":"USD"}`. Monetary thresholds use normalized currency ones; per-share thresholds use currency per share. No automatic currency conversion is performed.
+
+### Valuation amount units
+
+For `valuation_scenarios`, `shares_outstanding` is a plain share count;
+`net_debt` and optional `market_cap` use currency ones in the base cash flow's
+currency. The cash flow fact retains its declared scale and is normalized by
+the engine. The dashboard's scale controls convert displayed amounts to these
+API units before calling the tool. Enterprise value, equity value and per-share
+outputs are results of the caller's scenarios, not observed fair values, price
+targets or forecasts.

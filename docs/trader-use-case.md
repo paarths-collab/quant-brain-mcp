@@ -4,7 +4,7 @@ Quant Brain's focused document use case is an **annual earnings evidence check
 for non-financial equity swing/position research in India and the US**. A trader
 supplies an annual filing and an availability cutoff. The tool returns reported
 figures, changes, cash/profit relationships, source locations, coverage gaps and
-reproducible evidence that can be reviewed before adding or holding a position.
+reproducible evidence for comparing the company’s reported financial statements.
 
 ## Why build this
 
@@ -32,8 +32,8 @@ trading returns has been measured.
 `review_filing_earnings(document, company_type, as_of)` is a public MCP tool.
 It requires authentication and research storage, uses no LLM, and saves an
 owner-scoped evidence run. Retrieve it with `get_run_evidence(job_id)` or the
-existing exporter. There are now **37 public MCP tools**; internal research agents
-retain their existing read-only filing surface.
+existing exporter. It is part of the [66-tool public catalog](tools.md); internal
+research agents retain their existing restricted filing surface.
 
 The caller must explicitly supply `company_type: non_financial` or `financial`.
 The generic cash-conversion checklist refuses the financial profile: banks,
@@ -151,7 +151,7 @@ asserted.
 
 Every test batch finished before its corresponding repairs. Earlier failures, including the whole-report timeout and the subsequent PDF text-order regression,
 source-byte hashes, independent expected values, actual results, evidence packs
-and runtime details remain local outside Git. No commits or publishing were done.
+and runtime details remain local outside Git. Those artifacts document the historical validation batches, not a current release or deployment state.
 
 ## What still needs validation
 

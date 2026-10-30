@@ -1,0 +1,4 @@
+# Optional local PDF repair/decryption and rendering. Install Tesseract separately.
+pikepdf==10.17.0
+pypdfium2==5.14.0
+Pillow==12.3.0

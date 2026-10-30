@@ -1,3 +1,4 @@
+from core.symbols import equity_scope_error
 import contextvars
 import re
 import time
@@ -165,6 +166,9 @@ def fetch_stock_data(ticker: str, period: str = "2y", interval: str = "1d"):
 	"""
 	if not isinstance(ticker, str):
 		return {"error": "Ticker must be a string.", "error_type": INVALID_INPUT}
+	refusal = equity_scope_error(ticker)
+	if refusal:
+		return refusal
 	if period not in VALID_PERIODS:
 		return {
 			"error": (
@@ -253,6 +257,9 @@ def fetch_multi_data(tickers: list, period: str = "2y"):
 		requested = _normalize_tickers(tickers)
 	except TypeError:
 		return {"error": "Tickers must be a string or a list of ticker strings.", "error_type": INVALID_INPUT}
+	refusal = equity_scope_error(tickers) or equity_scope_error(requested)
+	if refusal:
+		return refusal
 	if not requested:
 		return {"error": "No tickers were provided.", "error_type": INVALID_INPUT}
 
@@ -320,6 +327,9 @@ def _fetch_with_resolution(ticker: str, period: str = "2y", interval: str = "1d"
 	"""
 	if not isinstance(ticker, str):
 		return None, FetchError("Ticker must be a string.", INVALID_INPUT), ticker
+	refusal = equity_scope_error(ticker)
+	if refusal:
+		return None, FetchError(refusal["error"], refusal["error_type"]), ticker
 	token = _budget_var.set(_ProbeBudget(_PROBE_BUDGET))
 	try:
 		ticker = ticker.strip().upper()

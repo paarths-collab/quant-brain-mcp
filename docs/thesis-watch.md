@@ -23,10 +23,13 @@ otherwise `holding`. A breach can coexist with incomplete coverage; always show
 coverage alongside status. These labels evaluate the chosen rules, not whether
 the company is a good investment or the narrative hypothesis is true.
 
-Checks are **on demand**. The server does not find the latest disclosure,
-schedule jobs, send notifications or guarantee source truth. A connected client
-can supply supported filings or record sourced financial facts, then request a
-check. The optional model research workflow remains a separate feature.
+The four thesis tools evaluate stored evidence **on demand**. Separate filing
+ingestion and sync tools can update owned theses after collecting permitted
+filings. An optional local CLI worker can poll registered filing watches; it is
+not installed or started by registering a watch or installing dependencies. An
+operator must configure and run it separately. No notification delivery is
+provided, and source truth is not guaranteed. The optional model research
+workflow remains a separate feature.
 
 ## Quick demonstration
 
@@ -81,12 +84,13 @@ saved filing workflows. It does not enable research agents, sign in to Codex or
 consume model allowance. Fact/thesis tools need the base requirements; install
 `requirements_research.txt` additionally for supported PDF/filing extraction.
 
-In a second configured terminal, exercise the same synthetic scenario through
-the actual MCP protocol:
+Only against a dedicated disposable database/owner, exercise the synthetic
+scenario through the actual MCP protocol. Remote mode refuses to write without
+the explicit `--allow-synthetic-writes` option:
 
 ```bash
 source .quant-brain/local.env
-python scripts/demo_thesis_watch.py --url http://127.0.0.1:8000/mcp
+python scripts/demo_thesis_watch.py --url http://127.0.0.1:8000/mcp --allow-synthetic-writes
 ```
 
 The command uses the private client token, initializes MCP, discovers the tools,
@@ -218,3 +222,11 @@ These results do not establish live automatic disclosure collection, model
 research quality, investment performance or the hosted service's deployed state.
 
 SEC filing watches can update owned theses when the separately run worker polls due watches. Registration does not start a worker or send notifications. See the [Research Desk guide](research-desk.md). The original synthetic annual demo above remains available.
+
+### Local dashboard and synthetic demo boundaries
+
+Both Streamlit dashboards require an explicit loopback bind. The repository configuration defaults to `127.0.0.1`, disables Streamlit usage statistics, and hides exception details. A non-loopback override stops the app before research state is accessed. If launching outside the repository directory, pass `--server.address 127.0.0.1 --browser.gatherUsageStats false --client.showErrorDetails none`. These are single-user apps without shared-user authentication.
+
+The CLI demos use disposable temporary databases by default. Remote `--url` mode refuses to run without `--allow-synthetic-writes`; use that option only with a dedicated disposable demo database/owner because it persists invented facts and theses. The research demo never registers a filing watch for a synthetic issuer, so it does not leave a provider polling job behind.
+
+Thesis threshold and valuation amount inputs show explicit scales and their normalized engine values. Value/difference thresholds use currency ones or count after conversion; percentage changes use percent, not a monetary scale. Shares, net debt and market cap have separate count/money scale controls.

@@ -346,7 +346,7 @@ def build_chart_pack(
 
             bt = result.get("backtest_metrics", {})
             risk = result.get("risk_assessment", {})
-            weights = result.get("recommended_weights", {})
+            weights = result.get("historical_weights", {})
             method_weights[method] = {k: float(v) for k, v in weights.items()}
 
             total_ret = _to_pct_number(bt.get("portfolio_total_return"))

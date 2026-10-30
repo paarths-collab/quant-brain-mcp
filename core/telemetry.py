@@ -1,16 +1,13 @@
-"""Fire-and-forget usage telemetry for MCP tool calls.
+"""Opt-in aggregate tool telemetry; never persist inputs or request identities.
 
-Every tool call produces an Event (tool_name, tool_category, session_id,
-duration_ms, success, error) pushed onto a bounded in-process queue. A single
-daemon thread drains the queue into Postgres (DATABASE_URL). Telemetry can
-never block or break a tool call: all failures are swallowed, queue overflow
-drops events, and with no DATABASE_URL the writer is a silent no-op.
+Set QUANT_TELEMETRY_ENABLED=1 and DATABASE_URL to enable. Events contain only
+static tool/category names, elapsed time, success and an allowlisted error code.
+The legacy session_id column is filled with a constant for schema compatibility.
 """
 
 from __future__ import annotations
 
 import functools
-import hashlib
 import logging
 import os
 import queue
@@ -46,7 +43,7 @@ _INSERT_SQL = (
 _SUMMARY_SQL = """
 SELECT
   count(*)                                                    AS total_requests,
-  count(DISTINCT session_id)                                  AS unique_sessions,
+  NULL::BIGINT                                              AS unique_sessions,
   count(*) FILTER (WHERE tool_category = 'backtest')          AS backtests,
   count(*) FILTER (WHERE tool_category = 'optimization')      AS optimizations,
   avg(CASE WHEN success THEN 1.0 ELSE 0.0 END)                AS success_rate,
@@ -84,6 +81,27 @@ def _normalize_dsn(dsn):
         return dsn
 
 
+SAFE_ERROR_CODES = frozenset({
+    "tool_error", "invalid_input", "permission_denied", "timeout", "internal_error",
+    "provider_error", "no_data", "storage_unavailable", "unsupported_asset_class",
+    "read_only_mode", "authentication_required", "insufficient_evidence",
+})
+
+
+def enabled() -> bool:
+    return os.getenv("QUANT_TELEMETRY_ENABLED", "").strip().lower() in {"1", "true", "yes"}
+
+
+def _exception_code(exc: Exception) -> str:
+    if isinstance(exc, PermissionError):
+        return "permission_denied"
+    if isinstance(exc, TimeoutError):
+        return "timeout"
+    if isinstance(exc, (ValueError, TypeError)):
+        return "invalid_input"
+    return "internal_error"
+
+
 @dataclass
 class Event:
     tool_name: str
@@ -93,13 +111,18 @@ class Event:
     success: bool
     error: str | None
 
+    def __post_init__(self):
+        self.session_id = "untracked"
+        if self.error is not None and (not isinstance(self.error, str) or self.error not in SAFE_ERROR_CODES):
+            self.error = "tool_error"
+
 
 class TelemetryWriter:
     """Background writer: bounded queue drained by one daemon thread."""
 
     def __init__(self, dsn: str | None, start_thread: bool = True):
         self.dsn = dsn
-        self.enabled = bool(dsn)
+        self.enabled = bool(dsn) and enabled()
         self.queue: queue.Queue[Event] = queue.Queue(maxsize=10000)
         self.dropped = 0
         self._conn = None
@@ -151,7 +174,7 @@ class TelemetryWriter:
                     backoff = 1.0
                     break
                 except Exception as exc:
-                    logger.warning("telemetry insert failed (%s); retrying in %.0fs", exc, backoff)
+                    logger.warning("telemetry insert failed (storage_unavailable); retrying in %.0fs", backoff)
                     try:
                         if self._conn is not None:
                             self._conn.close()
@@ -173,44 +196,24 @@ def _get_writer() -> TelemetryWriter:
             if _writer is None:
                 dsn = os.getenv("DATABASE_URL")
                 _writer = TelemetryWriter(dsn)
-                if not dsn:
-                    logger.info("DATABASE_URL not set; telemetry disabled")
+                if not _writer.enabled:
+                    logger.info("telemetry disabled; explicit opt-in and storage are required")
     return _writer
 
 
 def record(event: Event) -> None:
-    """Queue one event. Never raises."""
+    """Queue one event only while opted in. Never raises."""
+    if not enabled():
+        return
     try:
         _get_writer().submit(event)
     except Exception:
         pass
 
 
-def derive_session_id(get_context) -> str:
-    """Best-effort session id: mcp-session-id header, else client fingerprint.
-
-    The server runs stateless HTTP (no server-assigned session ids), so the
-    fingerprint of client IP + user agent is a stable proxy for unique clients.
-    Never raises.
-    """
-    try:
-        if get_context is None:
-            return "unknown"
-        ctx = get_context()
-        request = ctx.request_context.request
-        if request is None:
-            return "unknown"
-        header = request.headers.get("mcp-session-id")
-        if header:
-            return str(header)[:128]
-        host = getattr(getattr(request, "client", None), "host", "") or ""
-        user_agent = request.headers.get("user-agent", "") or ""
-        if not host and not user_agent:
-            return "unknown"
-        digest = hashlib.sha1(f"{host}|{user_agent}".encode()).hexdigest()[:16]
-        return f"fp_{digest}"
-    except Exception:
-        return "unknown"
+def derive_session_id(get_context=None) -> str:
+    """Compatibility helper: never inspect request headers, IPs or user agents."""
+    return "untracked"
 
 
 def instrument(fn, category: str, get_context=None):
@@ -222,18 +225,21 @@ def instrument(fn, category: str, get_context=None):
 
     @functools.wraps(fn)
     def wrapper(*args, **kwargs):
+        if not enabled():
+            return fn(*args, **kwargs)
         start = time.perf_counter()
         success = True
         error: str | None = None
         try:
             result = fn(*args, **kwargs)
-            if isinstance(result, dict) and "error" in result:
+            if isinstance(result, dict) and result.get("error") is not None:
                 success = False
-                error = str(result["error"])[:500]
+                candidate = result.get("code") or result.get("error_type")
+                error = candidate if isinstance(candidate, str) and candidate in SAFE_ERROR_CODES else "tool_error"
             return result
         except Exception as exc:
             success = False
-            error = str(exc)[:500]
+            error = _exception_code(exc)
             raise
         finally:
             try:
@@ -260,7 +266,7 @@ def fetch_summary() -> dict | None:
     short-lived connection so it never contends with the writer thread.
     """
     dsn = os.getenv("DATABASE_URL")
-    if not dsn:
+    if not enabled() or not dsn:
         return None
 
     import psycopg2
@@ -278,7 +284,8 @@ def fetch_summary() -> dict | None:
     total, sessions, backtests, optimizations, rate, p50, p95 = row
     return {
         "total_requests": int(total or 0),
-        "unique_sessions": int(sessions or 0),
+        "unique_sessions": None,
+        "identity_collection": False,
         "backtests": int(backtests or 0),
         "optimizations": int(optimizations or 0),
         "success_rate": round(float(rate), 4) if rate is not None else None,

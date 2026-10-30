@@ -110,7 +110,7 @@ def read_prices_csv(source: str | Path | io.BytesIO | io.StringIO, symbol: str |
         raw = raw[raw["Series"].astype(str).str.strip().str.upper().eq("EQ")]
         if raw.empty:
             raise ValueError("The CSV contains no EQ-series cash-equity rows.")
-    selected_symbol = None
+    selected_symbol = _normal_symbol(symbol) if symbol else None
     if "Symbol" in raw.columns:
         symbols = raw["Symbol"].map(_normal_symbol)
         available = sorted(symbols.unique())
@@ -126,12 +126,20 @@ def read_prices_csv(source: str | Path | io.BytesIO | io.StringIO, symbol: str |
     if raw.empty:
         raise ValueError("Price data is empty after selecting the instrument.")
     try:
-        # NSE exports use both ISO dates and day-first dates such as 02-Jan-2024.
-        dates = pd.to_datetime(raw["Date"].astype(str).str.strip(), format="mixed", dayfirst=True, errors="raise")
+        # Numeric slash dates are ambiguous across locales. Parse only formats
+        # whose ordering is explicit; never infer or change ordering per row.
+        date_text = raw["Date"].astype(str).str.strip()
+        iso = date_text.str.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+        named_month = date_text.str.fullmatch(r"[0-9]{1,2}-[A-Za-z]{3}-[0-9]{4}")
+        if not (iso | named_month).all():
+            raise ValueError("Ambiguous or unsupported date format")
+        dates = pd.Series(pd.NaT, index=raw.index, dtype="datetime64[ns]")
+        dates.loc[iso] = pd.to_datetime(date_text.loc[iso], format="%Y-%m-%d", errors="raise")
+        dates.loc[named_month] = pd.to_datetime(date_text.loc[named_month], format="%d-%b-%Y", errors="raise")
         frame = raw.loc[:, PRICE_COLUMNS].copy()
         frame.index = pd.DatetimeIndex(dates, name="Date")
     except (ValueError, TypeError) as exc:
-        raise ValueError("CSV dates could not be parsed; use YYYY-MM-DD or DD-Mon-YYYY dates.") from exc
+        raise ValueError("CSV dates must use YYYY-MM-DD or DD-Mon-YYYY; ambiguous numeric dates are not guessed.") from exc
     for column in PRICE_COLUMNS:
         if frame[column].dtype == object:
             frame[column] = frame[column].astype(str).str.replace(",", "", regex=False).str.strip()
@@ -212,6 +220,8 @@ def run_backtest(
     and slippage as a fraction of each fill's notional. Open positions remain
     marked to the last close, rather than assuming a free terminal liquidation.
     """
+    from core.symbols import require_equity_symbols
+    require_equity_symbols(prices.attrs.get('symbol'))
     frame = add_indicators(prices, fast, slow)
     initial_cash = _finite_number(initial_cash, "Initial cash")
     cost_bps = _finite_number(cost_bps, "Trading cost")

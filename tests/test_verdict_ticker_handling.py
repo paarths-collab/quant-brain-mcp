@@ -63,7 +63,7 @@ def test_case_variants_collapse_to_one_asset():
         result = run_generate_optimized_verdict(["aapl", "AAPL"], 10000, "mvo")
 
     assert "error" not in result
-    weights = result["recommended_weights"]
+    weights = result["historical_weights"]
     assert len(weights) == 1, f"expected one collapsed asset, got {weights}"
     assert "AAPL" in weights
 

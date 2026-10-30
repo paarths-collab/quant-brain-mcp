@@ -24,6 +24,8 @@ from mcp.server.transport_security import TransportSecuritySettings
 
 from core import quant_settings  # noqa: F401  (252-day annualization, applied on import)
 from core import telemetry
+from core.symbols import equity_scope_error
+from core.tool_policy import annotations_for, WRITE_TOOLS
 from core.data_loader import fetch_data
 from core.indicator_registry import run_group
 from main import run_generate_optimized_verdict, serialize_output
@@ -32,7 +34,7 @@ from tools.intelligence.plotly_dashboard import build_chart_pack
 from tools.trading.alerts import manage_alert
 from tools.trading.news import get_ticker_news
 from tools.trading.quotes import get_quotes as run_get_quotes
-from tools.trading.trade_plan import compute_trade_plan
+from tools.trading.trade_plan import compute_risk_scenario
 from tools.trading.watchlist import scan_watchlist as run_scan_watchlist
 from tools.strategies.sector_pipeline import analyze_sector_intelligence, find_sector_stock_pipeline
 
@@ -104,11 +106,17 @@ def _load_server_instructions() -> str:
 mcp = FastMCP(
     "mcp-quant-brain",
     instructions=_load_server_instructions(),
-    host=os.getenv("HOST", "0.0.0.0"),
+    host=os.getenv("HOST", "127.0.0.1"),
     port=int(os.getenv("PORT", "8000")),
     streamable_http_path="/mcp",
     stateless_http=True,
-    transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+    transport_security=TransportSecuritySettings(
+        enable_dns_rebinding_protection=True,
+        allowed_hosts=["127.0.0.1", "localhost", "[::1]", "127.0.0.1:*", "localhost:*", "[::1]:*",
+                       *[host.strip() for host in os.getenv("MCP_ALLOWED_HOSTS", "").split(",") if host.strip()],
+                       *([os.environ["RENDER_EXTERNAL_HOSTNAME"]] if os.getenv("RENDER_EXTERNAL_HOSTNAME") else [])],
+        allowed_origins=[origin.strip() for origin in os.getenv("MCP_ALLOWED_ORIGINS", "").split(",") if origin.strip()],
+    ),
 )
 
 
@@ -118,12 +126,23 @@ _TOOL_SLOTS = threading.BoundedSemaphore(4)
 def tracked_tool(category: str):
     """Register an MCP tool with usage telemetry attached.
 
-    Single entry point for tool registration: every tool call records
-    tool_name, tool_category, session_id, duration_ms, and success.
+    Single entry point for tool permissions, equity scope and optional
+    aggregate telemetry. Inputs and request identifiers are never recorded.
     """
 
     def decorator(fn):
-        instrumented = telemetry.instrument(fn, category, mcp.get_context)
+        @functools.wraps(fn)
+        def guarded(*args, **kwargs):
+            if fn.__name__ in WRITE_TOOLS and os.getenv("QUANT_READ_ONLY", "").lower() in {"1", "true", "yes"}:
+                return {"error": "This server is configured for read-only research; the tool can change stored state.", "code": "read_only_mode"}
+            bound = inspect.signature(fn).bind(*args, **kwargs)
+            for parameter in ("ticker", "tickers"):
+                refusal = equity_scope_error(bound.arguments.get(parameter))
+                if refusal:
+                    return refusal
+            return fn(*args, **kwargs)
+
+        instrumented = telemetry.instrument(guarded, category, mcp.get_context)
 
         @functools.wraps(fn)
         async def dispatch(*args, **kwargs):
@@ -148,8 +167,8 @@ def tracked_tool(category: str):
             task.add_done_callback(lambda done: done.exception() if not done.cancelled() else None)
             return await asyncio.shield(task)
 
-        mcp.tool()(dispatch)
-        return fn
+        mcp.tool(annotations=annotations_for(fn.__name__))(dispatch)
+        return guarded
 
     return decorator
 
@@ -194,11 +213,11 @@ def generate_optimized_verdict(
     optimize_type: OptimizeType = "mvo",
     period: Period = "2y",
 ) -> dict:
-    """Optimize a portfolio and return backtest metrics plus a final verdict.
+    """Fit historical portfolio weights and report held-out risk metrics with neutral labels.
 
     Args:
         tickers: List of ticker symbols (e.g. ["AAPL", "RELIANCE.NS"])
-        amount: Investment amount used for allocation context
+        amount: User-supplied notional for historical risk arithmetic
         optimize_type: Optimization mode. Supported values are:
             "mvo", "hrp", "max_sharpe", "min_volatility",
             "black_litterman", "cvar", "semivariance".
@@ -237,16 +256,12 @@ def build_trade_plan(
     direction: Literal["long", "short"] = "long",
     period: Period = "1y",
 ) -> dict:
-    """Build a sized trade plan: entry, stop, share count, R targets, invalidation.
+    """Describe a historical risk scenario using user-supplied notional and direction.
 
-    The answer to "what do I do?": given account equity and the percent of it
-    you are willing to risk, returns an entry reference (last close), a
-    structural stop (tighter of recent swing level or 2x ATR, with a minimum
-    distance of 0.75 ATR), whole shares sized within the modeled risk budget,
-    1R/2R/3R targets, a liquidity check (order as % of 20-day turnover), and
-    a one-line invalidation. `max_loss` assumes execution at the stop; gaps,
-    slippage and fees can increase actual losses. This calculation places
-    no order.
+    Returns the last close, a historical swing/ATR reference, distance per unit,
+    volatility and the user's arithmetic risk budget. The legacy tool name is
+    retained for compatibility; it recommends no shares, orders, targets or
+    entry/exit actions. Gaps, fees and slippage can exceed any modeled distance.
     """
     from core.data_loader import resolve_ticker
 
@@ -254,20 +269,19 @@ def build_trade_plan(
     if err:
         return {"error": err, **({"error_type": err.error_type} if getattr(err, "error_type", None) else {})}
     return serialize_output(
-        compute_trade_plan(df, resolved, equity=equity, risk_pct=risk_pct, direction=direction)
+        compute_risk_scenario(df, resolved, equity=equity, risk_pct=risk_pct, direction=direction)
     )
 
 
 @tracked_tool("trade")
 def scan_watchlist(tickers: list[str], period: Period = "1y") -> dict:
-    """Scan a watchlist and report which names did something actionable.
+    """Scan a watchlist and report historical threshold matches.
 
     For each ticker: last close, day change, gap, distance from the
     20/50/200-day averages and the 52-week high, ATR%, and volume vs its
     20-day average -- plus which rules fired (near_52w_high, volume_spike,
     crossed_above/below_200dma, at_20dma, gapped_over_1atr). Sorted
-    most-actionable first. The Sunday-evening tool: run it over your list,
-    then feed interesting names into build_trade_plan.
+    by number of matching rules. These observations are not trade recommendations.
     """
     return serialize_output(run_scan_watchlist(tickers, period=period))
 
@@ -1178,7 +1192,7 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
     from core.thesis_service import ThesisStoreError
     try:
         encoded = json.dumps(kwargs, allow_nan=False).encode()
-        if len(encoded) > (8 * 1024 * 1024 if method == "ingest_company_filings" else 64 * 1024):
+        if len(encoded) > (8 * 1024 * 1024 if method in {"ingest_company_filings","preprocess_filing"} else 64 * 1024):
             raise ValueError("company research request exceeds its size limit")
         path = get_thesis_service().store.path
         if surface == "financials":
@@ -1187,6 +1201,12 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
         elif surface == "analytics":
             from core.research_analytics import ResearchAnalytics
             service = ResearchAnalytics(path)
+        elif surface == "documents":
+            from core.filing_documents import FilingDocuments
+            service = FilingDocuments(path)
+        elif surface == "operations":
+            from core.selfhost_status import SelfhostStatus
+            service = SelfhostStatus(path)
         else:
             from core.filing_monitor import FilingMonitor
             service = FilingMonitor(path)
@@ -1202,7 +1222,9 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
         return {"error": "Invalid company research fields; check period, source and unit requirements", "code": "invalid_input"}
     except ValueError as exc:
         return {"error": str(exc)[:800], "code": "invalid_input"}
-    except (FactStoreError, ThesisStoreError, sqlite3.Error, OSError):
+    except (FactStoreError, ThesisStoreError, sqlite3.Error, OSError) as exc:
+        if getattr(exc,'code',None)=='archive_capacity_exceeded':
+            return {'error':'Local archive capacity exceeded; retained evidence was preserved. Review archive usage and local storage settings.','code':'archive_capacity_exceeded'}
         _fact_logger.warning("company research storage failure in %s", method, exc_info=True)
         return {"error": "Research storage is unavailable or unreadable", "code": "storage_unavailable"}
     except Exception:
@@ -1229,7 +1251,8 @@ def ingest_company_filings(documents: list[dict], as_of: str) -> dict:
 
     Use the existing analyze_filings document schema: official HTTPS URL or content_base64,
     market/entity identity, known available_at, optional pages/basis and SEC accession.
-    SEC JSON/inline XBRL supports quarterly/YTD/annual facts; PDF tables remain annual.
+    SEC JSON/inline XBRL supports quarterly/YTD/annual facts. Indian PDFs support
+    bounded explicit interim headings; ambiguous tables are refused. Originals are retained.
     Refused/unsupported evidence is never replaced with guessed values. No paid model.
     Returns imports, updated_fact_ids, thesis_updates and source warnings.
     """
@@ -1237,21 +1260,65 @@ def ingest_company_filings(documents: list[dict], as_of: str) -> dict:
 
 
 @tracked_tool("company_research")
-def sync_company_filings(entity_id: str, as_of: str, max_filings: int = 8) -> dict:
-    """Discover and ingest recent US SEC 10-K/10-Q filings and reevaluate stored theses.
+def sync_company_filings(entity_id: str, as_of: str | None = None, max_filings: int = 8,
+                         allow_cached: bool = False, max_cache_age_hours: int = 24) -> dict:
+    """Sync recent US SEC filings and independently configured US/Indian official documents.
 
     entity_id is US:########## (CIK). Requires operator QUANT_SEC_USER_AGENT identification.
-    Uses public SEC submissions/companyfacts only; max_filings 1-12, default8. Uses
+    Uses public SEC submissions/companyfacts plus configured official report links;
+    max_filings 1-12, default8. Uses
     conservative filed-date availability and as_of; older submissions files, custom tags
-    and unsupported issuers remain explicit gaps. No NSE scraping or paid feeds.
+    and unsupported issuers remain explicit gaps. Configured links do not discover
+    new URLs automatically. No NSE scraping or paid feeds. allow_cached defaults false;
+    opt-in copies up to max_cache_age_hours old (1-8760) cannot add facts/checkpoints.
+    Configured RSS/Atom feeds discover new report URLs. Omit as_of for a live refresh;
+    explicit historical cutoffs exclude reports first observed after that cutoff.
     Existing facts survive provider failures. Repeated unchanged imports are idempotent.
     """
-    return _desk_call("monitor", "sync_company_filings", entity_id=entity_id, as_of=as_of, max_filings=max_filings)
+    return _desk_call("monitor", "sync_company_filings", entity_id=entity_id, as_of=as_of, max_filings=max_filings,
+                      allow_cached=allow_cached, max_cache_age_hours=max_cache_age_hours)
+
+
+@tracked_tool("company_research")
+def configure_filing_sources(entity_id: str, documents: list[dict]) -> dict:
+    """Save zero to four reviewed official report links for the authenticated owner.
+
+    documents use the filing schema with url, market, matching entity_id, entity_name,
+    known available_at, expected_period_end and optional accession/pages/basis.
+    PDF currency_hint is an explicit caller-confirmed INR/USD unit for unreadable
+    graphical labels and remains warned as such. No content_base64. Empty
+    list removes configured links. Allowed domains are reviewed in filing_fetch.py;
+    private/unreviewed URLs are refused. Caller-selected links are bounded document
+    coverage, not automatic issuer-wide discovery. No fetch occurs in this call.
+    """
+    return _desk_call("monitor", "configure_filing_sources", entity_id=entity_id, documents=documents)
+
+
+@tracked_tool("company_research")
+def get_filing_source_status(entity_id: str) -> dict:
+    """Read owned source configuration, last attempts, last live check and reported periods.
+
+    Distinguishes live_checked, checked_no_updates, partial, cached_only and failed. Download recency is
+    separate from publication time and latest stored financial period; none proves
+    every issuer disclosure was discovered. Does not fetch or update financial facts.
+    """
+    return _desk_call("monitor", "get_filing_source_status", entity_id=entity_id)
+
+
+@tracked_tool("company_research")
+def get_filing_original(entity_id: str, archive_id: str) -> dict:
+    """Verify the owner's retained original hash and return bounded provenance metadata.
+
+    Includes byte_count and retrieval/source context. Upload associations remain
+    caller-asserted. Export actual bytes locally with scripts/export_filing_original.py;
+    this metadata call never emits a large base64 document or filesystem path.
+    """
+    return _desk_call("monitor", "get_filing_original", entity_id=entity_id, archive_id=archive_id)
 
 
 @tracked_tool("company_research")
 def watch_company_filings(entity_id: str, thesis_id: str, interval_minutes: int = 60) -> dict:
-    """Register an owned SEC issuer thesis for filing checks every 15-10080 minutes.
+    """Register an owned US or configured Indian issuer thesis for 15-10080 minute checks.
 
     Registration persists a watch, not a background thread. Run scripts/monitor_filings.py
     or call poll_filing_watches from your scheduler. Updates appear in thesis history and
@@ -1261,13 +1328,138 @@ def watch_company_filings(entity_id: str, thesis_id: str, interval_minutes: int 
 
 
 @tracked_tool("company_research")
-def poll_filing_watches(as_of: str) -> dict:
+def poll_filing_watches(as_of: str | None = None) -> dict:
     """Claim and check at most three due owned watches; leases prevent duplicate workers.
 
     Existing research is preserved on failures; results include safe errors and next due
     times are retained by list_filing_watches. Local worker provides recurring polling.
     """
     return _desk_call("monitor", "poll_filing_watches", as_of=as_of)
+
+
+@tracked_tool('company_research')
+def configure_filing_feed(entity_id: str, entity_name: str, market: str, feed_url: str,
+                          basis: str | None = None, currency_hint: str | None = None,
+                          feed_timezone: str | None = None, enabled: bool = True) -> dict:
+    """Configure an owned reviewed official RSS/Atom feed to discover new report URLs.
+
+    market IN/US, full issuer name and canonical issuer ID required. Timezone is an
+    explicit source-format setting for feeds without offsets, e.g. Asia/Kolkata
+    for NSE RSS. First-observed content dates prevent historical lookahead. Missing
+    dates/identity/unsupported entries remain needs_review. enabled=false removes
+    this issuer's feed configuration; retained facts and observations remain.
+    """
+    return _desk_call('monitor','configure_filing_feed',entity_id=entity_id,entity_name=entity_name,
+                     market=market,feed_url=feed_url,basis=basis,currency_hint=currency_hint,
+                     feed_timezone=feed_timezone,enabled=enabled)
+
+
+@tracked_tool('company_research')
+def list_filing_feeds(entity_id: str | None = None) -> dict:
+    """Read the authenticated owner's configured discovery feeds; no network access."""
+    return _desk_call('monitor','list_filing_feeds',entity_id=entity_id)
+
+
+@tracked_tool('company_research')
+def discover_company_filings(entity_id: str) -> dict:
+    """Read an owned RSS/Atom feed and retain first-seen observations, without writing financial facts.
+
+    Returns bounded candidates, review-required entries, source/publication metadata
+    and coverage/truncation. Feed and issuer association are checked; actual financial
+    document identity, units and periods are validated during sync_company_filings.
+    """
+    return _desk_call('monitor','discover_company_filings',entity_id=entity_id)
+
+
+@tracked_tool('company_research')
+def register_companies(companies: list[dict]) -> dict:
+    """Atomically register 1-100 {entity_id,entity_name,market} issuers in the owner's catalog.
+
+    At most 500 registered issuers. Registration is metadata, not financial coverage;
+    importing supported reports populates facts. No universe or market data is invented.
+    """
+    return _desk_call('monitor','register_companies',companies=companies)
+
+
+@tracked_tool('company_research')
+def search_companies(query: str = '', limit: int = 50, offset: int = 0, as_of: str | None = None) -> dict:
+    """Search the owned issuer catalog with bounded pages and explicit fact readiness.
+
+    limit1-100, offset0-500. Optional as_of filters financial evidence availability
+    and periods. Coverage counts mean registered issuers, never all exchange listings.
+    """
+    return _desk_call('monitor','search_companies',query=query,limit=limit,offset=offset,as_of=as_of)
+
+
+@tracked_tool('company_research')
+def lookup_listed_companies(market: str, query: str = '', limit: int = 50, offset: int = 0, refresh: bool = False) -> dict:
+    """Search fixed official NSE/SEC listing directories with source hashes and pagination.
+
+    market IN/US, limit1-100, offset0-20000. First request/refresh fetches the official
+    directory; otherwise searches the owner's archived metadata. SEC requires local
+    operator identification. Entries/ticker aliases are listing metadata, not usable
+    financial coverage. Select issuers for register_companies and source ingestion.
+    Failure fallback is explicitly cached_only; no invented directory rows or facts.
+    """
+    return _desk_call('monitor','lookup_listed_companies',market=market,query=query,limit=limit,offset=offset,refresh=refresh)
+
+
+@tracked_tool('company_research')
+def screen_universe(rules: list[dict], as_of: str, query: str = '', limit: int = 25, offset: int = 0) -> dict:
+    """Screen one page of the owner's catalog using explainable screen_companies rules.
+
+    Follow catalog.next_offset for additional registered issuers. Missing metrics
+    remain unknown; source coverage is explicit. No claim of complete exchange data.
+    """
+    return _desk_call('monitor','screen_universe',rules=rules,as_of=as_of,query=query,limit=limit,offset=offset)
+
+
+@tracked_tool('company_research')
+def preprocess_filing(entity_id: str, content_base64: str | None = None, repair: bool = False, ocr: bool = False,
+                      pages: list[int] | None = None, source_url: str | None = None, archive_id: str | None = None) -> dict:
+    """Locally repair a PDF or OCR selected pages, retaining original/derived hashes.
+
+    Supply exactly one of content_base64, a reviewed official source_url or owned
+    archive_id. URLs/archive references avoid putting full PDF bytes in model context.
+    Requires optional PDF libraries/Tesseract and enforced resource controls. Choose
+    repair or ocr. OCR text is paginated needs_review material, never automatic facts.
+    Passwords are intentionally not MCP arguments: decrypt locally using the secure
+    scripts/preprocess_pdf.py --decrypt prompt, then provide the reviewed document.
+    """
+    return _desk_call('documents','preprocess_filing',entity_id=entity_id,content_base64=content_base64,
+                     repair=repair,ocr=ocr,pages=pages,source_url=source_url,archive_id=archive_id)
+
+
+@tracked_tool('company_research')
+def get_preprocessed_filing(processing_id: str, page: int | None = None, offset: int = 0, limit: int = 5000) -> dict:
+    """Read owned preprocessing provenance and bounded OCR review text; never PDF bytes.
+
+    Default returns short page previews. Select page and offset for up to 10000
+    characters. Original/derived archive IDs and hashes remain linked for inspection.
+    """
+    return _desk_call('documents','get_preprocessed_filing',processing_id=processing_id,page=page,offset=offset,limit=limit)
+
+
+@tracked_tool('company_research')
+def ingest_preprocessed_filing(processing_id: str, document: dict, as_of: str, reviewed: bool = False) -> dict:
+    """Import a retained rewritten PDF only after explicit user review of original/derived documents.
+
+    document contains issuer/market/name/publication/basis metadata, not bytes/URL.
+    reviewed=true represents user inspection, not model confidence. OCR-only text
+    cannot enter facts automatically; use explicitly reviewed record_fact inputs.
+    """
+    return _desk_call('documents','ingest_preprocessed_filing',processing_id=processing_id,
+                     document=document,as_of=as_of,reviewed=reviewed)
+
+
+@tracked_tool('company_research')
+def get_system_status() -> dict:
+    """Read model-neutral capabilities, private database check and the owner's worker health.
+
+    Includes optional PDF dependency presence and SEC identification configured flag,
+    never contact values, credentials or filesystem paths. No source/model request.
+    """
+    return _desk_call('operations','get_system_status')
 
 
 @tracked_tool("company_research")

@@ -2,6 +2,7 @@ import asyncio
 import json
 import math
 
+from core.symbols import equity_scope_error
 from core import quant_settings  # noqa: F401  (252-day annualization, applied on import)
 
 import mcp.types as types
@@ -91,7 +92,7 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
             arguments = {}
 
         if name == "generate_optimized_verdict":
-            log(f"Calling generate_optimized_verdict with {arguments}")
+            log("Calling generate_optimized_verdict")
             tickers = arguments.get("tickers", [])
             amount = arguments.get("amount", 10000)
             optimize_type = arguments.get("optimize_type", "mvo")
@@ -103,7 +104,7 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
 
         dynamic_tools = get_dynamic_tools()
         if name in dynamic_tools:
-            log(f"Calling dynamic tool {name} with {arguments}")
+            log(f"Calling dynamic tool {name}")
             ticker = arguments.get("ticker")
             if not ticker:
                 return [types.TextContent(type="text", text="Error: 'ticker' parameter is required.")]
@@ -267,6 +268,9 @@ def run_generate_optimized_verdict(
     from tools.optimization.hierarchical_risk_parity import optimize as run_hrp_optimize
     from tools.backtesting.portfolio_bt import backtest_optimized_portfolio, split_validation_history
 
+    refusal = equity_scope_error(tickers)
+    if refusal:
+        return refusal
     requested_tickers = list(tickers)
     data_dict = {}
     ohlc_frames = {}
@@ -378,11 +382,11 @@ def run_generate_optimized_verdict(
             alpha_analysis = representative["alpha_analysis"]
 
         # Step 4: Risk-adjusted verdicts, computed from the portfolio-wide blend.
-        backtest_verdict = "STAY AWAY"
+        backtest_verdict = "LOW_HISTORICAL_SHARPE" if math.isfinite(actual_sharpe) else "UNAVAILABLE_HISTORICAL_SHARPE"
         if math.isfinite(actual_sharpe) and actual_sharpe > 1.2:
-            backtest_verdict = "STRONG BUY"
+            backtest_verdict = "HIGH_HISTORICAL_SHARPE"
         elif math.isfinite(actual_sharpe) and actual_sharpe > 0.7:
-            backtest_verdict = "PROPER"
+            backtest_verdict = "MODERATE_HISTORICAL_SHARPE"
 
         alpha_value = blended_intel["alpha_annualized"] if blended_intel else None
         beta_value = blended_intel["beta"] if blended_intel else None
@@ -413,9 +417,7 @@ def run_generate_optimized_verdict(
         capital_plan = "UNDETERMINED_RISK_UNAVAILABLE"
         if risk_available:
             capital_at_risk = abs(one_day_var_pct) / 100 * float(amount)
-            capital_plan = "LUMP_SUM_ACCEPTABLE"
-            if float(amount) <= 5000 and capital_at_risk > (0.025 * float(amount)):
-                capital_plan = "SIP_PREFERRED"
+            capital_plan = "NOT_PROVIDED_RESEARCH_ONLY"
 
         factor_exposure = "UNKNOWN"
         if isinstance(alpha_value, (int, float)):
@@ -476,7 +478,7 @@ def run_generate_optimized_verdict(
         if risk_available:
             reasoning += (
                 f" Estimated 95% one-day capital-at-risk on notional {amount} is {capital_at_risk:.2f}. "
-                f"Capital plan: {capital_plan}."
+                "No capital deployment recommendation is made."
             )
             if set(var_coverage["tickers_used"]) < set(var_coverage["tickers_analyzed"]):
                 share = var_coverage["weight_share"]
@@ -495,7 +497,7 @@ def run_generate_optimized_verdict(
             reasoning += " Risk flags: " + "; ".join(risk_flags) + "."
 
         if blended_intel and blended_intel.get("dominant_regime") == "MEAN_REVERTING":
-            reasoning += " Regime filter: avoid pure trend-following entries while mean reversion dominates."
+            reasoning += " Historical regime is mean-reverting; trend-rule assumptions may not hold."
 
         res = {
             "requested_tickers": requested_tickers,
@@ -505,7 +507,7 @@ def run_generate_optimized_verdict(
                 "Prices are each ticker's own local currency (USD for US tickers, "
                 "INR for .NS/.BO tickers); FX risk between markets is not modeled."
             ),
-            "recommended_weights": weights,
+            "historical_weights": weights,
             "weight_basis": "Training-period weights, frozen before holdout; not refit on full history.",
             "validation": validation_metadata,
             "assessment_type": "Historical research heuristic; not a suitability assessment or prediction.",
@@ -572,4 +574,6 @@ async def main():
         )
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    # Keep existing client commands on the canonical, owner-scoped tool catalog.
+    from mcp_stdio import main as run_stdio
+    raise SystemExit(run_stdio())

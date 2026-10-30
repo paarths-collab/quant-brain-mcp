@@ -49,3 +49,9 @@ codex
 codex-cli
 codex.exe
 codex-cli.exe
+
+# Generated files from the parked Next.js dashboard
+/web/.next/
+/web/out/
+/web/next-env.d.ts
+/web/*.tsbuildinfo

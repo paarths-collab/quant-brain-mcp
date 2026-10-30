@@ -16,7 +16,7 @@ flowchart TB
     Client["Claude or another MCP client"]
     subgraph Outer["Outer server: render_app:app · port 8000"]
         Auth["Bearer authentication<br/>owner identity and request limits"]
-        Public["36 public MCP tools<br/>25 analysis/alert tools + 4 research tools + 5 fact tools + 2 filing tools"]
+        Public["66 public MCP tools<br/>market analysis, research jobs, facts, filings and company research"]
         Jobs["Research service<br/>one job worker and bounded queue"]
     end
     subgraph Local["Same-host research runtime: workstation or VPS"]
@@ -206,7 +206,7 @@ Before each auditor pass, the server retrieves up to six unique official sources
 
 Portfolio optimization fits weights on the earliest 70% of aligned history and evaluates frozen weights on the latest 30%. It requires at least 126 training and 63 holdout observations. Purchases occur at the first holdout close; no return is credited across the training boundary. Returned weights are the historical training allocation, not a refit on all available data.
 
-The historical verdict uses holdout performance only. Full-history alpha and risk fields are descriptive diagnostics and cannot upgrade that verdict. Response metadata discloses dates and unmodeled costs. A single holdout is not walk-forward validation or evidence of future returns.
+The historical Sharpe label uses holdout performance only. Full-history alpha and risk fields are descriptive diagnostics and cannot upgrade that label. Frozen training weights are returned as `historical_weights`, and no capital deployment plan is provided. Response metadata discloses dates and unmodeled costs. A single holdout is not walk-forward validation or evidence of future returns.
 
 ## Storage and observability
 
@@ -224,7 +224,7 @@ The research execution trace is separate from tool telemetry. It is saved with a
 
 ```text
 render_app.py              Outer authenticated ASGI app and server lifecycle
-fastmcp_server.py          36 public tools, health/metrics routes, bounded dispatch
+fastmcp_server.py          66 public tools, health/metrics routes, bounded dispatch
 internal_app.py            Restricted 22-tool internal MCP
 research_cli.py            Codex login and authentication-readiness helper
 core/

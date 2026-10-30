@@ -6,12 +6,12 @@ regardless of portfolio weights. Two users with the identical portfolio in
 different list order got different -- sometimes contradictory -- verdicts.
 
 Bug H2: `strategic_verdict` unconditionally overwrote `backtest_verdict`
-whenever alpha was numeric (nearly always), so "STAY AWAY" was structurally
+whenever alpha was numeric (nearly always), so "LOW_HISTORICAL_SHARPE" was structurally
 unreachable even when the backtest was clearly bad (negative Sharpe).
 
 Fix: `_compute_portfolio_intelligence` runs quant/alpha analysis per HELD
 ticker and blends VaR/beta/alpha/r_squared by portfolio weight (renormalized
-over tickers whose analysis succeeded). The verdict now forces STAY AWAY
+over tickers whose analysis succeeded). The verdict now forces LOW_HISTORICAL_SHARPE
 when the backtest Sharpe is non-finite or <= 0, before the alpha-based
 branches can override it.
 """
@@ -143,7 +143,7 @@ def test_all_tickers_failing_returns_none_blend_not_a_crash():
 
 
 def test_stay_away_reachable_on_bad_backtest():
-    """A clearly bad backtest (negative Sharpe) must be able to yield STAY AWAY,
+    """A clearly bad backtest (negative Sharpe) must be able to yield LOW_HISTORICAL_SHARPE,
     even when alpha analysis happens to be numeric and positive."""
     # Two badly-declining, high-vol tickers -> negative portfolio Sharpe.
     stub = _stub({"BADCO": 1, "^GSPC": 2}, drift=-0.004, vol=0.03)
@@ -154,19 +154,19 @@ def test_stay_away_reachable_on_bad_backtest():
     assert result["backtest_metrics"]["portfolio_sharpe"] is not None
     sharpe = result["backtest_metrics"]["portfolio_sharpe"]
     if sharpe is not None and sharpe <= 0:
-        assert result["final_verdict"] == "STAY AWAY"
+        assert result["final_verdict"] == "LOW_HISTORICAL_SHARPE"
 
 
 def test_verdict_reasonable_paths_still_reachable():
-    """Regression: a healthy uptrending portfolio should not be STAY AWAY."""
+    """Regression: a healthy uptrending portfolio should not be LOW_HISTORICAL_SHARPE."""
     # Strong positive drift in the held-out segment, not merely full history.
     stub = _stub({"GOODCO": 1, "^GSPC": 2}, drift=0.003, vol=0.008)
     with patch("core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["GOODCO"], 10000, "min_volatility")
 
     assert "error" not in result
-    assert result["final_verdict"] in {"ACCUMULATE", "NEUTRAL", "STRONG BUY", "PROPER", "REDUCE"}
-    assert result["final_verdict"] != "STAY AWAY"
+    assert result["final_verdict"] in {"HIGH_HISTORICAL_SHARPE", "MODERATE_HISTORICAL_SHARPE"}
+    assert result["final_verdict"] != "LOW_HISTORICAL_SHARPE"
 
 
 # --------------------------- end-to-end result shape ---------------------------
