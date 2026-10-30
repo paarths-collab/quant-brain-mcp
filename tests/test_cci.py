@@ -10,7 +10,7 @@ bump, since the bug is unresolved as of 0.4.71b0.
 import numpy as np
 import pandas as pd
 
-from tools.indicators.momentum.cci import get_cci
+from quant_brain.tools.indicators.momentum.cci import get_cci
 
 
 def _hlc(n=60, seed=0):

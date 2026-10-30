@@ -10,9 +10,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-import research_cli
-from core import diagnostics
-from core.diagnostics import ProbeFailed, run_diagnostics
+import quant_brain.cli.research as research_cli
+from quant_brain.core import diagnostics
+from quant_brain.core.diagnostics import ProbeFailed, run_diagnostics
 
 FAKE_SECRET = "fake-internal-token-SECRET-4242"
 
@@ -179,12 +179,12 @@ def test_importing_module_performs_no_io(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("I/O during import")
 
-    monkeypatch.delitem(sys.modules, "core.diagnostics", raising=False)
+    monkeypatch.delitem(sys.modules, "quant_brain.core.diagnostics", raising=False)
     monkeypatch.setattr(socket, "socket", forbidden)
     monkeypatch.setattr(urllib.request, "urlopen", forbidden)
     monkeypatch.setattr(subprocess, "Popen", forbidden)
     monkeypatch.setattr("builtins.open", forbidden)
-    module = importlib.import_module("core.diagnostics")
+    module = importlib.import_module("quant_brain.core.diagnostics")
     assert callable(module.run_diagnostics)
 
 

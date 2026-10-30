@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "quant-brain-mcp"
+version = "1.0.0"
+description = "Company and market research through MCP"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+# Install one of the pinned requirements profiles before installing this package.
+dependencies = []
+classifiers = ["Private :: Do Not Upload"]
+
+[project.scripts]
+quant-brain = "quant_brain.mcp.http:main"
+quant-brain-stdio = "quant_brain.mcp.stdio:main"
+quant-brain-research = "quant_brain.cli.research:main"
+quant-brain-filing-worker = "quant_brain.cli.filing_worker:main"
+quant-brain-workbench = "quant_brain.cli.workbench:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+include = ["quant_brain*"]
+
+[tool.setuptools.package-data]
+"quant_brain.resources" = ["*.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]

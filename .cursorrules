@@ -1,8 +1,8 @@
 # Quant Brain repository guidance
 
 Use README.md and docs/README.md for the current supported workflows.
-Follow docs/repository-layout.md when adding files and docs/tools.md for the
-canonical MCP contract. Public MCP entry points remain at the repository root;
+Follow docs/repository-layout.md when adding files and docs/product/tools.md for the
+canonical MCP contract. Application code and MCP entry points live in src/quant_brain;
 the primary workflow uses MCP clients and CLI commands.
 
 For financial research, prefer the registered MCP tools over duplicate ad-hoc

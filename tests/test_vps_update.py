@@ -12,7 +12,7 @@ import subprocess
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts/update-personal-vps.sh"
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts/ops/update-personal-vps.sh"
 
 
 def run(*args, cwd=None, env=None):
@@ -23,15 +23,16 @@ def run(*args, cwd=None, env=None):
 def deployment(tmp_path):
     if not shutil.which("bash") or not shutil.which("git"):
         pytest.skip("Bash and Git are required")
-    env = dict(os.environ, GIT_AUTHOR_NAME="Anonymous", GIT_AUTHOR_EMAIL="anonymous@example.invalid",
-               GIT_COMMITTER_NAME="Anonymous", GIT_COMMITTER_EMAIL="anonymous@example.invalid")
+    env = dict(os.environ, GIT_AUTHOR_NAME="paarths-collab", GIT_AUTHOR_EMAIL="205314222+paarths-collab@users.noreply.github.com",
+               GIT_COMMITTER_NAME="paarths-collab", GIT_COMMITTER_EMAIL="205314222+paarths-collab@users.noreply.github.com")
     remote = tmp_path / "upstream.git"
     repo = tmp_path / "quant" / "quant-brain-mcp"
     repo.parent.mkdir()
     run("git", "init", "--bare", str(remote), env=env)
     run("git", "init", "-b", "main", str(repo), env=env)
     (repo / ".gitignore").write_text(".venv\n")
-    (repo / "requirements_research.txt").write_text("# Fixture dependencies\n")
+    (repo / "requirements").mkdir()
+    (repo / "requirements/research.txt").write_text("# Fixture dependencies\n")
     (repo / "version").write_text("old\n")
     run("git", "add", ".", cwd=repo, env=env)
     run("git", "-c", "commit.gpgsign=false", "commit", "-m", "Initial fixture", cwd=repo, env=env)
@@ -165,3 +166,18 @@ def test_dirty_checkout_is_rejected_without_stopping_services(deployment):
     assert "local changes" in result.stdout
     assert not d["events"].exists()
     assert (d["repo"] / "version").read_text() == "operator change\n"
+
+
+def test_old_service_paths_are_rejected_before_update(deployment):
+    d = deployment
+    systemctl = d["repo"].parents[1] / "bin" / "systemctl"
+    with systemctl.open("a") as stream:
+        stream.write('if [[ "${1:-}" == cat ]]; then echo "ExecStart=python -m uvicorn render_app:app"; fi\n')
+    result = subprocess.run(["bash", str(d["updater"]), d["target"]],
+                            env=d["env"], capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "Migrate existing unit" in result.stdout
+    assert "systemctl stop" not in d["events"].read_text()
+    assert run("git", "rev-parse", "HEAD", cwd=d["repo"], env=d["env"]) == d["previous"]
+    assert (d["repo"] / ".venv" / "marker").read_text() == "original environment"
+    assert all(path.read_bytes() == content for path, content in d["before"].items())

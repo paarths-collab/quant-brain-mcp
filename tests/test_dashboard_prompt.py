@@ -43,15 +43,15 @@ def test_stdio_prompt_protocol(tmp_path):
     async def run():
         env = {**os.environ, 'QUANT_RESEARCH_DB':str(tmp_path/'research.sqlite3'),
                'QUANT_STDIO_OWNER':'synthetic', 'QUANT_THESIS_ENABLED':'1', 'QUANT_RESEARCH_ENABLED':'0'}
-        async with stdio_client(StdioServerParameters(command=sys.executable,args=[str(ROOT/'mcp_stdio.py')],env=env)) as (read,write):
+        async with stdio_client(StdioServerParameters(command=sys.executable,args=["-m", "quant_brain.mcp.stdio"],env=env)) as (read,write):
             async with ClientSession(read,write) as session:
                 await check_prompt(session)
     asyncio.run(run())
 
 
 def test_authenticated_http_prompt_protocol(monkeypatch):
-    import fastmcp_server as server
-    from core.http_security import SecureMCPMiddleware
+    import quant_brain.mcp.server as server
+    from quant_brain.core.http_security import SecureMCPMiddleware
     token = 'synthetic-token-for-testing-only-123456789'
     keys = {'synthetic':hashlib.sha256(token.encode()).hexdigest()}
     monkeypatch.setattr(server.mcp, '_session_manager', None)

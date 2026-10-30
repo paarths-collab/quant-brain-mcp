@@ -21,8 +21,8 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-import main as main_module
-from main import (
+import quant_brain.mcp.legacy as main_module
+from quant_brain.mcp.legacy import (
     _compute_portfolio_intelligence,
     _infer_benchmark_ticker,
     _to_float_pct,
@@ -71,12 +71,12 @@ from contextlib import contextmanager
 def _patch_intelligence_fetch(fn):
     """Patch fetch_data as imported into BOTH engine.py and alpha_engine.py.
 
-    Those modules did `from core.data_loader import fetch_data`, which binds
-    their own local reference at import time -- patching core.data_loader.fetch_data
+    Those modules did `from quant_brain.core.data_loader import fetch_data`, which binds
+    their own local reference at import time -- patching quant_brain.core.data_loader.fetch_data
     afterward would not reach them.
     """
-    with patch("tools.intelligence.engine.fetch_data", side_effect=fn), patch(
-        "tools.intelligence.alpha_engine.fetch_data", side_effect=fn
+    with patch("quant_brain.tools.intelligence.engine.fetch_data", side_effect=fn), patch(
+        "quant_brain.tools.intelligence.alpha_engine.fetch_data", side_effect=fn
     ):
         yield
 
@@ -147,7 +147,7 @@ def test_stay_away_reachable_on_bad_backtest():
     even when alpha analysis happens to be numeric and positive."""
     # Two badly-declining, high-vol tickers -> negative portfolio Sharpe.
     stub = _stub({"BADCO": 1, "^GSPC": 2}, drift=-0.004, vol=0.03)
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["BADCO"], 10000, "min_volatility")
 
     assert "error" not in result
@@ -161,7 +161,7 @@ def test_verdict_reasonable_paths_still_reachable():
     """Regression: a healthy uptrending portfolio should not be LOW_HISTORICAL_SHARPE."""
     # Strong positive drift in the held-out segment, not merely full history.
     stub = _stub({"GOODCO": 1, "^GSPC": 2}, drift=0.003, vol=0.008)
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["GOODCO"], 10000, "min_volatility")
 
     assert "error" not in result
@@ -174,7 +174,7 @@ def test_verdict_reasonable_paths_still_reachable():
 
 def test_result_includes_per_ticker_intelligence_breakdown():
     stub = _stub({"AAPL": 1, "MSFT": 2, "^GSPC": 3})
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["AAPL", "MSFT"], 10000, "min_volatility")
 
     assert "error" not in result

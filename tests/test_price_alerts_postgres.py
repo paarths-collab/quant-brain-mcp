@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import pytest
 
-from tools.trading import alerts
+from quant_brain.tools.trading import alerts
 
 
 @pytest.fixture

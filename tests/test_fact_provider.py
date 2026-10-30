@@ -6,10 +6,10 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from core.fact_provider import FactProviderCache, FactRequest, ProviderResult, fetch_with_cache
-from core.fact_service import FactService
-from core.fact_store import FactStore
-from core.financial_facts import (
+from quant_brain.core.fact_provider import FactProviderCache, FactRequest, ProviderResult, fetch_with_cache
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
+from quant_brain.core.financial_facts import (
     FinancialFact,
     InsufficientEvidence,
     ProviderAuthFailed,

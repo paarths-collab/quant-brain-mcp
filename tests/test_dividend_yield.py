@@ -11,7 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import pandas as pd
 
-from tools.intelligence.company_profile import get_company_info, get_deep_fundamentals
+from quant_brain.tools.intelligence.company_profile import get_company_info, get_deep_fundamentals
 
 
 def _fake_info(dividend_yield=2.42):
@@ -45,7 +45,7 @@ def test_company_info_fundamentals_dividend_yield_not_inflated():
     mock_ticker = MagicMock()
     mock_ticker.info = _fake_info()
     with patch("yfinance.Ticker", return_value=mock_ticker), patch(
-        "tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
+        "quant_brain.tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
     ):
         result = get_company_info("KO")
     assert result["fundamentals"]["Dividend_Yield"] == "2.42%"
@@ -57,7 +57,7 @@ def test_all_three_dividend_fields_agree():
     mock_ticker = MagicMock()
     mock_ticker.info = _fake_info()
     with patch("yfinance.Ticker", return_value=mock_ticker), patch(
-        "tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
+        "quant_brain.tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
     ):
         result = get_company_info("KO")
 
@@ -75,7 +75,7 @@ def test_missing_dividend_is_not_mislabeled_zero():
     mock_ticker = MagicMock()
     mock_ticker.info = _fake_info(dividend_yield=None)
     with patch("yfinance.Ticker", return_value=mock_ticker), patch(
-        "tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
+        "quant_brain.tools.intelligence.company_profile.fetch_data", return_value=(_fake_df(), None)
     ):
         result = get_company_info("TSLA")
     assert result["fundamentals"]["Dividend_Yield"] is None

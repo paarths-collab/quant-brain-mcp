@@ -2,7 +2,7 @@ from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
-APP = str(Path(__file__).resolve().parents[1] / 'research_dashboard.py')
+APP = str(Path(__file__).resolve().parents[1] / 'src/quant_brain/ui/research.py')
 
 
 def test_empty_dashboard_and_bad_inputs(tmp_path, monkeypatch):
@@ -70,8 +70,8 @@ def test_historical_cutoff_survives_actions(tmp_path, monkeypatch):
 def test_configure_sources_and_read_health(tmp_path, monkeypatch):
     import base64
     import json
-    from core.filing_monitor import FilingMonitor
-    from scripts.demo_filing_reliability import synthetic_body, ENTITY, ASOF, ACCESSION, URLS
+    from quant_brain.core.filing_monitor import FilingMonitor
+    from scripts.demos.demo_filing_reliability import synthetic_body, ENTITY, ASOF, ACCESSION, URLS
     path = tmp_path / 'research.sqlite3'
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(path))
     FilingMonitor(path).ingest_company_filings('local-research', [dict(market='US', entity_id=ENTITY,
@@ -91,7 +91,7 @@ def test_configure_sources_and_read_health(tmp_path, monkeypatch):
 
 
 def test_discovery_can_register_an_issuer_before_financials_exist(tmp_path,monkeypatch):
-    from core.filing_monitor import FilingMonitor
+    from quant_brain.core.filing_monitor import FilingMonitor
     db=tmp_path/'research.sqlite3'
     monkeypatch.setenv('QUANT_RESEARCH_DB',str(db))
     app=AppTest.from_file(APP,default_timeout=15).run()
@@ -109,7 +109,7 @@ def test_discovery_can_register_an_issuer_before_financials_exist(tmp_path,monke
 
 
 def test_official_directory_registration_does_not_invent_financial_coverage(tmp_path,monkeypatch):
-    from core.company_universe import CompanyUniverse
+    from quant_brain.core.company_universe import CompanyUniverse
     db=tmp_path/'research.sqlite3'
     monkeypatch.setenv('QUANT_RESEARCH_DB',str(db))
     monkeypatch.setattr(CompanyUniverse,'lookup_listed_companies',lambda *a,**kw:{'issuers':[
@@ -137,13 +137,13 @@ def test_invalid_as_of_is_sanitized_and_stops_actions(tmp_path, monkeypatch):
 def test_dashboard_million_threshold_is_normalized_before_evaluation(tmp_path, monkeypatch):
     import copy
     import json
-    from core.fact_store import FactStore
-    from core.fact_service import FactService
-    from core.thesis_service import ThesisService
+    from quant_brain.core.fact_store import FactStore
+    from quant_brain.core.fact_service import FactService
+    from quant_brain.core.thesis_service import ThesisService
 
     db = tmp_path / 'research.sqlite3'
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(db))
-    fixture = json.loads((Path(APP).parent / 'examples/thesis-watch.json').read_text())
+    fixture = json.loads((Path(__file__).resolve().parents[1] / 'examples/thesis-watch.json').read_text())
     revenue = [copy.deepcopy(row) for row in fixture['facts'] if row['fact']['id'] in ('demo-revenue-2022', 'demo-revenue-2023')]
     for row, value in zip(revenue, ('500', '100')):
         row['fact'].update(value=value, raw_value=value, scale='million', currency='USD', raw_unit='synthetic USD million')
@@ -167,7 +167,7 @@ def test_dashboard_million_threshold_is_normalized_before_evaluation(tmp_path, m
 
 
 def test_valuation_amounts_are_converted_from_display_scale(tmp_path, monkeypatch):
-    from core.research_analytics import ResearchAnalytics
+    from quant_brain.core.research_analytics import ResearchAnalytics
 
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
     captured = {}

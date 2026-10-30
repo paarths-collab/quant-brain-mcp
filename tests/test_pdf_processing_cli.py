@@ -5,7 +5,7 @@ import stat
 
 import pytest
 
-from scripts import preprocess_pdf as cli
+from scripts.ops import preprocess_pdf as cli
 
 
 def success(body, **kwargs):

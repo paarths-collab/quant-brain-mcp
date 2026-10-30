@@ -13,8 +13,8 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from core.sector_data import INDIAN_SECTORS
-from tools.strategies.sector_pipeline import analyze_sector_intelligence
+from quant_brain.core.sector_data import INDIAN_SECTORS
+from quant_brain.tools.strategies.sector_pipeline import analyze_sector_intelligence
 
 
 def _close_series(last_date, periods=60, start=1000.0):
@@ -50,8 +50,8 @@ def test_stale_sector_flagged_not_silently_marked_ok():
         "Energy": {"index": "^CNXENERGY", "tickers": []},
     }
 
-    with patch("tools.strategies.sector_pipeline.fetch_data", side_effect=lambda t, **kw: fetch_stub(t)), \
-         patch("tools.strategies.sector_pipeline._pick_universe", return_value=universe):
+    with patch("quant_brain.tools.strategies.sector_pipeline.fetch_data", side_effect=lambda t, **kw: fetch_stub(t)),\
+         patch("quant_brain.tools.strategies.sector_pipeline._pick_universe", return_value=universe):
         result = analyze_sector_intelligence(market="india", timeframe="1y")
 
     by_sector = {a["sector"]: a for a in result["sector_analytics"]}
@@ -79,8 +79,8 @@ def test_all_sectors_equally_fresh_has_no_stale_flags():
         "B": {"index": "^B", "tickers": []},
     }
 
-    with patch("tools.strategies.sector_pipeline.fetch_data", side_effect=fetch_stub), \
-         patch("tools.strategies.sector_pipeline._pick_universe", return_value=universe):
+    with patch("quant_brain.tools.strategies.sector_pipeline.fetch_data", side_effect=fetch_stub),\
+         patch("quant_brain.tools.strategies.sector_pipeline._pick_universe", return_value=universe):
         result = analyze_sector_intelligence(market="india", timeframe="1y")
 
     assert result["stale_sectors"] == []
@@ -101,8 +101,8 @@ def test_small_gap_within_tolerance_is_not_flagged_stale():
 
     universe = {"A": {"index": "^A", "tickers": []}, "B": {"index": "^B", "tickers": []}}
 
-    with patch("tools.strategies.sector_pipeline.fetch_data", side_effect=fetch_stub), \
-         patch("tools.strategies.sector_pipeline._pick_universe", return_value=universe):
+    with patch("quant_brain.tools.strategies.sector_pipeline.fetch_data", side_effect=fetch_stub),\
+         patch("quant_brain.tools.strategies.sector_pipeline._pick_universe", return_value=universe):
         result = analyze_sector_intelligence(market="india", timeframe="1y")
 
     for entry in result["sector_analytics"]:

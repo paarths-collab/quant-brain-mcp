@@ -37,7 +37,7 @@ Thumbs.db
 
 # Local authentication, agent installations, and diagnostics
 .env.*
-!.env.example
+!config/.env.example
 .codex/
 .auth/
 auth.json
@@ -55,3 +55,6 @@ codex-cli.exe
 /web/out/
 /web/next-env.d.ts
 /web/*.tsbuildinfo
+
+# Local Python tooling
+.ruff_cache/

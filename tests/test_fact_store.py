@@ -12,9 +12,9 @@ from decimal import Decimal
 
 import pytest
 
-from core.fact_engine import calculate
-from core.fact_store import FactStore, FactStoreError
-from core.financial_facts import FinancialFact, SourceSnapshot
+from quant_brain.core.fact_engine import calculate
+from quant_brain.core.fact_store import FactStore, FactStoreError
+from quant_brain.core.financial_facts import FinancialFact, SourceSnapshot
 
 UTC = timezone.utc
 FY25 = (date(2024, 4, 1), date(2025, 3, 31))
@@ -246,7 +246,7 @@ def test_no_filesystem_work_until_first_use(tmp_path):
     root = Path(__file__).resolve().parents[1]
     env = {**os.environ, "QUANT_RESEARCH_DB": str(db), "PYTHONPATH": str(root)}
     # Import (and construct) in a clean interpreter: neither may touch the filesystem.
-    subprocess.run([sys.executable, "-c", "import core.fact_store as m; m.FactStore()"],
+    subprocess.run([sys.executable, "-c", "import quant_brain.core.fact_store as m; m.FactStore()"],
                    check=True, env=env, cwd=tmp_path)
     assert not db.parent.exists()
     store = FactStore(db)
@@ -262,7 +262,7 @@ def test_no_filesystem_work_until_first_use(tmp_path):
 
 
 def test_default_path_matches_research_store(monkeypatch):
-    from core.research_store import ResearchStore
+    from quant_brain.core.research_store import ResearchStore
 
     monkeypatch.delenv("QUANT_RESEARCH_DB", raising=False)
     assert FactStore().path == ResearchStore().path

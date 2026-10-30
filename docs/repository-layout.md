@@ -1,54 +1,73 @@
 # Repository layout
 
-The supported product centers on the Python MCP backend and CLI workflows.
-The Next.js interface is deferred and kept outside the active changes. Public
-entry points and dependency profiles remain at the root so clients, CI and
-hosting configurations retain their documented paths.
+Engineering documentation for the MIT-licensed Quant Brain project. During release preparation, keep
+implementation details and this documentation inside authorized repositories.
 
 ```text
 quant-brain-mcp/
-├── core/                 Financial facts, filing ingestion, research and storage
-├── tools/                Market, indicator, strategy and portfolio implementations
-├── knowledge/            Descriptive indicator, strategy and optimizer metadata
-├── utils/                Shared JSON serialization helpers
-├── tests/                Python unit, integration and regression coverage
-│   └── fixtures/         Public synthetic and contract fixtures
-├── examples/             Small offline examples and sample research inputs
-├── scripts/              Operator commands, demos and evaluation utilities
-├── docs/                 User, operator, architecture and validation guides
-│   └── clients/          Model-independent and editor-specific MCP setup
-├── deploy/selfhost/      Optional filing-worker service template
-├── .github/              CI workflow and Copilot guidance
-└── .streamlit/           Defaults for optional legacy local dashboards
+├── src/quant_brain/       Installable Python application
+│   ├── mcp/              Authenticated HTTP, local stdio and internal transports
+│   ├── cli/              Research, workbench and filing-worker commands
+│   ├── core/             Financial facts, filings, research and persistence
+│   ├── tools/            Indicators, strategies, market and portfolio calculations
+│   ├── knowledge/        Indicator, strategy and optimizer metadata
+│   ├── resources/        Packaged MCP instructions
+│   ├── ui/               Optional local Streamlit interfaces
+│   └── utils/            Shared serialization
+├── config/               Configuration templates without credentials
+├── requirements/         Pinned runtime profiles and lockfiles
+├── deploy/selfhost/      Provider-independent service templates
+├── scripts/
+│   ├── ops/              Setup, backups, maintenance and evidence exports
+│   ├── demos/            Explicitly synthetic journeys
+│   └── dev/              Smoke checks, evaluation and license inventory
+├── tests/                Unit, integration and regression coverage
+├── examples/             Small examples and synthetic inputs
+├── legal/                License review and retained dependency notices
+├── docs/                 Product, operations, engineering, validation and archive guides
+└── pyproject.toml        Package metadata, CLI entry points and test configuration
 ```
 
-## Root entry points
+## Install and run
 
-| Files | Purpose |
+Use Python 3.12, install a pinned dependency profile, then install the application:
+
+```bash
+python -m pip install -r requirements/base.txt
+python -m pip install --require-hashes -r requirements/filing.lock
+python -m pip install --no-deps -e .
+```
+
+For the optional research runtime use `requirements/research.txt`. The standalone
+workbench profile is `requirements/desk.lock`. Optional native PDF dependencies are
+in `requirements/pdf.lock`. Profiles describe development/runtime dependencies;
+[dependency and data-rights review](../legal/README.md) is a separate requirement.
+
+| Purpose | Entry point |
 | --- | --- |
-| `fastmcp_server.py`, `mcp_stdio.py`, `main.py`, `start_mcp.bat` | Canonical MCP server and compatible launchers |
-| `render_app.py`, `internal_app.py` | Authenticated outer ASGI app and restricted internal server |
-| `research_cli.py`, `workbench_cli.py`, `workbench_mcp.py` | Research-runtime and lightweight workbench entry points |
-| `dashboard.py`, `research_dashboard.py` | Optional legacy Streamlit interfaces |
-| `smoke_test.py` | Runtime and image-generation check used by CI and deployment builds |
-| `requirements*` | Documented Python dependency profiles and reproducible locks |
-| `render.yaml`, `runtime.txt`, `server.json` | Hosting and MCP registry configuration |
-| `mcp-instructions.md` | Instructions loaded by the canonical MCP server |
+| Authenticated HTTP | `quant-brain` or `python -m quant_brain.mcp.http` |
+| Local stdio | `quant-brain-stdio` or `python -m quant_brain.mcp.stdio` |
+| Restricted internal HTTP | `python -m uvicorn quant_brain.mcp.internal:app --host 127.0.0.1 --port 8001` |
+| Research account and diagnostics | `quant-brain-research` |
+| Offline workbench CLI | `quant-brain-workbench` |
+| Workbench stdio | `python -m quant_brain.mcp.workbench` |
+| Recurring filing worker | `quant-brain-filing-worker` |
+| Optional local research UI | `python -m streamlit run src/quant_brain/ui/research.py --server.address 127.0.0.1` |
 
-The server reads `mcp-instructions.md` relative to its entry point. Moving it
-without updating the loader would change client guidance. Changes to root
-launchers or dependency paths must update clients, CI, deployment files and
-documentation together.
+The package includes its MCP instructions as resources, so it works outside the
+source checkout. Application modules must not import operator scripts. Keep tests,
+demos, private documents, secrets, databases and build outputs out of runtime wheels.
 
-## Adding files
+## Migrating an existing checkout
 
-Put Python behavior in `core/` or the corresponding `tools/` domain, operator
-commands in `scripts/`, runnable examples in `examples/`, and Python tests in
-`tests/`. Follow existing module names, keep one maintained copy of each guide,
-and link new documentation from [docs/README.md](README.md).
+Root Python launchers have moved into the package. Replace direct file commands
+with the module or CLI entry points above. Update existing service units as well as
+their virtual environments: install the package before restarting, and replace old
+ASGI application paths with `quant_brain.mcp.http:app` and `quant_brain.mcp.internal:app`.
+The service templates and first-install script use these new paths; existing hosts
+need their unit files migrated explicitly. Do not restart an unmigrated host using
+only a Git pull. Keep private credentials and state outside the checkout.
 
-Private credentials, research databases, retained filing originals and local
-workspaces belong in the ignored `.quant-brain/` directory. Installed environments,
-caches and build outputs are also ignored. Do not copy them into examples,
-fixtures or source folders. Generated artifacts from the parked frontend remain
-ignored; they are not part of the MCP release.
+Add domain logic to the appropriate application package, maintenance commands to
+`scripts/ops`, examples to `examples`, and tests to `tests`. Local state stays in
+the ignored `.quant-brain/` directory or a private configured state directory.

@@ -58,7 +58,7 @@ EXPECTED_TOOLS = {
 
 @pytest.fixture(scope="module")
 def server():
-    return importlib.import_module("fastmcp_server")
+    return importlib.import_module("quant_brain.mcp.server")
 
 
 def _list_tools(server):
@@ -73,7 +73,7 @@ def test_tool_surface_is_exactly_the_curated_set(server):
 
 def test_no_individual_indicator_tools_exposed(server):
     """get_* names are reserved for non-indicator tools; the 38 indicators
-    must only surface through the 6 grouped analyze_* tools."""
+    must only surface through the 6 grouped analyze_* quant_brain.tools."""
     allowed_get_tools = {
         "get_company_profile", "get_quote", "get_news", "get_research_status", "get_research_report",
         "get_fact", "get_run_evidence",

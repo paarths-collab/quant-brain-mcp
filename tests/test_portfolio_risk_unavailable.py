@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from main import _compute_portfolio_intelligence, _infer_benchmark_ticker, run_generate_optimized_verdict
+from quant_brain.mcp.legacy import _compute_portfolio_intelligence, _infer_benchmark_ticker, run_generate_optimized_verdict
 
 UNAVAILABLE_PLAN = "UNDETERMINED_RISK_UNAVAILABLE"
 
@@ -44,7 +44,7 @@ def _stub(seed_by_ticker, **kwargs):
 
 
 def _run(stub, tickers=("GOODCO",), amount=10000, method="min_volatility"):
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         return run_generate_optimized_verdict(list(tickers), amount, method)
 
 
@@ -65,7 +65,7 @@ def _blended(var="-1.50", **overrides):
 
 def _run_with_intel(per_ticker, blended, amount=10000):
     stub = _stub({"GOODCO": 1})
-    with patch("main._compute_portfolio_intelligence", return_value=(per_ticker, blended)):
+    with patch("quant_brain.mcp.legacy._compute_portfolio_intelligence", return_value=(per_ticker, blended)):
         return _run(stub, amount=amount)
 
 
@@ -156,11 +156,11 @@ def test_alpha_unavailable_gives_unknown_factor_exposure_with_available_var():
 def _fake_analyses(quant_by_ticker, alpha_by_ticker):
     return (
         patch(
-            "tools.intelligence.engine.get_quant_analysis",
+            "quant_brain.tools.intelligence.engine.get_quant_analysis",
             side_effect=lambda df, benchmark_ticker=None: quant_by_ticker[df.attrs["name"]],
         ),
         patch(
-            "tools.intelligence.alpha_engine.calculate_alpha_metrics",
+            "quant_brain.tools.intelligence.alpha_engine.calculate_alpha_metrics",
             side_effect=lambda df, benchmark_ticker=None: alpha_by_ticker[df.attrs["name"]],
         ),
     )
@@ -308,7 +308,7 @@ def test_genuine_zero_var_stays_zero_without_capital_advice():
 
 
 def test_chart_pack_does_not_plot_fake_zero_var_when_risk_unavailable():
-    from tools.intelligence import plotly_dashboard as dash
+    from quant_brain.tools.intelligence import plotly_dashboard as dash
 
     idx = pd.date_range("2023-01-02", periods=300, freq="B")
     price_df = pd.DataFrame(
@@ -355,7 +355,7 @@ def test_partial_var_coverage_is_surfaced_through_the_full_verdict():
     frames = _named_frames("AAA", "BBB")
     frames["AAA"].attrs["name"] = "AAA"
     with p_quant, p_alpha, patch(
-        "main._compute_portfolio_intelligence",
+        "quant_brain.mcp.legacy._compute_portfolio_intelligence",
         side_effect=lambda w, f, b: _compute_portfolio_intelligence({"AAA": 0.6, "BBB": 0.4}, frames, b),
     ):
         result = _run(_stub({"GOODCO": 1}))
@@ -376,7 +376,7 @@ def test_full_var_coverage_has_no_partial_note():
     p_quant, p_alpha = _fake_analyses(quant, alpha)
     frames = _named_frames("AAA", "BBB")
     with p_quant, p_alpha, patch(
-        "main._compute_portfolio_intelligence",
+        "quant_brain.mcp.legacy._compute_portfolio_intelligence",
         side_effect=lambda w, f, b: _compute_portfolio_intelligence({"AAA": 0.6, "BBB": 0.4}, frames, b),
     ):
         result = _run(_stub({"GOODCO": 1}))
@@ -421,7 +421,7 @@ def test_unavailable_risk_never_prefers_sip_for_small_amounts():
 def test_result_is_strict_json_serializable(available):
     import json
 
-    from utils.serializer import serialize_output
+    from quant_brain.utils.serializer import serialize_output
 
     result = _run_with_intel([_entry()], _blended(var="-1.50") if available else None)
 
@@ -430,7 +430,7 @@ def test_result_is_strict_json_serializable(available):
 
 
 def test_chart_pack_handles_mixed_none_and_float_var():
-    from tools.intelligence import plotly_dashboard as dash
+    from quant_brain.tools.intelligence import plotly_dashboard as dash
 
     idx = pd.date_range("2023-01-02", periods=300, freq="B")
     price_df = pd.DataFrame({"AAA": _ohlc(1)["Close"].values, "BBB": _ohlc(2)["Close"].values}, index=idx)

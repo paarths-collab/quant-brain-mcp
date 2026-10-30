@@ -8,13 +8,13 @@ from datetime import datetime, timezone
 import pytest
 from mcp.server.fastmcp.exceptions import ToolError
 
-import fastmcp_server as server
-from core import fact_runtime
-from core.fact_service import FactService
-from core.fact_store import FactStore
-from core.http_security import authenticated_owner
-from core.research_store import ResearchStore
-from core.research_workflow import Claim, Evidence, Findings, ResearchReport
+import quant_brain.mcp.server as server
+from quant_brain.core import fact_runtime
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
+from quant_brain.core.http_security import authenticated_owner
+from quant_brain.core.research_store import ResearchStore
+from quant_brain.core.research_workflow import Claim, Evidence, Findings, ResearchReport
 
 FACT_TOOLS = ("record_fact", "get_fact", "compare_periods", "calculate_metric", "get_run_evidence")
 FILED = "2025-05-10T00:00:00+00:00"
@@ -95,8 +95,8 @@ def test_tools_require_an_authenticated_owner(service):
 
 
 def test_fact_tools_are_registered_and_not_on_the_internal_surface():
-    from core.research_tools import ALLOWED_TOOLS
-    from internal_app import internal_mcp
+    from quant_brain.core.research_tools import ALLOWED_TOOLS
+    from quant_brain.mcp.internal import internal_mcp
 
     public = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
     internal = {tool.name for tool in asyncio.run(internal_mcp.list_tools())}

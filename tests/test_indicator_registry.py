@@ -5,7 +5,7 @@ from unittest.mock import patch
 import pandas as pd
 import pytest
 
-from core.indicator_registry import INDICATOR_GROUPS, iter_all_indicators, run_group
+from quant_brain.core.indicator_registry import INDICATOR_GROUPS, iter_all_indicators, run_group
 
 EXPECTED_GROUP_SIZES = {
     "momentum": 8,
@@ -40,13 +40,13 @@ def test_exactly_38_indicators_in_6_groups():
 
 def test_aroon_is_trend_canonical():
     module_path, func_name = INDICATOR_GROUPS["trend"]["indicators"]["aroon"]
-    assert module_path == "tools.indicators.trend.aroon"
+    assert module_path == "quant_brain.tools.indicators.trend.aroon"
     assert func_name == "get_aroon"
     assert "aroon" not in INDICATOR_GROUPS["momentum"]["indicators"]
 
 
 def test_every_entry_resolves_to_a_callable():
-    from core.indicator_registry import _resolve
+    from quant_brain.core.indicator_registry import _resolve
 
     for key, module_path, func_name, _group in iter_all_indicators():
         func = _resolve(module_path, func_name)
@@ -55,7 +55,7 @@ def test_every_entry_resolves_to_a_callable():
 
 def test_run_group_all_indicators_and_fetches_once():
     df = _fake_df()
-    with patch("core.data_loader.fetch_data", return_value=(df, None)) as mock_fetch:
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)) as mock_fetch:
         result = run_group("momentum", "AAPL")
     assert mock_fetch.call_count == 1
     assert result["ticker"] == "AAPL"
@@ -66,7 +66,7 @@ def test_run_group_all_indicators_and_fetches_once():
 
 def test_run_group_subset_and_unknown_keys():
     df = _fake_df()
-    with patch("core.data_loader.fetch_data", return_value=(df, None)):
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)):
         result = run_group("momentum", "AAPL", indicators=["RSI", "macd", "nope"])
     assert set(result["indicators"]) == {"rsi", "macd"}
     assert result["unknown_indicators"] == ["nope"]
@@ -77,7 +77,7 @@ def test_run_group_isolates_indicator_failure():
     boom = {"rsi": ("tests.test_indicator_registry", "_explode")}
     good = INDICATOR_GROUPS["momentum"]["indicators"]["macd"]
     patched = {**INDICATOR_GROUPS["momentum"], "indicators": {"rsi": boom["rsi"], "macd": good}}
-    with patch("core.data_loader.fetch_data", return_value=(df, None)), patch.dict(
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)), patch.dict(
         INDICATOR_GROUPS, {"momentum": patched}
     ):
         result = run_group("momentum", "AAPL")
@@ -90,7 +90,7 @@ def _explode(df):
 
 
 def test_run_group_fetch_error_short_circuits():
-    with patch("core.data_loader.fetch_data", return_value=(None, "no data for ticker")):
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(None, "no data for ticker")):
         result = run_group("volume", "BADTICKER")
     assert result["error"] == "no data for ticker"
     assert result["indicators"] == {}
@@ -104,7 +104,7 @@ def test_run_group_unknown_group_raises():
 def test_metadata_reports_actual_defaults_and_daily_bar_limitations():
     df = _fake_df()
     df.attrs.update(resolved_ticker="AAPL", retrieved_at="2026-01-01T12:00:00+00:00")
-    with patch("core.data_loader.fetch_data", return_value=(df, None)):
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)):
         result = run_group("momentum", "AAPL", period="6mo")
     metadata = result["metadata"]
     assert metadata["history_period"] == "6mo"
@@ -132,7 +132,7 @@ def test_metadata_reports_actual_defaults_and_daily_bar_limitations():
 def test_metadata_preserves_timezone_without_inventing_exchange_close():
     df = _fake_df()
     df.index = df.index.tz_localize("Asia/Kolkata")
-    with patch("core.data_loader.fetch_data", return_value=(df, None)):
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)):
         result = run_group("momentum", "EXAMPLE.NS", indicators=["rsi"])
     assert result["metadata"]["index_timezone"] == "Asia/Kolkata"
     assert result["metadata"]["market_status"] == "unknown"
@@ -141,12 +141,12 @@ def test_metadata_preserves_timezone_without_inventing_exchange_close():
 
 def test_every_curated_indicator_has_metadata_and_valid_json():
     import json
-    from core.indicator_metadata import LIBRARY_DEFAULTS, UNITS
+    from quant_brain.core.indicator_metadata import LIBRARY_DEFAULTS, UNITS
     keys = {key for key, *_ in iter_all_indicators()}
     assert keys == set(LIBRARY_DEFAULTS) == set(UNITS)
     df = _fake_df()
     for group in INDICATOR_GROUPS:
-        with patch("core.data_loader.fetch_data", return_value=(df, None)):
+        with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)):
             result = run_group(group, "AAPL")
         json.dumps(result, allow_nan=False)
         for key, metadata in result["indicator_metadata"].items():
@@ -159,7 +159,7 @@ def test_every_curated_indicator_has_metadata_and_valid_json():
 
 def test_all_null_output_is_an_explicit_error_and_does_not_hide_siblings():
     df = _fake_df()
-    from core.indicator_registry import _resolve
+    from quant_brain.core.indicator_registry import _resolve
     real_resolve = _resolve
 
     def resolve(module, function):
@@ -167,8 +167,8 @@ def test_all_null_output_is_an_explicit_error_and_does_not_hide_siblings():
             return lambda data: {"pivot": {str(data.index[-1]): float("nan")}}
         return real_resolve(module, function)
 
-    with patch("core.data_loader.fetch_data", return_value=(df, None)), patch(
-        "core.indicator_registry._resolve", side_effect=resolve
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(df, None)), patch(
+        "quant_brain.core.indicator_registry._resolve", side_effect=resolve
     ):
         result = run_group("trend", "AAPL", indicators=["zigzag", "aroon"])
     assert "No finite values" in result["indicators"]["zigzag"]["error"]
@@ -178,8 +178,8 @@ def test_all_null_output_is_an_explicit_error_and_does_not_hide_siblings():
 
 
 def test_empty_indicator_output_does_not_report_success():
-    with patch("core.data_loader.fetch_data", return_value=(_fake_df(), None)), patch(
-        "core.indicator_registry._resolve", return_value=lambda df: {}
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(_fake_df(), None)), patch(
+        "quant_brain.core.indicator_registry._resolve", return_value=lambda df: {}
     ):
         result = run_group("momentum", "AAPL", indicators=["rsi"])
     assert "error" in result["indicators"]["rsi"]
@@ -187,8 +187,8 @@ def test_empty_indicator_output_does_not_report_success():
 
 def test_custom_band_settings_reach_library_and_change_results():
     import numpy as np
-    from tools.indicators.volatility.bbands import get_bbands
-    from tools.indicators.volatility.donchian import get_donchian
+    from quant_brain.tools.indicators.volatility.bbands import get_bbands
+    from quant_brain.tools.indicators.volatility.donchian import get_donchian
     df = _fake_df()
     narrow = get_bbands(df, length=20, std=1)
     wide = get_bbands(df, length=20, std=3)
@@ -205,9 +205,9 @@ def test_custom_band_settings_reach_library_and_change_results():
 
 def test_history_loader_records_retrieval_time_and_resolved_symbol():
     from datetime import datetime
-    from core.data_loader import resolve_ticker
+    from quant_brain.core.data_loader import resolve_ticker
     df = _fake_df()
-    with patch("core.data_loader.yf.download", side_effect=[pd.DataFrame(), df]) as download:
+    with patch("quant_brain.core.data_loader.yf.download", side_effect=[pd.DataFrame(), df]) as download:
         history, error, resolved = resolve_ticker("example", period="6mo")
     assert error is None
     assert resolved == history.attrs["resolved_ticker"] == "EXAMPLE.NS"

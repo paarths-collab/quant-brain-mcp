@@ -5,10 +5,10 @@ import time
 
 import pytest
 
-from core.instrument_resolver import (UNAVAILABLE, UNKNOWN, VALID, InstrumentCheck, StaticInstrumentResolver,
+from quant_brain.core.instrument_resolver import (UNAVAILABLE, UNKNOWN, VALID, InstrumentCheck, StaticInstrumentResolver,
                                        SymbolCheckUnavailableError, UnsupportedSymbolError, YahooNseResolver)
-from core.research_service import ResearchService
-from core.research_store import ResearchStore
+from quant_brain.core.research_service import ResearchService
+from quant_brain.core.research_store import ResearchStore
 
 
 class EmptyRuntime:

@@ -8,7 +8,7 @@ rules fired -- sorted so the most actionable names come first.
 import numpy as np
 import pandas as pd
 
-from tools.trading.watchlist import scan_frames
+from quant_brain.tools.trading.watchlist import scan_frames
 
 
 def _frame(n=300, start=100.0, drift=0.0005, vol=0.012, seed=1, last_volume_mult=1.0):

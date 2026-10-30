@@ -1,0 +1,419 @@
+# Tool Reference
+
+The public MCP exposes **66 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and twenty-five company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
+
+For which agents use these tools, see the [agent and tool map](../engineering/agents-and-tools.md).
+All six implemented roles share the same internal allowlist. The proposed browser,
+broker-feed and broader data capabilities remain outside this scope, not extra
+tools in this reference.
+
+See [Architecture](../engineering/architecture.md) for the system boundaries and [Research runtime](../ops/research-runtime.md) for setup and the Claude connection. HTTP calls require a configured bearer token. Research and alert records are scoped to the authenticated owner; there is no owner parameter to spoof.
+
+Common parameter: `period` — history window. One of `1d` `5d` `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` `ytd` `max`. Default `2y` unless noted.
+
+
+
+## Discovery, catalog, document processing and operations
+
+These eleven additions use the current owner scope and require the research desk
+configuration. Feed discovery retains candidates for review; it does not prove
+that a document or extracted fact is correct. Catalog coverage includes registered
+companies only. Optional PDF processing dependencies and OCR must be installed
+locally; OCR output requires review and is not automatically saved as facts.
+
+| Tool | Purpose and key parameters |
+| --- | --- |
+| `configure_filing_feed` | Configure or disable an issuer's reviewed official RSS/Atom feed using `entity_id`, `entity_name`, `market`, `feed_url` and optional source settings. |
+| `list_filing_feeds` | List the owner's feeds, optionally filtered by `entity_id`. |
+| `discover_company_filings` | Fetch bounded candidates from a configured feed for `entity_id` and retain first-seen observations. |
+| `lookup_listed_companies` | Search the official NSE or SEC listing directory by `market`, optional `query`, `limit`, `offset` and `refresh`; returns archived source metadata and cache status, not financial coverage. SEC access requires `QUANT_SEC_USER_AGENT`. |
+| `register_companies` | Register 1–100 issuer metadata objects in the owner's catalog. |
+| `search_companies` | Search and page the owned catalog, with optional `query`, `limit`, `offset` and `as_of`. |
+| `screen_universe` | Screen a page of registered issuers using `rules` and `as_of`; missing facts remain unknown. |
+| `preprocess_filing` | Locally repair a PDF or OCR selected pages from `entity_id` and `content_base64`, with original and derived provenance. |
+| `get_preprocessed_filing` | Read preprocessing provenance and bounded review text using `processing_id` and optional page and offset. |
+| `ingest_preprocessed_filing` | Import a retained rewritten PDF with `processing_id`, document metadata and `as_of` after explicit `reviewed=true`. OCR-only text is not automatically ingested. |
+| `get_system_status` | Inspect model-neutral capabilities, database and owner-scoped worker health without exposing credentials or paths. |
+
+See [self-host operations](../ops/selfhost-operations.md) for worker health and recovery.
+
+## Thesis Watch
+
+Enable `QUANT_THESIS_ENABLED=1`; no model account or market-data request is needed.
+All records use the authenticated owner and `QUANT_RESEARCH_DB`. For a complete
+walkthrough, evidence contract and supported periods see [Thesis Watch](thesis-watch.md).
+
+| Tool | Parameters | Result |
+| --- | --- | --- |
+| `create_thesis` | Required `entity_id`, `title`, `hypothesis`, `assumptions` (1–20), `as_of` | Saved immutable definition under `thesis`, initially no checkpoints |
+| `evaluate_thesis` | Required `thesis_id`, `observations` (0–20), `as_of` | `checkpoint` with rule results, coverage, arithmetic, evidence and changes; `duplicate` identifies an exact retry |
+| `get_thesis` | Required `thesis_id`; `history_limit` default3, range1–10 | Definition, latest checkpoint, recent history, total and truncation flag |
+| `list_theses` | `limit` default20, range1–100 | Owner's summary list, newest registered first |
+
+Each assumption is `{id,label,baseline_fact_id,measure,operator,threshold}`.
+`measure` is `value`, `pct_change` or `difference`; `operator` is `gte` or `lte`;
+`threshold` is a decimal string in the measure's normalized units. Observations
+are `{assumption_id,fact_id}` pairs referencing stored facts from `record_fact`
+or `analyze_filings`. No automatic instrument aliasing or new data fetch occurs.
+Annual, quarterly, instant and supported derived TTM evidence are accepted.
+Rolling TTM comparisons retain overlapping-window warnings. Unknown or unavailable evidence remains unknown.
+The hypothesis is caller-written context, not a narrative claim the engine verifies.
+
+`holding` means all selected rules met; `breached` means at least one failed;
+otherwise status is `incomplete`. Changes include new breaches, recoveries and
+evidence that became unknown. All calculations use the immutable original
+baseline. Show coverage and source warnings alongside status.
+
+## Research jobs
+
+These optional tools require `QUANT_RESEARCH_ENABLED=1`, the research dependencies, a signed-in Codex runtime, and the internal calculation server. They consume the selected Codex account's allowance. Start once, poll status, then fetch the finished report; an HTTP request does not stay open for the entire investigation.
+
+### `start_research`
+
+| Param | Type | Notes |
+|---|---|---|
+| `question` | `string` **required** | Nonblank, at most 12,000 characters |
+| `tickers` | `string[]` **required** | 1–5 NSE stock symbols; trimmed, uppercased, deduplicated, with `.NS` appended if absent |
+| `depth` | `"quick"` \| `"standard"` \| `"deep"` | Default `standard` |
+
+Symbols such as `TCS` and `RELIANCE.NS` are accepted. Other exchange suffixes are rejected. Before a job is created, every symbol is also checked against the market-data provider to confirm it is a real NSE listing (a bare `AAPL` would otherwise become `AAPL.NS`). An unknown symbol rejects the whole request with `{"error": "Unknown NSE symbol(s): ...", "code": "unsupported_symbol"}`. If the provider cannot be reached or rate-limits the check, the request fails closed with `"code": "symbol_check_unavailable"` and no job is started; retry shortly. Neither failure creates a job or uses model allowance. The `code` key is additive; clients that read only `error` are unaffected. Bare symbols are interpreted as NSE symbols, so confirm the company identity in the findings.
+
+| Depth | Workflow | Maximum role invocations |
+|---|---|---|
+| `quick` | Company + quant in parallel → auditor → synthesizer | 4 |
+| `standard` | Lead → company + quant in parallel → skeptic → auditor → up to one correction/re-audit → synthesizer | 8 |
+| `deep` | Standard with up to two correction/re-audit rounds | 10 |
+
+Returns the status object described below, including `id`. A fast worker may already have changed the initial `queued` status to `running` when this response arrives.
+
+### `get_research_status`
+
+| Param | Type | Notes |
+|---|---|---|
+| `job_id` | `string` **required** | The `id` returned by `start_research` |
+
+Returns `id`, `status`, `stage`, `created`, `updated`, `tickers`, `depth`, and nullable `error`. Status is `queued`, `running`, `completed`, `failed`, or `cancelled`. `stage` identifies the latest workflow activity (for example `quant`, `auditor`, or `correction_1`); it is not a percentage, and parallel roles can overlap.
+
+### `get_research_report`
+
+| Param | Type | Notes |
+|---|---|---|
+| `job_id` | `string` **required** | The `id` returned by `start_research` |
+
+A completed response contains `id`, `status: "completed"`, `report`, and chronological `events`. Other known jobs return `status`, `stage`, `error`, and `report: null`.
+
+The report contains:
+
+- Request context: `question`, `tickers`, `market: "NSE"`, `currency: "INR"`, `market_timezone: "Asia/Kolkata"`, `created_at`, and `depth`.
+- Conclusions: `summary`, `outcome` (`supported`, `mixed`, or `insufficient_evidence`), `confidence` (`low`, `moderate`, or `high`), `assumptions`, `warnings`, and `disagreements`.
+- Traceable findings: `claims` with evidence IDs, claim kind, assumptions, and a calculation method where applicable; `evidence` with URL/tool URI, title, publication date when known, retrieval date, source type, and excerpt.
+- Review details: `verified_claim_ids`, `verification_basis: "model_review"`, `agent_findings`, `invocation_count`, and `execution_trace`.
+
+`execution_trace` records SDK-observed web searches and allowed MCP tool-call names/statuses, without raw tool arguments, results, or URLs. It does **not** prove that each cited source supports its claim or that a calculation is correct. A `urn:tool:quant_internal:<tool_name>` citation identifies a tool; it is not itself execution proof. Check the claims, sources, warnings, and actual observation dates before relying on the summary. A completed job can correctly return `insufficient_evidence`.
+
+### `cancel_research`
+
+| Param | Type | Notes |
+|---|---|---|
+| `job_id` | `string` **required** | The `id` returned by `start_research` |
+
+Requests cancellation of queued or running work and returns the status object. Completed, failed, and cancelled jobs remain terminal; cancellation does not delete a report or restart a job.
+
+### Limits and errors
+
+The queue accepts at most four active jobs globally and two per authenticated owner, counting both queued and running jobs. One job runs at a time; its company and quant roles run in parallel. The current job execution budget is 900 seconds after a worker starts it, excluding queue time. Each role defaults to 120 seconds, configurable with `QUANT_CODEX_ROLE_TIMEOUT` from 1–600 seconds. These are wall-clock and invocation limits, not a fixed token or cost budget.
+
+Use one outer server worker per research SQLite database. Interrupted work becomes `failed` with stage `interrupted` after recovery; jobs are not automatically resumed. Results survive restarts. There is currently no report-deletion MCP tool or automatic retention policy.
+
+Tool-level failures return an `error` object for disabled research, invalid input, queue capacity, or an unknown/inaccessible job. Another owner's job returns the same `Research job not found` error as a nonexistent ID. Failures after job creation appear in job status with a safe error message; failed jobs have no report. A timeout suggests quick mode or fewer companies. Do not repeatedly resubmit a failed job without checking its error.
+
+Transport failures are separate: missing/invalid bearer credentials return HTTP 401, missing server authentication configuration returns 503, and rate/concurrency limits return 429 with `Retry-After`. The HTTP middleware defaults to 60 requests per minute per owner and four concurrent requests per process; poll with a delay rather than a tight loop.
+
+---
+
+## Fact tools
+
+Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. Enable `QUANT_THESIS_ENABLED=1` for facts and deterministic filing/thesis workflows, or use the existing `QUANT_RESEARCH_ENABLED=1` research setup. Both require bearer authentication and use the research database (`QUANT_RESEARCH_DB`). These tools are not available to the internal Codex agents. Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](../engineering/fact-contract.md) for the objects and check order.
+
+| Tool | Params | Returns |
+|---|---|---|
+| `record_fact` | `fact` object **required**, `snapshot` object, `job_id` | The stored fact view (as `get_fact`) with `recorded: true` |
+| `get_fact` | `fact_id` **required** | `fact` (raw value/unit, scale, currency, period, basis, `available_at`, source locator), `snapshot`, `normalized_value`, `missing_reason` |
+| `calculate_metric` | `operation` (`ratio` \| `difference` \| `pct_change`) **required**, `fact_ids` (exactly two) **required**, `as_of`, `fx_rates`, `fx_rate_source`, `fx_rate_as_of`, `job_id`, `save` (default true) | A calculation: `value` (decimal string), `output_unit`, `inputs` echoing each fact's original value and unit beside its normalized value, `checks_passed`, `warnings` |
+| `compare_periods` | `old_fact_id`, `new_fact_id` **required**, plus the same optional params | `{"pct_change": ..., "difference": ...}` calculations |
+| `get_run_evidence` | `job_id` **required** | Evidence, source retrievals and counts, claims, verification basis, execution trace, plus linked `facts`, `calculations` and `fact_coverage` |
+
+**Recording is not verification.** `record_fact` validates shape, units and consistency, not truth against the source, so every fact is stored `extraction_status: "unverified"`; supplying `"verified"` is rejected. A fact without a source snapshot (`id` equal to `fact.source_id`, aware `retrieved_at`) is refused with `insufficient_evidence`. `value` is a decimal string in `scale` units (`ones`, `thousand`, `lakh`, `million`, `crore`, `billion`); floats are rejected. Keep the source's own number and unit in `raw_value`/`raw_unit`. A confirmed zero is a value (`"0"`); an unknown value is `null` and requires `missing_reason`, and is never read as zero. Facts are immutable per ID.
+
+**`job_id`.** On `record_fact`, `calculate_metric` and `compare_periods`, `job_id` is a caller-chosen label that groups the fact or calculation for `get_run_evidence`; it is not verified to be an existing research job. Labels are stored under the caller's own owner scope, so linking to a nonexistent or another owner's job ID never exposes data to anyone else.
+
+**Timestamps.** `as_of`, `fx_rate_as_of`, `available_at` and snapshot times are ISO-8601 with an explicit offset (`2025-05-11T00:00:00+05:30` or `...Z`); naive timestamps, date-only strings and values outside the supported range are rejected (`as_of` is normalized to UTC). With `as_of`, any fact not provably public by then (`available_at` later, or unknown) is refused with `not_available_as_of`.
+
+**Currency.** Monetary operands in different currencies need explicit rates: `fx_rates` such as `{"USD->INR": "83.5"}` (decimal strings), with `fx_rate_source` and `fx_rate_as_of`. No rate is ever assumed, and inverse rates are not derived.
+
+**Errors.** Contract refusals return `{"error": <message>, "code": <code>, "details": {...}}` with no value; `details` names the offending fact IDs. Codes: `basis_mismatch`, `period_mismatch`, `fx_required`, `not_available_as_of`, `insufficient_evidence`, `unit_mismatch`, `entity_mismatch`. The provider codes `provider_rate_limited`, `provider_auth_failed` and `provider_unavailable` are reserved: these tools configure no provider. Malformed input (invalid fact, wrong `fact_ids` count, unknown `operation`, naive timestamp, oversized input) returns `{"error": ...}` without `code`. Inputs are bounded: IDs at most 200 characters, strings at most 2,000, at most 200 values and 3 levels of nesting per object, at most 20 FX rates.
+
+`get_run_evidence` report sections (`evidence`, `source_retrievals`, `retrieval_counts`, `claims`, `verified_claim_ids`, `verification_basis`, `execution_trace`, `warnings`) are `null` and `report_available` is `false` until the job is completed. Verification there is a model review, not independent confirmation.
+
+---
+
+## Trader workflow
+
+### `get_quote`
+
+Price snapshot for one or many tickers in a single call.
+
+| Param | Type | Notes |
+|---|---|---|
+| `tickers` | `string[]` **required** | e.g. `["AAPL", "RELIANCE.NS"]` |
+
+Returns per ticker: `last_price`, `previous_close`, `day_change_pct`, `day_range`, `52w_range`, `pct_of_52w_range`, `volume`, `volume_vs_3mo_avg`, `currency`, `exchange`. Top level: `as_of` and `fetched_at` are retrieval timestamps, **not quote observation timestamps**. `market_timestamp` is currently null and `freshness_status` is `unknown`. `timestamp_note` explains this distinction. `data_delay_note` describes approximate provider delays (including roughly 15 minutes for NSE/BSE), not a verified freshness guarantee. Web search is not a real-time quote feed. One bad ticker is reported in its own batch slot.
+
+### `get_news`
+
+Recent headlines via Yahoo Finance's aggregated feed (not a scraper).
+
+| Param | Type | Notes |
+|---|---|---|
+| `ticker` | `string` **required** | |
+| `limit` | `int` | default 8, max 25 |
+
+Returns `articles[]` with `title`, `publisher`, `url`, `published_at`, `summary`.
+If the ticker feed is empty or fails, a bounded Yahoo Search request checks for
+articles explicitly associated with the same symbol. It does not substitute an
+ADR or another listing. `status` distinguishes `ok`, `no_coverage` and
+`unavailable`; inspect `fallback_used`, `source_attempts` and `warnings`.
+Provider failure includes an `error` and means coverage is unknown. An empty
+article list alone is not proof that a company has no news.
+
+### `build_trade_plan`
+
+Describe a historical risk scenario using a caller-supplied direction, notional
+and risk percentage. The legacy tool name is retained for compatibility.
+
+| Param | Type | Notes |
+|---|---|---|
+| `ticker` | `string` **required** | |
+| `equity` | `number` **required** | user-supplied notional in the ticker's currency |
+| `risk_pct` | `number` | caller-selected percentage used to calculate an arithmetic budget; default 1.0 |
+| `direction` | `"long"` \| `"short"` | default long |
+| `period` | period | default 1y |
+
+Returns `ticker`, `currency`, the last observation date under `as_of`,
+`reference_close`, a `historical_reference_level` derived from the swing/ATR rule,
+`reference_method`, `distance_per_unit`, `distance_in_atr`, `atr_14`, and
+`avg_daily_turnover_20d`. It echoes the caller's scenario under
+`user_scenario_direction`, `user_notional` and `user_risk_pct`; `user_risk_budget`
+is the notional multiplied by that percentage. `assessment_type` and `limitations`
+explain the calculation's scope.
+
+The public result provides no share count, allocation, order, entry/exit instruction
+or target price. Reference levels describe historical distances; they are not
+execution prices or loss limits. Daily data may be delayed, and gaps, slippage and
+fees are not modeled by the distance calculation.
+
+### `scan_watchlist`
+
+The Sunday-evening tool: what did my list actually do?
+
+| Param | Type | Notes |
+|---|---|---|
+| `tickers` | `string[]` **required** | your watchlist |
+| `period` | period | default 1y |
+
+Per name: `last_close`, `day_change_pct`, `gap_pct`, distance from 20/50/200-DMA and the 52-week high, `atr_pct`, `volume_vs_20d_avg`, and `rules_fired` from: `near_52w_high`, `volume_spike`, `crossed_above_200dma`, `crossed_below_200dma`, `at_20dma`, `gapped_over_1atr`. Sorted by the number of matching historical rules; this is not an action ranking. Failed tickers land in `failed`, never break the scan.
+
+### `price_alert`
+
+Persistent, one-shot price alerts stored in Postgres. See [Price Alerts](../ops/price-alerts.md) for the full pattern.
+
+| Param | Type | Notes |
+|---|---|---|
+| `action` | `"set"` \| `"list"` \| `"delete"` \| `"check"` **required** | |
+| `ticker` | `string` | for `set` |
+| `level` | `number` | for `set` |
+| `direction` | `"above"` \| `"below"` | for `set` |
+| `alert_id` | `int` | for `delete` |
+| `note` | `string` | optional context, echoed back when the alert fires |
+
+`check` fetches current prices for every active alert and returns `triggered[]` + `still_watching`. Fired alerts deactivate (one-shot) so they never spam.
+
+---
+
+## Indicators — 6 grouped tools, 38 indicators
+
+Every tool takes `ticker` (**required**), optional `indicators` subset, and `period`. Each indicator returns its last 10 values. One failing indicator degrades to an error in its own slot; the rest still compute.
+
+| Tool | Indicators |
+|---|---|
+| `analyze_momentum` | rsi · macd · roc · cci · stoch · stochrsi · tsi · willr |
+| `analyze_technical_levels` | sma · ema · hma · kama · ichimoku · supertrend · vwap · vwma |
+| `analyze_trend` | adx · aroon · chop · psar · vortex · zigzag |
+| `analyze_volatility` | atr · bbands · donchian · kc · stdev · ui |
+| `analyze_volume` | obv · cmf · mfi · ad · pvt |
+| `analyze_statistics` | log_return · zscore · skew · kurtosis · entropy |
+
+Example call shape:
+
+```json
+{ "ticker": "RELIANCE.NS", "indicators": ["rsi", "macd"], "period": "5y" }
+```
+
+CCI uses the project's own implementation; see [Architecture](../engineering/architecture.md).
+
+---
+
+## Portfolio
+
+### `generate_optimized_verdict`
+
+Fit portfolio weights on a chronological training split, evaluate the frozen weights on the later holdout, and report descriptive risk diagnostics. The split is 70/30 with at least 126 training and 63 holdout observations; insufficient histories return an error. The legacy tool name is retained. Its labels describe historical Sharpe, not suitability or an investment action. A single holdout is not a forecast or a full walk-forward study.
+
+| Param | Type | Notes |
+|---|---|---|
+| `tickers` | `string[]` **required** | mixed US + India supported |
+| `amount` | `number` | notional for capital-at-risk figures; default 10 000 |
+| `optimize_type` | enum | `mvo` (default) · `hrp` · `max_sharpe` · `min_volatility` · `black_litterman` · `cvar` · `semivariance` |
+| `period` | period | default 2y |
+
+The default `mvo` mode maximizes Sharpe using estimates from the training data. It
+can return an optimization error when no asset's estimated expected return exceeds
+the optimizer's risk-free rate. `min_volatility` is a different objective, not an
+automatic fallback; it can also fail independently. Choose a method for the research
+question and inspect the returned error or limitations.
+
+Returns `historical_weights`, `weight_basis`, split dates and methodology under
+`validation`, `backtest_metrics` (return, Sharpe and drawdown), and
+`portfolio_intelligence` with per-ticker and weight-blended historical diagnostics.
+`requested_tickers`, `included_tickers` and `excluded_tickers` preserve partial
+coverage and per-ticker errors. `fx_note` discloses unmodeled currency risk.
+`assessment_type` and `limitations` describe the research scope and omitted costs.
+
+The compatibility fields `backtest_verdict`, `final_verdict` and
+`strategic_verdict` carry the same holdout-based label:
+`HIGH_HISTORICAL_SHARPE` (>1.2), `MODERATE_HISTORICAL_SHARPE` (>0.7 and ≤1.2),
+`LOW_HISTORICAL_SHARPE` (≤0.7), or `UNAVAILABLE_HISTORICAL_SHARPE` for an
+undefined result. Full-history risk and alpha diagnostics cannot upgrade this
+label. Frozen training weights are historical experiment inputs, not proposed
+allocations for the current market.
+
+`risk_assessment` contains `status` (`available` or `unavailable`), `reason`,
+`one_day_var_95_pct`, `one_day_var_95_amount`, `risk_flags`, and `var_coverage`.
+When VaR is available, the legacy `capital_plan` field is
+`NOT_PROVIDED_RESEARCH_ONLY`. When unavailable, it is
+`UNDETERMINED_RISK_UNAVAILABLE` and both VaR values are null. No capital deployment
+plan is returned. The amount is a historical VaR estimate for the caller's
+notional; it is not a maximum possible loss.
+
+`var_coverage` identifies `tickers_used`, `tickers_analyzed` and `weight_share`.
+Missing risk remains unavailable, and `reasoning` discloses incomplete coverage.
+In `portfolio_intelligence.blended`, VaR, beta, alpha and R² each use only the
+tickers reporting that metric, with weights renormalized; `metric_coverage`
+lists those inputs. A metric with no observations is null, while a measured
+zero remains zero. `factor_exposure` is `UNKNOWN` if alpha is unavailable.
+
+---
+
+## Backtests
+
+All seven strategy tools use completed-bar signals and fill at the following
+bar's opening price, with a 0.1% fee per order, no modeled slippage and
+closing-price valuations. The returned `execution` object records these
+assumptions. Undefined statistics are null; invalid parameters and insufficient
+indicator/execution history produce explicit errors instead of a no-trade
+performance claim. These conventions apply to strategy tools below; the
+portfolio optimizer has its separately documented holdout methodology.
+
+All take `ticker` (**required**) and `period` (default 2y). Fees of 0.1% per trade are applied. Returns include total return, Sharpe (252-day annualized), win rate, max drawdown, and trade count.
+
+| Tool | Strategy | Extra params |
+|---|---|---|
+| `backtest_macd_momentum` | MACD crossover gated by EMA-200 trend filter | — |
+| `backtest_macd_trend_follower` | MACD crossover | `fast=12` `slow=26` `signal=9` |
+| `backtest_rsi_mean_reversion` | buy RSI < lower, sell RSI > upper | `length=14` `lower=30` `upper=70` |
+| `backtest_mean_reversion_rsi_bb` | RSI + Bollinger Band confluence | `rsi_lower=30` `rsi_upper=70` |
+| `backtest_sma_crossover` | fast/slow SMA cross | `fast=50` `slow=200` |
+| `backtest_trend_crossover` | trend-filtered crossover | `fast=50` `slow=200` |
+| `backtest_volatility_breakout` | Donchian-style breakout (bands shifted 1 bar — no lookahead) | `length=20` |
+
+---
+
+## Intelligence
+
+### `analyze_sector_intelligence_tool`
+
+| Param | Type | Notes |
+|---|---|---|
+| `market` | `"india"` \| `"us"` | default india |
+| `timeframe` | `string` | default 1y |
+
+Ranks sectors (8 Indian / 6 US) by a z-scored composite of risk-adjusted return, momentum, and drawdown. Includes a correlation matrix, per-sector `last_observed_date` / `is_stale` flags, and a `data_freshness_note` when index feeds lag.
+
+### `find_sector_stock_pipeline_tool`
+
+| Param | Type | Notes |
+|---|---|---|
+| `market` | `"india"` \| `"us"` | default india |
+| `top_n_sectors` | `int` | default 3 |
+| `top_n_stocks` | `int` | default 3 |
+
+Returns historical sector rankings and stock-screen scores from alpha, beta, Sharpe and regime inputs, a descriptive `strategy` rule, and a `data_trace` of every fetch. The `verdict` is `MATCHING_HISTORICAL_SCREEN` or `NO_MATCHING_HISTORY`. These fields report matches within the sampled history, not an entry instruction or a recommendation for future returns.
+
+### `get_company_profile`
+
+| Param | Type | Notes |
+|---|---|---|
+| `ticker` | `string` **required** | |
+
+Business summary, sector/industry, valuation ratios, market cap (₹ Cr for Indian names), dividend yield, 52-week range.
+
+---
+
+## Charts
+
+All three take `tickers` (`string[]`, **required**), `amount` (default `10000`), `market` (default `"us"`), `company_ticker` (default empty), and `timeframe` (default `"2y"`). Set `market: "india"` for Indian-market charts.
+
+| Tool | Output |
+|---|---|
+| `generate_chart_pack` | full chart suite as Plotly JSON (for clients that render data) |
+| `generate_charts` | summary + charts rendered as PNG images inline |
+| `plot_charts` | alias of `generate_charts` for natural phrasing |
+
+## Filing tools
+
+`inspect_filing(document, comparisons, as_of)` parses supported Indian Ind-AS XBRL or annual and bounded interim statement PDFs, or US SEC companyfacts/inline-XBRL documents and performs guarded comparisons without writes. `analyze_filings(documents, comparisons, as_of, question)` saves an owner-scoped completed run. Read the [filing workflow](filing-workflow.md) for exact document fields, selectors, supported formats, CLI examples, publication-time rules and extraction limits. For PDF currency symbols that cannot be extracted as text, an operator can confirm `currency_hint` as `INR` or `USD` after inspecting the source; missing currency is otherwise refused, and a source conflict is refused. These tools use no LLM. Facts remain unverified; source extraction is not an independent audit.
+
+`review_filing_earnings(document, company_type, as_of)` saves an annual earnings checklist for an explicitly asserted non-financial profile, with source-linked flags and partial-coverage reporting. Financial profiles are refused by this generic checklist. See [use case and limits](trader-use-case.md).
+
+## Company research tools
+
+These fourteen tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
+
+| Tool | Parameters and behavior |
+| --- | --- |
+| `get_company_financials` | **`entity_id`, `as_of`**; optional `basis` (default `consolidated`), `currency`. Returns available financial rows, aligned comparisons, TTM and warnings. |
+| `ingest_company_filings` | **`documents`, `as_of`**; 1–3 documents using the existing [filing document schema](filing-workflow.md). Saves supported facts and updates matching owned theses. |
+| `sync_company_filings` | **`entity_id`**; optional `as_of` (omit for live refresh), `max_filings` (default 8, maximum 12), `allow_cached` (default false), and `max_cache_age_hours` (default 24, range 1–8760). Checks recent SEC filings for a US CIK, configured document links and any configured issuer feed. SEC access needs `QUANT_SEC_USER_AGENT`. Cached replay is explicit, labelled and cannot by itself create a new thesis checkpoint. |
+| `configure_filing_sources` | **`entity_id`, `documents`**; replace the owner’s list with up to four reviewed official HTTPS document URLs using the filing document schema including required `available_at` and `expected_period_end`. An empty list removes links. Report period and pinned document hash must match; revised content requires reviewed, updated metadata. These links do not discover new issuer URLs. |
+| `get_filing_source_status` | **`entity_id`**. Returns configured links, latest check, last live success, stored fact count, latest reported period and warnings. |
+| `get_filing_original` | **`entity_id`, `archive_id`**. Verifies retained bytes and returns archive metadata, hash and byte count; it does not return the bytes. Use the local export CLI described in [filing reliability](../ops/filing-reliability.md). |
+| `watch_company_filings` | **`entity_id`, `thesis_id`**; optional `interval_minutes` (default 60, range 15–10080). Registers a watch; a separate worker or poll must run. |
+| `poll_filing_watches` | **`as_of`**. Claims and checks up to three due watches for this owner. |
+| `list_filing_watches` | No parameters. Lists this owner's watches and results. |
+| `screen_companies` | **`entity_ids`, `rules`, `as_of`**. Up to 25 entities and 20 rules. Rule shape: `{id, metric, operator, threshold, period, basis, currency}`; `operator` is `gte` or `lte`, threshold is a decimal string, and period is `annual`, `quarterly`, `ttm` or `instant`. Period, basis and currency are optional where applicable; monetary and per-share values require currency. |
+| `compare_peers` | **`entity_ids`, `metrics`, `as_of`**; optional `period` (default `annual`), `basis` (default `consolidated`) and `currency`. Up to 25 entities and 20 metrics; reports source and period warnings. |
+| `valuation_scenarios` | **`entity_id`, `base_fact_id`, `shares_outstanding`, `net_debt`, `scenarios`, `as_of`, `cash_flow_basis`**; optional `market_cap`, `ocf_proxy` (default false). Scenario: `{name, growth_rate, discount_rate, terminal_growth, years}`; rates are decimal fractions, years defaults to 5. FCFF or FCFE must be explicit. |
+| `record_guidance` | **`entity_id`, `metric`, `period_start`, `period_end`, `lower`, `upper`, `kind`, `scale`, `currency`, `basis`, `source`, `statement`, `as_of`**. Source shape: `{snapshot: SourceSnapshot, locator: string}` with known publication time. |
+| `review_guidance` | **`entity_id`, `as_of`**. Matches saved ranges with exact-period actuals and reports met, missed, unknown or not due. |
+
+For example, a screen rule for a maximum instant debt-to-equity ratio is `{"id":"debt","metric":"debt_to_equity","operator":"lte","threshold":"1","period":"instant","basis":"consolidated","currency":"USD"}`. Monetary thresholds use normalized currency ones; per-share thresholds use currency per share. No automatic currency conversion is performed.
+
+### Valuation amount units
+
+For `valuation_scenarios`, `shares_outstanding` is a plain share count;
+`net_debt` and optional `market_cap` use currency ones in the base cash flow's
+currency. The cash flow fact retains its declared scale and is normalized by
+the engine. The dashboard's scale controls convert displayed amounts to these
+API units before calling the tool. Enterprise value, equity value and per-share
+outputs are results of the caller's scenarios, not observed fair values, price
+targets or forecasts.

@@ -1,7 +1,7 @@
 # MCP and filing worker services
 
 For a server without a dashboard or Codex runtime, use [mcp.service](mcp.service)
-with the [MCP-only deployment guide](../../docs/deploy-mcp.md). The unit reads the
+with the [MCP-only deployment guide](../../docs/ops/deploy-mcp.md). The unit reads the
 private exported files created by setup under `~/.local/share/quant-brain` and
 runs one authenticated HTTP process on loopback port 8000. It does not start a
 filing worker. Adjust its checkout, state paths and port for the destination host.

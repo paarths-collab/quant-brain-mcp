@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_cli_demo_exports_strict_json_and_reproducible_prices(tmp_path):
     output = tmp_path / "evidence"
     completed = subprocess.run(
-        [sys.executable, str(ROOT / "workbench_cli.py"), "demo", "--output-dir", str(output), "--save-db", str(tmp_path / "runs.sqlite3")],
+        [sys.executable, str(ROOT / "src/quant_brain/cli/workbench.py"), "demo", "--output-dir", str(output), "--save-db", str(tmp_path / "runs.sqlite3")],
         cwd=ROOT, text=True, capture_output=True, timeout=30,
     )
     assert completed.returncode == 0, completed.stderr
@@ -26,13 +26,13 @@ def test_cli_demo_exports_strict_json_and_reproducible_prices(tmp_path):
     assert report["summary"]["observations"] > 50
     assert len(report["equity"]) == report["summary"]["observations"]
     assert {p.name for p in output.iterdir()} == {"report.json", "prices.csv", "equity.csv", "trades.csv"}
-    replay = subprocess.run([sys.executable, str(ROOT / "workbench_cli.py"), "backtest", str(output / "prices.csv"), "--output-dir", str(tmp_path / "replay")], cwd=ROOT, text=True, capture_output=True, timeout=30)
+    replay = subprocess.run([sys.executable, str(ROOT / "src/quant_brain/cli/workbench.py"), "backtest", str(output / "prices.csv"), "--output-dir", str(tmp_path / "replay")], cwd=ROOT, text=True, capture_output=True, timeout=30)
     assert replay.returncode == 0, replay.stderr
     assert json.loads(replay.stdout)["summary"]["final_equity"] == pytest.approx(printed["summary"]["final_equity"])
 
 
 def test_cli_rejects_bad_windows_without_creating_exports(tmp_path):
-    completed = subprocess.run([sys.executable, str(ROOT / "workbench_cli.py"), "demo", "--fast", "50", "--slow", "20", "--output-dir", str(tmp_path / "invalid")], cwd=ROOT, text=True, capture_output=True, timeout=30)
+    completed = subprocess.run([sys.executable, str(ROOT / "src/quant_brain/cli/workbench.py"), "demo", "--fast", "50", "--slow", "20", "--output-dir", str(tmp_path / "invalid")], cwd=ROOT, text=True, capture_output=True, timeout=30)
     assert completed.returncode == 2
     assert "Cannot run backtest" in completed.stderr
     assert not (tmp_path / "invalid").exists()
@@ -43,7 +43,7 @@ def test_dashboard_demo_save_and_invalid_parameters(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("QUANT_WORKBENCH_DB", str(tmp_path / "ui.sqlite3"))
-    app = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "src/quant_brain/ui/workbench.py"), default_timeout=20).run()
     assert not app.exception
     assert not app.error
     assert any("SYNTHETIC DEMO" in item.value for item in app.warning)
@@ -61,7 +61,7 @@ def test_dashboard_csv_mode_waits_for_input(tmp_path, monkeypatch):
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("QUANT_WORKBENCH_DB", str(tmp_path / "ui.sqlite3"))
-    app = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "src/quant_brain/ui/workbench.py"), default_timeout=20).run()
     app.radio(key="price_source").set_value("Upload price CSV").run()
     assert not app.exception
     assert any("Upload a CSV" in item.value for item in app.info)
@@ -73,7 +73,7 @@ def test_dashboard_live_mode_does_not_fetch_until_clicked(tmp_path, monkeypatch)
     from streamlit.testing.v1 import AppTest
 
     monkeypatch.setenv("QUANT_WORKBENCH_DB", str(tmp_path / "ui.sqlite3"))
-    app = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "src/quant_brain/ui/workbench.py"), default_timeout=20).run()
     app.radio(key="price_source").set_value("Yahoo history · optional network").run()
     assert not app.exception
     assert any("No external request" in item.value for item in app.info)
@@ -87,7 +87,7 @@ def test_dashboard_corrupt_journal_is_reported_without_crashing(tmp_path, monkey
     database = tmp_path / "corrupt.sqlite3"
     database.write_bytes(b"this is not sqlite")
     monkeypatch.setenv("QUANT_WORKBENCH_DB", str(database))
-    app = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "src/quant_brain/ui/workbench.py"), default_timeout=20).run()
     assert not app.exception
     assert any("Could not access the local research journal" in item.value for item in app.error)
     assert len(app.metric) >= 4
@@ -104,7 +104,7 @@ def test_dashboard_live_failure_never_substitutes_demo(tmp_path, monkeypatch):
 
     monkeypatch.setattr(yf, "Ticker", lambda symbol: UnavailableTicker())
     monkeypatch.setenv("QUANT_WORKBENCH_DB", str(tmp_path / "ui.sqlite3"))
-    app = AppTest.from_file(str(ROOT / "dashboard.py"), default_timeout=20).run()
+    app = AppTest.from_file(str(ROOT / "src/quant_brain/ui/workbench.py"), default_timeout=20).run()
     app.radio(key="price_source").set_value("Yahoo history · optional network").run()
     app.button(key="fetch_history").click().run()
     assert not app.exception

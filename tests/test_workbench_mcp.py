@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def test_stdio_server_lists_and_calls_tools():
     async def exercise():
-        params = StdioServerParameters(command=sys.executable, args=[str(ROOT / "workbench_mcp.py")], cwd=str(ROOT))
+        params = StdioServerParameters(command=sys.executable, args=["-m", "quant_brain.mcp.workbench"], cwd=str(ROOT))
         async with stdio_client(params) as (read, write):
             async with ClientSession(read, write) as session:
                 await session.initialize()
@@ -34,7 +34,7 @@ def test_stdio_server_lists_and_calls_tools():
 
 
 def test_csv_limits_and_valid_input():
-    from workbench_mcp import backtest_csv, MAX_CSV_BYTES
+    from quant_brain.mcp.workbench import backtest_csv, MAX_CSV_BYTES
 
     assert backtest_csv("x" * (MAX_CSV_BYTES + 1))["error"] == "invalid_input"
     oversized = "Date,Close,Symbol\n" + "2020-01-01,1,OTHER\n" * 10001
@@ -51,7 +51,7 @@ def test_csv_limits_and_valid_input():
 
 
 def test_csv_symbol_is_reported_without_explicit_filter():
-    from workbench_mcp import backtest_csv
+    from quant_brain.mcp.workbench import backtest_csv
 
     dates = pd.date_range("2020-01-01", periods=100, freq="D")
     frame = pd.DataFrame({"Date": dates.strftime("%Y-%m-%d"), "Symbol": "TCS",

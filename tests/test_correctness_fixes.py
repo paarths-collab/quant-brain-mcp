@@ -10,8 +10,8 @@ import math
 import numpy as np
 import pandas as pd
 
-from tools.strategies.rsi_mean_reversion import _wilder_rsi
-from utils.serializer import serialize_output
+from quant_brain.tools.strategies.rsi_mean_reversion import _wilder_rsi
+from quant_brain.utils.serializer import serialize_output
 
 
 # --------------------------- RSI lookahead ---------------------------

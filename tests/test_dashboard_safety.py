@@ -6,7 +6,7 @@ import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
 
-from core.dashboard_inputs import is_loopback_address, normalized_amount
+from quant_brain.core.dashboard_inputs import is_loopback_address, normalized_amount
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -29,7 +29,7 @@ def test_nonlocal_and_unset_addresses_refused(address):
     assert not is_loopback_address(address)
 
 
-@pytest.mark.parametrize('script', ['dashboard.py', 'research_dashboard.py'])
+@pytest.mark.parametrize('script', ['src/quant_brain/ui/workbench.py', 'src/quant_brain/ui/research.py'])
 def test_exposed_dashboard_stops_before_database_access(script, tmp_path, monkeypatch):
     path = tmp_path / 'must-not-exist' / 'private.sqlite3'
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(path))

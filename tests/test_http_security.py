@@ -6,7 +6,7 @@ import httpx
 import pytest
 from starlette.responses import JSONResponse
 
-from core.http_security import SecureMCPMiddleware, authenticated_owner, load_api_keys
+from quant_brain.core.http_security import SecureMCPMiddleware, authenticated_owner, load_api_keys
 
 TOKEN_A = "a" * 40
 TOKEN_B = "b" * 40
@@ -81,13 +81,13 @@ def test_invalid_configuration_is_rejected(monkeypatch):
 
 
 def test_alert_owner_not_exposed_in_mcp_schema():
-    from fastmcp_server import mcp
+    from quant_brain.mcp.server import mcp
     tool = next(t for t in asyncio.run(mcp.list_tools()) if t.name == "price_alert")
     assert "owner_id" not in tool.inputSchema["properties"]
 
 
 def test_mcp_owner_context_reaches_alert_storage(monkeypatch):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     captured = []
     monkeypatch.setattr(server, "manage_alert", lambda *a, **kw: captured.append(kw["owner_id"]) or {"alerts": []})
     async def run():
@@ -101,7 +101,7 @@ def test_mcp_owner_context_reaches_alert_storage(monkeypatch):
 
 
 def test_oversized_tool_workload_rejected_before_fetch(monkeypatch):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     monkeypatch.setattr(server, "run_get_quotes", lambda *a: pytest.fail("must not fetch"))
     with pytest.raises(Exception, match="at most 25"):
         asyncio.run(server.mcp.call_tool("get_quote", {"tickers": ["AAPL"] * 26}))
@@ -121,7 +121,7 @@ def test_body_limit_applies_to_chunked_requests():
 
 def test_cancelled_request_retains_worker_capacity(monkeypatch):
     import threading
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     started, release = threading.Event(), threading.Event()
     monkeypatch.setattr(server, '_TOOL_SLOTS', threading.BoundedSemaphore(1))
     def slow(*args):

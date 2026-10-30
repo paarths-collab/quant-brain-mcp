@@ -10,10 +10,10 @@ from decimal import Decimal
 
 import pytest
 
-import core.filing_parser as fp
-from core.fact_store import FactStore, FactStoreError
-from core.financial_facts import FinancialFact, InsufficientEvidence
-from core.symbols import is_crypto_symbol
+import quant_brain.core.filing_parser as fp
+from quant_brain.core.fact_store import FactStore, FactStoreError
+from quant_brain.core.financial_facts import FinancialFact, InsufficientEvidence
+from quant_brain.core.symbols import is_crypto_symbol
 
 W = 24
 COLS = ["31.12.2025", "30.09.2025", "31.12.2024", "31.12.2025", "31.12.2024", "31.03.2025"]
@@ -162,7 +162,7 @@ def test_invalid_legacy_facts_can_be_listed_and_quarantined(tmp_path):
 
 
 def test_fact_maintenance_cli(tmp_path):
-    from scripts.manage_research import fact_maintenance
+    from scripts.ops.manage_research import fact_maintenance
     db = tmp_path / "facts.sqlite"
     FactStore(db).add_fact("owner-a", _fact("fact-good", "10", Decimal(10)))
     assert fact_maintenance(db, "owner-a", "check-facts") == {"invalid_facts": []}
@@ -183,8 +183,8 @@ def test_equities_futures_and_fx_are_not_crypto(symbol):
 
 
 def test_chart_company_ticker_is_guarded(monkeypatch):
-    import fastmcp_server as server
-    import tools.intelligence.plotly_dashboard as dashboard
+    import quant_brain.mcp.server as server
+    import quant_brain.tools.intelligence.plotly_dashboard as dashboard
     monkeypatch.setattr(dashboard, "build_chart_pack", lambda **_: pytest.fail("crypto company_ticker reached data fetch"), raising=False)
     monkeypatch.setattr(server, "build_chart_pack", lambda **_: pytest.fail("crypto company_ticker reached data fetch"))
     for tool in (server.generate_chart_pack, server.generate_charts, server.plot_charts):
@@ -192,7 +192,7 @@ def test_chart_company_ticker_is_guarded(monkeypatch):
 
 
 def test_alert_check_skips_crypto_alerts_saved_before_the_guard(monkeypatch):
-    import tools.trading.alerts as alerts
+    import quant_brain.tools.trading.alerts as alerts
     active = [{"id": 1, "ticker": "BTC-USD", "direction": "above", "level": 1.0, "note": None},
               {"id": 2, "ticker": "AAPL", "direction": "above", "level": 1000.0, "note": None}]
     fetched = []

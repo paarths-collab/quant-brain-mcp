@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import pytest
-from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
-from core.thesis_service import ThesisService
+from quant_brain.core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
+from quant_brain.core.thesis_service import ThesisService
 
 
 def test_durability_isolation_and_retries(tmp_path):
@@ -56,7 +56,7 @@ def test_revision_order_and_unknown_privacy(tmp_path):
 @pytest.mark.parametrize('target', ['status', 'evidence', 'assumptions', 'definition'])
 def test_corrupt_json_fails_closed(tmp_path, target):
     import json, sqlite3
-    from core.thesis_service import ThesisStoreError
+    from quant_brain.core.thesis_service import ThesisStoreError
     svc, tid, add = setup_service(tmp_path)
     svc.evaluate_thesis('alice',tid,[], '2024-02-01T00:00:00Z')
     with sqlite3.connect(svc.store.path) as db:

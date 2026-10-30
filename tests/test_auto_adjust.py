@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from core.data_loader import fetch_multi_data, fetch_stock_data
+from quant_brain.core.data_loader import fetch_multi_data, fetch_stock_data
 
 
 def _fake_yf_frame(periods=30):
@@ -67,7 +67,7 @@ def test_dividend_paying_stock_total_return_includes_dividends_live():
     dividends, not just raw price appreciation."""
     import yfinance as yf
 
-    from core.data_loader import fetch_data
+    from quant_brain.core.data_loader import fetch_data
 
     raw = yf.download("KO", period="2y", auto_adjust=False, progress=False)
     if isinstance(raw.columns, pd.MultiIndex):
@@ -117,7 +117,7 @@ def test_all_invalid_closes_are_provider_failure_not_a_valid_security():
 
 def test_probe_recovery_also_removes_missing_terminal_close():
     frame = _fake_yf_frame(3); frame.loc[frame.index[-1],"Close"] = np.nan
-    with patch("yfinance.download",return_value=pd.DataFrame()), patch("core.data_loader._history_probe",return_value=frame):
+    with patch("yfinance.download",return_value=pd.DataFrame()), patch("quant_brain.core.data_loader._history_probe",return_value=frame):
         result = fetch_stock_data("KO")
     assert len(result) == 2 and result.attrs["price_quality"]["dropped_close_rows"] == 1
 

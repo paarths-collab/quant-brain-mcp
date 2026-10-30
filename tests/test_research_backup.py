@@ -8,8 +8,8 @@ import zipfile
 
 import pytest
 
-from core.fact_store import FactStore
-from core.research_backup import create_backup, restore_backup, verify_backup
+from quant_brain.core.fact_store import FactStore
+from quant_brain.core.research_backup import create_backup, restore_backup, verify_backup
 
 
 def test_snapshot_restore_restart_and_lease(tmp_path):

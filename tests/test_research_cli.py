@@ -4,8 +4,8 @@ import sys
 
 import pytest
 
-import research_cli
-from core import research_runtime
+import quant_brain.cli.research as research_cli
+from quant_brain.core import research_runtime
 
 
 def test_check_uses_explicit_profile_and_restores_environment(monkeypatch, capsys):

@@ -1,4 +1,4 @@
-from scripts.demo_selfhost_research import run_demo
+from scripts.demos.demo_selfhost_research import run_demo
 
 
 def test_discovery_thesis_catalog_and_restore(tmp_path):

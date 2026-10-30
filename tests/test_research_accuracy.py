@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tools.backtesting.portfolio_bt import backtest_optimized_portfolio, split_validation_history
-from tools.trading.quotes import get_quotes
-from tools.trading.trade_plan import compute_trade_plan
+from quant_brain.tools.backtesting.portfolio_bt import backtest_optimized_portfolio, split_validation_history
+from quant_brain.tools.trading.quotes import get_quotes
+from quant_brain.tools.trading.trade_plan import compute_trade_plan
 
 
 def bars():

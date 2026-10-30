@@ -13,8 +13,8 @@ from typing import Any
 
 import pytest
 
-from core.fact_engine import calculate, compare_periods, fact_coverage
-from core.financial_facts import ERROR_CODES, ConversionPolicy, FactContractError, FinancialFact
+from quant_brain.core.fact_engine import calculate, compare_periods, fact_coverage
+from quant_brain.core.financial_facts import ERROR_CODES, ConversionPolicy, FactContractError, FinancialFact
 
 FIXTURE_PATH = Path(__file__).resolve().parent / "fixtures" / "fact_contract" / "cases.json"
 OPERATIONS = {"ratio", "difference", "pct_change", "compare_periods", "coverage"}

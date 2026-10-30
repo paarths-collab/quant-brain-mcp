@@ -6,7 +6,7 @@ high scored higher -- inverting the signal at the largest weight (0.35). Raw
 units also went unscaled, so momentum (~±40) swamped risk_adjusted (~±2).
 """
 
-from tools.strategies.sector_pipeline import _apply_composite_scores, _zscores
+from quant_brain.tools.strategies.sector_pipeline import _apply_composite_scores, _zscores
 
 
 def _sector(name, risk_adjusted, momentum, drawdown):

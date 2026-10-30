@@ -6,10 +6,10 @@ import time
 
 from starlette.testclient import TestClient
 
-from core.http_security import SecureMCPMiddleware
-from core.instrument_resolver import StaticInstrumentResolver
-from core.research_service import ResearchLifecycle, ResearchService
-from core.research_store import ResearchStore
+from quant_brain.core.http_security import SecureMCPMiddleware
+from quant_brain.core.instrument_resolver import StaticInstrumentResolver
+from quant_brain.core.research_service import ResearchLifecycle, ResearchService
+from quant_brain.core.research_store import ResearchStore
 
 
 class FakeRuntime:
@@ -24,8 +24,8 @@ class FakeRuntime:
 
 
 def test_research_over_authenticated_mcp_http(tmp_path, monkeypatch, request):
-    import fastmcp_server as server
-    from core import research_service
+    import quant_brain.mcp.server as server
+    from quant_brain.core import research_service
 
     calls = []
     service = ResearchService(ResearchStore(tmp_path / "research.sqlite3"), runtime_factory=lambda: FakeRuntime(calls),

@@ -16,7 +16,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
-from main import run_generate_optimized_verdict
+from quant_brain.mcp.legacy import run_generate_optimized_verdict
 
 
 def _ohlc(seed, periods=300, start=100.0):
@@ -48,7 +48,7 @@ def _fake_fetch_data(seed_by_resolved):
 def test_unsuffixed_indian_ticker_gets_correct_benchmark():
     """RELIANCE (no .NS) must be benchmarked against ^NSEI, not ^GSPC."""
     stub = _fake_fetch_data({"RELIANCE.NS": 1, "AAPL": 2, "^NSEI": 3, "^GSPC": 4})
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["RELIANCE"], 10000, "mvo")
 
     assert "error" not in result
@@ -59,7 +59,7 @@ def test_unsuffixed_indian_ticker_gets_correct_benchmark():
 def test_case_variants_collapse_to_one_asset():
     """'aapl' and 'AAPL' must be treated as the SAME stock, not two assets."""
     stub = _fake_fetch_data({"AAPL": 1, "^GSPC": 2})
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["aapl", "AAPL"], 10000, "mvo")
 
     assert "error" not in result
@@ -71,7 +71,7 @@ def test_case_variants_collapse_to_one_asset():
 def test_failed_ticker_is_visible_not_silently_dropped():
     """A ticker that fails to fetch must be reported, not vanish silently."""
     stub = _fake_fetch_data({"AAPL": 1, "MSFT": 2, "^GSPC": 3})
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["AAPL", "MSFT", "NOTREAL"], 10000, "mvo")
 
     assert "error" not in result
@@ -85,7 +85,7 @@ def test_failed_ticker_is_visible_not_silently_dropped():
 
 def test_all_tickers_included_when_all_succeed():
     stub = _fake_fetch_data({"AAPL": 1, "MSFT": 2, "^GSPC": 3})
-    with patch("core.data_loader.fetch_stock_data", side_effect=stub):
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
         result = run_generate_optimized_verdict(["AAPL", "MSFT"], 10000, "mvo")
 
     assert result["excluded_tickers"] == []

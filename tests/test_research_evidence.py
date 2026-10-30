@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core import research_evidence as sources
+from quant_brain.core import research_evidence as sources
 
 
 @pytest.mark.parametrize("url", [

@@ -9,7 +9,7 @@ Type=simple
 # QUANT_SEC_USER_AGENT. Adjust both paths for the local installation.
 EnvironmentFile=%h/.config/quant-brain/worker.env
 WorkingDirectory=%h/quant-brain-mcp
-ExecStart=%h/quant-brain-mcp/.venv/bin/python scripts/monitor_filings.py --db ${QUANT_RESEARCH_DB} --owner ${QUANT_OWNER} --interval 300
+ExecStart=%h/quant-brain-mcp/.venv/bin/python -m quant_brain.cli.filing_worker --db ${QUANT_RESEARCH_DB} --owner ${QUANT_OWNER} --interval 300
 Restart=on-failure
 RestartSec=30
 TimeoutStopSec=600

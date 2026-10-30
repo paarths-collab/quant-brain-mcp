@@ -1,6 +1,6 @@
 """error_type passthrough at the call sites that rebuild loader errors.
 
-The loader (core.data_loader) attaches error_type to its FetchError. Each caller
+The loader (quant_brain.core.data_loader) attaches error_type to its FetchError. Each caller
 below builds its own error dict or record from that error, so it must carry
 error_type forward when the loader classified the failure, and omit the key
 when it did not. Every existing key and message stays as it was.
@@ -10,7 +10,7 @@ import importlib
 
 import pytest
 
-from core.data_loader import INVALID_INPUT, NO_DATA, PROVIDER_ERROR, FetchError
+from quant_brain.core.data_loader import INVALID_INPUT, NO_DATA, PROVIDER_ERROR, FetchError
 
 CASES = [NO_DATA, PROVIDER_ERROR, INVALID_INPUT, None]
 
@@ -26,12 +26,12 @@ def _err(ticker: str, error_type) -> FetchError:
 
 @pytest.fixture
 def fastmcp_server():
-    return importlib.import_module("fastmcp_server")
+    return importlib.import_module("quant_brain.mcp.server")
 
 
 @pytest.mark.parametrize("error_type", CASES, ids=lambda t: t or "unclassified")
 def test_trade_plan_error_passes_error_type(monkeypatch, fastmcp_server, error_type):
-    import core.data_loader as data_loader
+    import quant_brain.core.data_loader as data_loader
 
     err = _err("AAA", error_type)
     monkeypatch.setattr(data_loader, "resolve_ticker", lambda t, period="2y", interval="1d": (None, err, t))
@@ -46,15 +46,15 @@ def test_strategy_module_error_passes_error_type(monkeypatch, fastmcp_server, er
     err = _err("AAA", error_type)
     monkeypatch.setattr(fastmcp_server, "fetch_data", lambda ticker, period="2y", interval="1d": (None, err))
 
-    result = fastmcp_server._run_strategy_module("AAA", "tools.strategies.macd_momentum", "run_strategy")
+    result = fastmcp_server._run_strategy_module("AAA", "quant_brain.tools.strategies.macd_momentum", "run_strategy")
 
     assert result == _with_type({"error": str(err)}, error_type)
 
 
 @pytest.mark.parametrize("error_type", CASES, ids=lambda t: t or "unclassified")
 def test_optimized_verdict_excluded_ticker_passes_error_type(monkeypatch, error_type):
-    import core.data_loader as data_loader
-    import main
+    import quant_brain.core.data_loader as data_loader
+    import quant_brain.mcp.legacy as main
 
     err = _err("AAA", error_type)
     monkeypatch.setattr(data_loader, "resolve_ticker", lambda t, period="2y", interval="1d": (None, err, t))
@@ -67,8 +67,8 @@ def test_optimized_verdict_excluded_ticker_passes_error_type(monkeypatch, error_
 
 @pytest.mark.parametrize("error_type", CASES, ids=lambda t: t or "unclassified")
 def test_watchlist_failed_entry_passes_error_type(monkeypatch, error_type):
-    import core.data_loader as data_loader
-    from tools.trading.watchlist import scan_watchlist
+    import quant_brain.core.data_loader as data_loader
+    from quant_brain.tools.trading.watchlist import scan_watchlist
 
     err = _err("AAA", error_type)
     monkeypatch.setattr(data_loader, "resolve_ticker", lambda t, period="2y", interval="1d": (None, err, t))
@@ -80,7 +80,7 @@ def test_watchlist_failed_entry_passes_error_type(monkeypatch, error_type):
 
 @pytest.mark.parametrize("error_type", CASES, ids=lambda t: t or "unclassified")
 def test_sector_index_trace_passes_error_type(monkeypatch, error_type):
-    from tools.strategies import sector_pipeline
+    from quant_brain.tools.strategies import sector_pipeline
 
     def fake_fetch(ticker, period="2y", interval="1d"):
         return None, _err(ticker, error_type)
@@ -106,7 +106,7 @@ def test_sector_index_trace_passes_error_type(monkeypatch, error_type):
 
 @pytest.mark.parametrize("error_type", CASES, ids=lambda t: t or "unclassified")
 def test_sector_stock_trace_passes_error_type(monkeypatch, error_type):
-    from tools.strategies import sector_pipeline
+    from quant_brain.tools.strategies import sector_pipeline
 
     universe = sector_pipeline._pick_universe("india")
     first_sector = next(iter(universe))

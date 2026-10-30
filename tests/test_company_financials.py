@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 import pytest
-from core.company_financials import CompanyFinancials
-from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
+from quant_brain.core.company_financials import CompanyFinancials
+from quant_brain.core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
 
 NOW='2025-06-01T00:00:00Z'
 

@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.filing_pdf_worker import discover, statement_titles
-from core.filing_service import FilingService, inspect_filings
+from quant_brain.core.filing_pdf_worker import discover, statement_titles
+from quant_brain.core.filing_service import FilingService, inspect_filings
 from tests.test_filing_workflow import india_doc, india_comparison, pdf_page
 
 
@@ -25,7 +25,7 @@ def component_page(rows=None):
 
 
 def test_derived_revenue_saved_with_all_component_locations(monkeypatch,tmp_path):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[component_page()])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[component_page()])
     service=FilingService(tmp_path/"facts.sqlite3")
     out=service.analyze("owner",[india_doc()],[india_comparison()])
     facts={f["id"]:f for f in out["facts"]}
@@ -52,7 +52,7 @@ def test_incomplete_revenue_never_sums_or_uses_total_income(monkeypatch,failure)
     if failure=="duplicate":rows.insert(2,rows[1])
     if failure=="unknown":rows.insert(2,("Additional Revenue","5","4"))
     if failure=="unclosed":rows=rows[:4]
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[component_page(rows)])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[component_page(rows)])
     out=inspect_filings([india_doc()],[india_comparison()])
     assert not any(f["metric"]=="revenue" for f in out["facts"])
     assert out["answers"][0]["status"]=="refused" and not out["calculations"]
@@ -61,14 +61,14 @@ def test_incomplete_revenue_never_sums_or_uses_total_income(monkeypatch,failure)
 def test_reported_total_takes_precedence(monkeypatch):
     rows=[("Revenue from Operations","140","110"),("Revenue from Sale of Products","120","100"),
           ("Revenue from Sale of Services","10","8"),("Other Operating Revenue","2","1"),("Other Income","99","77")]
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[component_page(rows)])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[component_page(rows)])
     out=inspect_filings([india_doc()],[india_comparison()])
     assert sorted(f["value"] for f in out["facts"] if f["metric"]=="revenue")==["110","140"]
     assert not out["report"]["run_metadata"]["derivations"]
 
 
 def test_derived_values_and_lineage_do_not_leak_before_publication(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[component_page()])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[component_page()])
     out=inspect_filings([india_doc()],[india_comparison()],as_of="2024-01-01T00:00:00Z")
     assert out["answers"][0]["code"]=="not_available_as_of"
     assert not out["facts"] and not out["report"]["run_metadata"]["derivations"]
@@ -76,7 +76,7 @@ def test_derived_values_and_lineage_do_not_leak_before_publication(monkeypatch):
 
 
 def test_derived_lookup_is_labelled_as_calculation(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[component_page()])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[component_page()])
     out=inspect_filings([india_doc()],question="What was revenue in FY2025?")
     assert out["answers"][0]["status"]=="computed"
     claim=out["report"]["claims"][0]
@@ -85,10 +85,10 @@ def test_derived_lookup_is_labelled_as_calculation(monkeypatch):
 
 
 def test_pdf_expansion_does_not_expand_text_format_limit(monkeypatch):
-    from core.filing_parser import parse_filing
-    monkeypatch.setattr("core.filing_parser.MAX_BYTES",40)
-    monkeypatch.setattr("core.filing_parser.MAX_TEXT_BYTES",20)
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
+    from quant_brain.core.filing_parser import parse_filing
+    monkeypatch.setattr("quant_brain.core.filing_parser.MAX_BYTES",40)
+    monkeypatch.setattr("quant_brain.core.filing_parser.MAX_TEXT_BYTES",20)
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
     args=dict(market="IN",entity_id="IN:DEMO",entity_name="Demo Corp")
     assert parse_filing(b"%PDF-"+b"x"*20,**args).facts
     with pytest.raises(ValueError,match="HTML and JSON"):

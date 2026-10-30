@@ -5,10 +5,10 @@ import json
 
 import pytest
 from starlette.testclient import TestClient
-import fastmcp_server as server
-from core import fact_runtime, thesis_runtime
-from core.http_security import authenticated_owner, SecureMCPMiddleware
-from scripts.demo_research_desk import ASOF, ENTITY, scenarios, synthetic_documents
+import quant_brain.mcp.server as server
+from quant_brain.core import fact_runtime, thesis_runtime
+from quant_brain.core.http_security import authenticated_owner, SecureMCPMiddleware
+from scripts.demos.demo_research_desk import ASOF, ENTITY, scenarios, synthetic_documents
 
 TOOLS = {'get_company_financials','ingest_company_filings','sync_company_filings','watch_company_filings','poll_filing_watches','list_filing_watches','screen_companies','compare_peers','valuation_scenarios','record_guidance','review_guidance'}
 TOOLS |= {'configure_filing_sources','get_filing_source_status','get_filing_original'}
@@ -68,7 +68,7 @@ def test_auth_gate_flag_registry_and_payload_bounds(tmp_path,monkeypatch):
         assert call(name,ARGS[name],None)['code']=='authentication_required'
         assert 'disabled' in call(name,ARGS[name])['error']
     assert not (tmp_path/'absent.sqlite3').exists()
-    from core.research_tools import ALLOWED_TOOLS
+    from quant_brain.core.research_tools import ALLOWED_TOOLS
     assert not TOOLS.intersection(ALLOWED_TOOLS)
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
     assert TOOLS <= names
@@ -108,7 +108,7 @@ def test_original_dispatch_journey_and_owner_isolation(enabled,monkeypatch):
     assert call('get_company_financials',dict(entity_id=ENTITY,as_of=ASOF),'bob')['rows']==[]
     bad=dict(ARGS['screen_companies'],rules=[{'id':'x','metric':'revenue','operator':'gte','threshold':'0'}]*21)
     assert call('screen_companies',bad)['code']=='invalid_input'
-    monkeypatch.setattr('core.filing_monitor._sec_get',lambda _: (_ for _ in ()).throw(RuntimeError('offline')))
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get',lambda _: (_ for _ in ()).throw(RuntimeError('offline')))
     poll=call('poll_filing_watches',dict(as_of=ASOF))
     assert poll['results'][0]['status']=='failed'
     assert call('get_thesis',{'thesis_id':tid})['latest']['report']['status']=='breached'

@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 import vectorbt as vbt
 
-import core.quant_settings  # noqa: F401  (applies settings on import)
+import quant_brain.core.quant_settings  # noqa: F401  (applies settings on import)
 
 
 # --------------------- annualization convention ---------------------
@@ -45,7 +45,7 @@ def _price_frame(columns, periods=30):
 
 def test_weights_align_by_ticker_not_position():
     """Optimizer weight dicts often arrive in a different order than columns."""
-    from tools.backtesting.portfolio_bt import _weights_row
+    from quant_brain.tools.backtesting.portfolio_bt import _weights_row
 
     columns = pd.Index(["AAPL", "MSFT", "NVDA"])
     weights = {"NVDA": 0.6, "AAPL": 0.3, "MSFT": 0.1}
@@ -55,7 +55,7 @@ def test_weights_align_by_ticker_not_position():
 
 
 def test_weights_row_handles_missing_ticker():
-    from tools.backtesting.portfolio_bt import _weights_row
+    from quant_brain.tools.backtesting.portfolio_bt import _weights_row
 
     columns = pd.Index(["AAPL", "MSFT", "NVDA"])
     row = _weights_row({"AAPL": 0.5, "NVDA": 0.5}, columns)
@@ -63,7 +63,7 @@ def test_weights_row_handles_missing_ticker():
 
 
 def test_weights_row_accepts_series():
-    from tools.backtesting.portfolio_bt import _weights_row
+    from quant_brain.tools.backtesting.portfolio_bt import _weights_row
 
     columns = pd.Index(["AAPL", "MSFT"])
     row = _weights_row(pd.Series({"MSFT": 0.7, "AAPL": 0.3}), columns)
@@ -72,7 +72,7 @@ def test_weights_row_accepts_series():
 
 def test_backtest_is_order_invariant():
     """Same economic portfolio, different dict order -> identical results."""
-    from tools.backtesting.portfolio_bt import backtest_optimized_portfolio
+    from quant_brain.tools.backtesting.portfolio_bt import backtest_optimized_portfolio
 
     columns = ["AAPL", "MSFT", "NVDA"]
     price_df = _price_frame(columns)

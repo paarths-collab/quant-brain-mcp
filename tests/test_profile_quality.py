@@ -1,7 +1,7 @@
 from unittest.mock import MagicMock, patch
 import pytest
 
-from tools.intelligence.company_profile import get_company_info
+from quant_brain.tools.intelligence.company_profile import get_company_info
 
 
 def profile(info):

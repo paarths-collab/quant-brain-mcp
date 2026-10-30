@@ -6,15 +6,15 @@ import time
 
 import pytest
 
-from core.financial_facts import ProviderUnavailable
-from core.sec_rate_limit import INTERVAL, acquire_sec_slot
+from quant_brain.core.financial_facts import ProviderUnavailable
+from quant_brain.core.sec_rate_limit import INTERVAL, acquire_sec_slot
 
 
 def test_independent_processes_share_pacing(tmp_path):
     env = dict(os.environ, QUANT_RESEARCH_DB=str(tmp_path / 'research.sqlite3'))
     # The first child may be descheduled after its grant: returned grant times,
     # unlike later print times, measure the transaction's serialized decision.
-    code = 'import sys,time; from core.sec_rate_limit import acquire_sec_slot; grant=acquire_sec_slot(time.monotonic()+8); time.sleep(float(sys.argv[1])); print(grant,flush=True)'
+    code = 'import sys,time; from quant_brain.core.sec_rate_limit import acquire_sec_slot; grant=acquire_sec_slot(time.monotonic()+8); time.sleep(float(sys.argv[1])); print(grant,flush=True)'
     procs = [subprocess.Popen([sys.executable, '-c', code, str(1 if i == 0 else 0)], env=env, stdout=subprocess.PIPE, text=True) for i in range(4)]
     starts = sorted(float(p.communicate(timeout=10)[0]) for p in procs)
     assert all(p.returncode == 0 for p in procs)
@@ -52,7 +52,7 @@ def test_abandoned_pre_reboot_tickets_without_pacing_row_expire(tmp_path,monkeyp
 
 
 def test_archive_sec_redirects_each_use_limiter_and_403_is_not_retried(monkeypatch):
-    import core.filing_fetch as fetch
+    import quant_brain.core.filing_fetch as fetch
     calls = []
     requests = []
     monkeypatch.setenv('QUANT_SEC_USER_AGENT', 'Public research contact@example.org')
@@ -79,7 +79,7 @@ def test_archive_sec_redirects_each_use_limiter_and_403_is_not_retried(monkeypat
 
 def test_slow_sql_refreshes_grant_time_before_next_process(tmp_path, monkeypatch):
     import threading
-    import core.sec_rate_limit as pacing
+    import quant_brain.core.sec_rate_limit as pacing
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
     original = sqlite3.connect
     delay_started = threading.Event()
@@ -113,7 +113,7 @@ def test_slow_sql_refreshes_grant_time_before_next_process(tmp_path, monkeypatch
 
 
 def test_deadline_expires_during_sql_or_commit(tmp_path, monkeypatch):
-    import core.sec_rate_limit as pacing
+    import quant_brain.core.sec_rate_limit as pacing
     monkeypatch.setenv('QUANT_RESEARCH_DB', str(tmp_path / 'research.sqlite3'))
     original = sqlite3.connect
     class Connection:

@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from core.filing_monitor import FilingMonitor
-from core.financial_facts import InsufficientEvidence
+from quant_brain.core.filing_monitor import FilingMonitor
+from quant_brain.core.financial_facts import InsufficientEvidence
 
 OWNER = 'alice'
 ENTITY = 'US:0000000001'
@@ -69,7 +69,7 @@ def test_sec_discovery_and_retry_without_network(tmp_path, monkeypatch):
     def fake_sec(path):
         calls.append(path)
         return json.dumps(submissions if '/submissions/' in path else companyfacts()).encode()
-    monkeypatch.setattr('core.filing_monitor._sec_get', fake_sec)
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get', fake_sec)
     first = monitor.sync_company_filings(OWNER, ENTITY, CUTOFF)
     assert first['discovery']['selected_accessions'] == [A2]
     assert first['updated_fact_ids']
@@ -90,7 +90,7 @@ def test_watch_owner_isolation_and_failure_preserves_evidence(tmp_path, monkeypa
         monitor.watch_company_filings('other', ENTITY, thesis_id)
     def offline(_path):
         raise RuntimeError('simulated unavailable provider')
-    monkeypatch.setattr('core.filing_monitor._sec_get', offline)
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get', offline)
     assert monitor.poll_filing_watches('other', CUTOFF)['checked_count'] == 0
     result = monitor.poll_filing_watches(OWNER, CUTOFF)
     assert result['results'][0]['status'] == 'failed'
@@ -102,8 +102,8 @@ def test_watch_owner_isolation_and_failure_preserves_evidence(tmp_path, monkeypa
     assert not monitor.theses.get_thesis(OWNER, thesis_id)['checkpoints']
 
 def test_partial_import_updates_successes(tmp_path, monkeypatch):
-    from core.filing_monitor import FilingMonitor
-    from core.financial_facts import InsufficientEvidence
+    from quant_brain.core.filing_monitor import FilingMonitor
+    from quant_brain.core.financial_facts import InsufficientEvidence
     m=FilingMonitor(tmp_path/'db')
     def ingest(owner, doc, as_of):
         if doc=='bad': raise InsufficientEvidence('bad filing')
@@ -116,7 +116,7 @@ def test_partial_import_updates_successes(tmp_path, monkeypatch):
     with pytest.raises(InsufficientEvidence): m.ingest_company_filings('a',['bad'],'2024-01-01T00:00:00Z')
 
 def test_poll_lease_loss_and_interruption(tmp_path, monkeypatch):
-    from core.filing_monitor import FilingMonitor
+    from quant_brain.core.filing_monitor import FilingMonitor
     m=FilingMonitor(tmp_path/'db')
     with m.store._connection() as db:
         m._schema(db)

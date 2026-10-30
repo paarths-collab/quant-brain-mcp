@@ -9,11 +9,11 @@ from pathlib import Path
 
 import pytest
 
-from core.filing_parser import parse_filing
-from core.filing_service import FilingService, FilingRunStore, inspect_filings
-from core.financial_facts import InsufficientEvidence
-from core.fact_service import FactService
-from core.fact_store import FactStore
+from quant_brain.core.filing_parser import parse_filing
+from quant_brain.core.filing_service import FilingService, FilingRunStore, inspect_filings
+from quant_brain.core.financial_facts import InsufficientEvidence
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
 
 
 def sec_data(*, newest=120, duplicate=False):
@@ -105,7 +105,7 @@ def india_comparison():
 
 
 def test_pdf_units_dates_basis_and_locations(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
     out=inspect_filings([india_doc()],[india_comparison()])
     assert {f["scale"] for f in out["facts"]}=={"crore"}
     assert {f["currency"] for f in out["facts"]}=={"INR"}
@@ -115,7 +115,7 @@ def test_pdf_units_dates_basis_and_locations(monkeypatch):
 
 
 def test_pdf_dash_is_not_zero(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[pdf_page(values=("120","—"))])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[pdf_page(values=("120","—"))])
     out=inspect_filings([india_doc()],[india_comparison()])
     assert out["answers"][0]["code"]=="insufficient_evidence"
     assert next(f for f in out["facts"] if f["value"] is None)["missing_reason"]
@@ -123,13 +123,13 @@ def test_pdf_dash_is_not_zero(monkeypatch):
 
 @pytest.mark.parametrize("page",[pdf_page(currency=""),pdf_page(basis=""),dict(page=1,text="Demo Corp scanned image",font_currencies=[])])
 def test_pdf_ambiguous_currency_basis_or_scan_refused(monkeypatch,page):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[page])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[page])
     out=inspect_filings([india_doc()],[india_comparison()])
     assert out["answers"][0]["code"]=="insufficient_evidence" and not out["calculations"]
 
 
 def test_pdf_unknown_publication_date_refuses_by_default(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[pdf_page()])
     d=india_doc();d.pop("available_at")
     out=inspect_filings([d],[india_comparison()])
     assert out["answers"][0]["code"]=="not_available_as_of" and not out["facts"]
@@ -137,7 +137,7 @@ def test_pdf_unknown_publication_date_refuses_by_default(monkeypatch):
 
 def test_basis_mismatch_stops_only_affected_comparison(monkeypatch):
     pages=iter([[pdf_page("Standalone")],[pdf_page("Consolidated")]])
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:next(pages))
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:next(pages))
     d=india_doc();d2={**d,"content_base64":base64.b64encode(b"%PDF-other-synthetic").decode()}
     bad=india_comparison();bad["inputs"][0]["document"]=1
     out=inspect_filings([d,d2],[bad,india_comparison()])
@@ -168,7 +168,7 @@ def test_inline_excludes_dimensional_segment_facts():
 
 @pytest.mark.parametrize("url",["http://www.sec.gov/a","https://127.0.0.1/a","https://www.sec.gov.evil.test/a","https://www.sec.gov/a?token=secret","https://user:pass@www.sec.gov/a"])
 def test_fetch_rejects_unsafe_urls_before_network(url):
-    from core.filing_fetch import fetch_filing
+    from quant_brain.core.filing_fetch import fetch_filing
     with pytest.raises(ValueError):fetch_filing(url)
 
 
@@ -189,11 +189,11 @@ def test_failed_save_rolls_back_facts_and_run(tmp_path,monkeypatch):
 
 
 def test_mcp_auth_read_only_and_persisted_paths(tmp_path,monkeypatch):
-    import fastmcp_server as server
-    from core.http_security import authenticated_owner
+    import quant_brain.mcp.server as server
+    from quant_brain.core.http_security import authenticated_owner
     monkeypatch.setenv("QUANT_RESEARCH_ENABLED","1")
-    from core.fact_service import FactService
-    monkeypatch.setattr("core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"fact.sqlite3")))
+    from quant_brain.core.fact_service import FactService
+    monkeypatch.setattr("quant_brain.core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"fact.sqlite3")))
     token=authenticated_owner.set(None)
     try:assert "error" in server.inspect_filing(document(),[comparison()])
     finally:authenticated_owner.reset(token)
@@ -208,8 +208,8 @@ def test_mcp_auth_read_only_and_persisted_paths(tmp_path,monkeypatch):
 
 
 def test_failed_document_does_not_hide_other_comparisons(monkeypatch):
-    from core.financial_facts import ProviderUnavailable
-    monkeypatch.setattr("core.filing_fetch.fetch_filing",lambda _:(_ for _ in ()).throw(ProviderUnavailable("official source unavailable")))
+    from quant_brain.core.financial_facts import ProviderUnavailable
+    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing",lambda _:(_ for _ in ()).throw(ProviderUnavailable("official source unavailable")))
     bad=document();bad.pop("content_base64");bad["url"]="https://data.sec.gov/unavailable.json"
     failed=comparison();failed["inputs"][0]["document"]=1
     result=inspect_filings([document(),bad],[comparison(),failed])
@@ -227,7 +227,7 @@ def test_duplicate_json_keys_are_not_silently_accepted():
 
 
 def test_zero_is_preserved_but_percentage_change_refuses(monkeypatch):
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[pdf_page(values=("120","0"))])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[pdf_page(values=("120","0"))])
     result=inspect_filings([india_doc()],[india_comparison()])
     assert result["answers"][0]["code"]=="insufficient_evidence"
     assert any(f["value"]=="0" and f["missing_reason"] is None for f in result["facts"])
@@ -235,8 +235,8 @@ def test_zero_is_preserved_but_percentage_change_refuses(monkeypatch):
 
 @pytest.mark.parametrize("refuse",[False,True])
 def test_cli_local_document_to_exported_pack(tmp_path,refuse):
-    from scripts.analyze_filings import main
-    from scripts.export_evidence_pack import verify_pack
+    from scripts.ops.analyze_filings import main
+    from scripts.ops.export_evidence_pack import verify_pack
     (tmp_path/"filing.json").write_bytes(sec_data())
     d=document();d.pop("content_base64");d["path"]="filing.json"
     c=comparison()
@@ -251,7 +251,7 @@ def test_cli_local_document_to_exported_pack(tmp_path,refuse):
 
 
 def test_filing_run_survives_legacy_worker_recovery(tmp_path):
-    from core.research_store import ResearchStore
+    from quant_brain.core.research_store import ResearchStore
     db=tmp_path/"runs.sqlite3"
     service=FilingService(db)
     saved=service.analyze("alice",[document()],[comparison()])
@@ -263,7 +263,7 @@ def test_filing_run_survives_legacy_worker_recovery(tmp_path):
 
 
 def test_rounded_answers_are_qualified_and_small_results_stay_nonzero():
-    from core.filing_service import _display_result
+    from quant_brain.core.filing_service import _display_result
     assert _display_result("0.000012345","percent").startswith("approximately 0.00001234")
     assert _display_result("7.1805369","percent")=="approximately 7.1805 percent"
     assert _display_result("1000000","USD ones")=="1,000,000 USD"
@@ -272,17 +272,17 @@ def test_rounded_answers_are_qualified_and_small_results_stay_nonzero():
 @pytest.mark.parametrize("as_of",[123,{},[]])
 def test_invalid_as_of_is_refused_before_document_retrieval(as_of,monkeypatch):
     def unexpected(*_):raise AssertionError("no retrieval on invalid input")
-    monkeypatch.setattr("core.filing_service.load_document",unexpected)
+    monkeypatch.setattr("quant_brain.core.filing_service.load_document",unexpected)
     with pytest.raises(ValueError):inspect_filings([document()],[comparison()],as_of=as_of)
 
 
 def test_filing_tools_over_authenticated_mcp_http(tmp_path,monkeypatch):
     from starlette.testclient import TestClient
-    from core.http_security import SecureMCPMiddleware
-    import fastmcp_server as server
+    from quant_brain.core.http_security import SecureMCPMiddleware
+    import quant_brain.mcp.server as server
     db=tmp_path/"http.sqlite3"
     monkeypatch.setenv("QUANT_RESEARCH_ENABLED","1")
-    monkeypatch.setattr("core.fact_runtime.get_fact_service",lambda:FactService(FactStore(db)))
+    monkeypatch.setattr("quant_brain.core.fact_runtime.get_fact_service",lambda:FactService(FactStore(db)))
     monkeypatch.setattr(server.mcp,"_session_manager",None)
     tokens={"alice":"a"*40,"bob":"b"*40}
     keys={owner:hashlib.sha256(token.encode()).hexdigest() for owner,token in tokens.items()}
@@ -316,19 +316,19 @@ def test_filing_tools_over_authenticated_mcp_http(tmp_path,monkeypatch):
 
 @pytest.mark.parametrize("limit",[0,-1,9*1024*1024,"100",True])
 def test_http_upload_body_limit_cannot_be_unbounded(limit):
-    from core.http_security import SecureMCPMiddleware
+    from quant_brain.core.http_security import SecureMCPMiddleware
     with pytest.raises(ValueError):SecureMCPMiddleware(None,keys={},max_body_bytes=limit)
 
 
 def test_public_entrypoint_accepts_filing_upload_larger_than_one_mib(tmp_path,monkeypatch):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     from starlette.testclient import TestClient
-    from render_app import create_app
+    from quant_brain.mcp.http import create_app
     monkeypatch.setattr(server.mcp,"_session_manager",None)
     monkeypatch.setenv("QUANT_RESEARCH_ENABLED","1")
-    monkeypatch.setattr("core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"upload.sqlite3")))
+    monkeypatch.setattr("quant_brain.core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"upload.sqlite3")))
     token="a"*40
-    monkeypatch.setattr("core.http_security.load_api_keys",lambda:{"alice":hashlib.sha256(token.encode()).hexdigest()})
+    monkeypatch.setattr("quant_brain.core.http_security.load_api_keys",lambda:{"alice":hashlib.sha256(token.encode()).hexdigest()})
     obj=json.loads(sec_data());obj["synthetic_padding"]="x"*900000
     d=document(json.dumps(obj).encode())
     headers={"Authorization":"Bearer "+token,"Accept":"application/json, text/event-stream","MCP-Protocol-Version":"2025-03-26"}
@@ -351,7 +351,7 @@ def test_public_entrypoint_accepts_filing_upload_larger_than_one_mib(tmp_path,mo
 def test_custom_upload_cap_still_rejects_oversized_requests(chunked):
     import httpx
     from starlette.responses import JSONResponse
-    from core.http_security import SecureMCPMiddleware
+    from quant_brain.core.http_security import SecureMCPMiddleware
     async def endpoint(scope,receive,send):await JSONResponse({"ok":True})(scope,receive,send)
     async def run():
         token="a"*40
@@ -367,7 +367,7 @@ def test_custom_upload_cap_still_rejects_oversized_requests(chunked):
 
 @pytest.mark.parametrize("url_first",[False,True])
 def test_upload_and_download_of_same_bytes_keep_distinct_provenance(tmp_path,monkeypatch,url_first):
-    monkeypatch.setattr("core.filing_fetch.fetch_filing",lambda _:sec_data())
+    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing",lambda _:sec_data())
     upload={**document(),"source_url":"https://data.sec.gov/filing.json"}
     downloaded={k:v for k,v in upload.items() if k!="content_base64"}
     downloaded["url"]=downloaded.pop("source_url")

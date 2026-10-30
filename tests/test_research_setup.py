@@ -9,7 +9,7 @@ import sys
 
 
 def test_setup_is_private_consistent_and_does_not_replace_credentials(tmp_path):
-    script = Path(__file__).resolve().parents[1] / "scripts/setup_research_desk.py"
+    script = Path(__file__).resolve().parents[1] / "scripts/ops/setup_research_desk.py"
     command = [sys.executable, str(script), "--directory", str(tmp_path)]
     result = subprocess.run(command, capture_output=True, text=True, check=True)
     target = tmp_path / "research-desk.env"
@@ -28,7 +28,7 @@ def test_setup_is_private_consistent_and_does_not_replace_credentials(tmp_path):
 
 
 def test_sec_contact_is_optional_private_and_never_replaces_auth(tmp_path):
-    script = Path(__file__).resolve().parents[1] / 'scripts/setup_research_desk.py'
+    script = Path(__file__).resolve().parents[1] / 'scripts/ops/setup_research_desk.py'
     command = [sys.executable, str(script), '--directory', str(tmp_path)]
     subprocess.run(command, capture_output=True, text=True, check=True)
     auth = (tmp_path / 'research-desk.env').read_bytes()
@@ -47,7 +47,7 @@ def test_sec_contact_is_optional_private_and_never_replaces_auth(tmp_path):
 
 
 def test_skip_or_invalid_sec_contact_does_not_create_sec_config(tmp_path):
-    script = Path(__file__).resolve().parents[1] / 'scripts/setup_research_desk.py'
+    script = Path(__file__).resolve().parents[1] / 'scripts/ops/setup_research_desk.py'
     command = [sys.executable, str(script), '--directory', str(tmp_path), '--configure-sec']
     skipped = subprocess.run(command, input='\n', capture_output=True, text=True)
     assert skipped.returncode == 0 and not (tmp_path / 'research-sec.env').exists()

@@ -1,2 +1,0 @@
-# Compatibility entry point; use the same tested runtime as the HTTP server.
--r requirements.txt

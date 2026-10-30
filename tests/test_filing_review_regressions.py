@@ -2,21 +2,21 @@
 import json
 from decimal import Decimal
 import pytest
-from core.filing_parser import parse_filing
-from core.financial_facts import FinancialFact, InsufficientEvidence
+from quant_brain.core.filing_parser import parse_filing
+from quant_brain.core.financial_facts import FinancialFact, InsufficientEvidence
 from tests.test_filing_workflow import pdf_page, sec_data
 from tests.test_indian_quarterly import page
 from tests.test_indian_xbrl import document as indas_document
 from tests.test_fact_store import make_fact
 from tests.test_company_financials import record, NOW
-from core.company_financials import CompanyFinancials
+from quant_brain.core.company_financials import CompanyFinancials
 
 @pytest.mark.parametrize('token',['–10','—10','−10','( 10)'])
 @pytest.mark.parametrize('interim',[False,True])
 def test_signed_pdf_cells_do_not_flip(monkeypatch,token,interim):
     p=page() if interim else pdf_page(values=(token,'100'))
     if interim: p['text']=p['text'].replace('(10)'.center(24),token.center(24))
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp')
     metric='net_income' if interim else 'revenue'
     fact=next(f for f in parsed.facts if f.metric==metric and f.period_end.isoformat() in ('2025-12-31','2025-03-31'))
@@ -27,7 +27,7 @@ def test_signed_pdf_cells_do_not_flip(monkeypatch,token,interim):
 def test_ambiguous_sign_never_becomes_positive(monkeypatch,token,interim):
     p=page() if interim else pdf_page(values=(token,'100'))
     if interim: p['text']=p['text'].replace('(10)'.center(24),token.center(24))
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp')
     assert all(f.raw_value != token for f in parsed.facts)
     assert any('ambiguous numeric sign' in w for w in parsed.warnings)
@@ -64,10 +64,10 @@ def test_revised_values_show_prior_fact_ids(tmp_path):
 def test_explicit_aligned_quarter_headings(monkeypatch,group):
     p=page(group=group)
     p['text']=p['text'].replace('Consolidated Statement of Profit and Loss', 'Consolidated Statement of Profit and Loss for the three months and nine months ended')
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     # Call the bounded interim extractor directly: statement-title admission belongs to the PDF worker.
-    from core.filing_parser import ParsedFiling, _indian_interim_page
-    from core.financial_facts import SourceSnapshot
+    from quant_brain.core.filing_parser import ParsedFiling, _indian_interim_page
+    from quant_brain.core.financial_facts import SourceSnapshot
     from datetime import datetime, timezone
     out=ParsedFiling(SourceSnapshot(id='s',provider='test',retrieved_at=datetime.now(timezone.utc)),'IN','IN:DEMO','Demo Corp')
     _indian_interim_page(out,p,p['text'].splitlines(),'consolidated','INR','crore',None)
@@ -75,8 +75,8 @@ def test_explicit_aligned_quarter_headings(monkeypatch,group):
     assert next(f for f in out.facts if f.metric=='revenue').period_start.isoformat()=='2025-10-01'
 
 def test_unmatched_interim_headings_report_reason():
-    from core.filing_parser import ParsedFiling, _indian_interim_page
-    from core.financial_facts import SourceSnapshot
+    from quant_brain.core.filing_parser import ParsedFiling, _indian_interim_page
+    from quant_brain.core.financial_facts import SourceSnapshot
     from datetime import datetime, timezone
     p=page(group='Unrecognized period')
     out=ParsedFiling(SourceSnapshot(id='s',provider='test',retrieved_at=datetime.now(timezone.utc)),'IN','IN:DEMO','Demo Corp')
@@ -88,7 +88,7 @@ def test_two_panel_columns_have_distinct_fact_ids(monkeypatch):
     header=' '*label_width+'2024-25'.center(width)+'2023-24'.center(width)+' '*label_width+'2024-25'.center(width)+'2023-24'.center(width)
     row='Revenue from Operations'.ljust(label_width)+'120'.center(width)+'100'.center(width)+'Revenue from Operations'.ljust(label_width)+'130'.center(width)+'90'.center(width)
     p={'page':1,'text':'\n'.join(['Demo Corp','Consolidated Statement of Profit and Loss','For the year ended 31st March, 2025','(INR in crore)',header,row]),'font_currencies':[]}
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp')
     current=[f for f in parsed.facts if f.period_end.isoformat()=='2025-03-31']
     assert {f.value for f in current}=={Decimal('120'),Decimal('130')}
@@ -98,7 +98,7 @@ def test_two_panel_columns_have_distinct_fact_ids(monkeypatch):
 @pytest.mark.parametrize('heading',['three month period ended','Half year ended'])
 def test_interim_headings_never_fall_through_to_annual(monkeypatch,heading):
     p=page(group=heading)
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     try:
         parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp')
     except InsufficientEvidence as exc:
@@ -107,29 +107,29 @@ def test_interim_headings_never_fall_through_to_annual(monkeypatch,heading):
         assert parsed.facts and all(';months=' in f.source_locator for f in parsed.facts)
 
 def test_annual_earnings_refuses_quarter_only(monkeypatch):
-    from core.earnings_review import review_document_earnings
-    from core.financial_facts import NotAvailableAsOf
+    from quant_brain.core.earnings_review import review_document_earnings
+    from quant_brain.core.financial_facts import NotAvailableAsOf
     p=page()
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[p])
     parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp',available_at='2025-12-31T00:00:00Z')
     parsed.facts[:]=[f for f in parsed.facts if (f.period_end-f.period_start).days<100]
-    monkeypatch.setattr('core.filing_service.load_document',lambda *_:parsed)
+    monkeypatch.setattr('quant_brain.core.filing_service.load_document',lambda *_:parsed)
     with pytest.raises(NotAvailableAsOf): review_document_earnings({},'non_financial',as_of='2026-01-01T00:00:00Z')
 
 def test_annual_earnings_selectors_include_start_date(monkeypatch):
-    from core.earnings_review import review_document_earnings
-    monkeypatch.setattr('core.filing_parser._pdf_pages',lambda *_:[pdf_page()])
+    from quant_brain.core.earnings_review import review_document_earnings
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages',lambda *_:[pdf_page()])
     parsed=parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp',available_at='2025-05-01T00:00:00Z')
     parsed.facts.append(parsed.facts[0].model_copy(update={'id':'quarter','period_start':parsed.facts[0].period_end.replace(month=1,day=1)}))
     parsed.excerpts['quarter'] = 'Synthetic quarterly revenue'
-    monkeypatch.setattr('core.filing_service.load_document',lambda *_:parsed)
-    import core.filing_service as svc
+    monkeypatch.setattr('quant_brain.core.filing_service.load_document',lambda *_:parsed)
+    import quant_brain.core.filing_service as svc
     real=svc.inspect_filings
     observed=[]
     def wrapped(documents, requests, **kwargs):
         observed.extend(requests)
         return real(documents,requests,**kwargs)
-    monkeypatch.setattr('core.filing_service.inspect_filings',wrapped)
+    monkeypatch.setattr('quant_brain.core.filing_service.inspect_filings',wrapped)
     review_document_earnings({},'non_financial',as_of='2026-01-01T00:00:00Z')
     assert observed and all('period_start' in selector for req in observed for selector in req['inputs'])
     assert all(selector['period_start'].endswith('-04-01') for req in observed for selector in req['inputs'])

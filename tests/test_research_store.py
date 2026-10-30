@@ -3,7 +3,7 @@ from threading import Barrier
 
 import pytest
 
-from core.research_store import ResearchStore
+from quant_brain.core.research_store import ResearchStore
 
 
 @pytest.fixture

@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tools.trading.trade_plan import compute_trade_plan
+from quant_brain.tools.trading.trade_plan import compute_trade_plan
 
 
 def _df(n=120, close_start=100.0, drift=0.001, vol=0.012, seed=7, volume=1_000_000):

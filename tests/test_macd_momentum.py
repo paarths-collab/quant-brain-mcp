@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tools.strategies.macd_momentum import run_strategy
+from quant_brain.tools.strategies.macd_momentum import run_strategy
 
 
 def _trending_close(n, seed=1, drift=0.002, vol=0.01):

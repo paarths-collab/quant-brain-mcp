@@ -6,7 +6,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import pytest
 
-from tools.intelligence.plotly_dashboard import _to_plotly_json
+from quant_brain.tools.intelligence.plotly_dashboard import _to_plotly_json
 
 
 @pytest.mark.parametrize("figure", [

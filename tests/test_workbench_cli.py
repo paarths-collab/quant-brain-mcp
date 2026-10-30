@@ -20,7 +20,7 @@ def test_single_symbol_csv_preserves_identity_in_report_and_database(tmp_path):
     output_dir = tmp_path / "report"
     db = tmp_path / "runs.sqlite"
     frame.to_csv(csv_path, index=False)
-    proc = subprocess.run([sys.executable, str(ROOT / "workbench_cli.py"), "backtest", str(csv_path),
+    proc = subprocess.run([sys.executable, str(ROOT / "src/quant_brain/cli/workbench.py"), "backtest", str(csv_path),
                            "--output-dir", str(output_dir), "--save-db", str(db)],
                           cwd=ROOT, capture_output=True, text=True, check=True)
     assert json.loads(proc.stdout)["symbol"] == "TCS"

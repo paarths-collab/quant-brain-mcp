@@ -4,9 +4,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from core.filing_retrieval import RetrievalService
+from quant_brain.core.filing_retrieval import RetrievalService
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "export_filing_original.py"
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ops/export_filing_original.py'
 URL = "https://www.sec.gov/Archives/example.xml"
 
 

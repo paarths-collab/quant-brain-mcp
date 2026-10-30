@@ -9,9 +9,9 @@ import json
 import pytest
 from starlette.testclient import TestClient
 
-import fastmcp_server as server
-from core import fact_runtime, thesis_runtime
-from core.http_security import SecureMCPMiddleware, authenticated_owner
+import quant_brain.mcp.server as server
+from quant_brain.core import fact_runtime, thesis_runtime
+from quant_brain.core.http_security import SecureMCPMiddleware, authenticated_owner
 
 TOOLS = {"create_thesis", "evaluate_thesis", "get_thesis", "list_theses"}
 
@@ -68,7 +68,7 @@ def test_thesis_flag_enables_facts_without_starting_research_agents(enabled):
     seed()
     thesis = call("create_thesis", definition())
     assert thesis["thesis"]["id"]
-    from core.research_service import get_research_service
+    from quant_brain.core.research_service import get_research_service
     with pytest.raises(ValueError, match="disabled"):
         get_research_service()
 
@@ -122,7 +122,7 @@ def test_tool_input_bounds_and_safe_storage_failure(enabled, monkeypatch):
 
 
 def test_tools_stay_off_private_agent_surface():
-    from core.research_tools import ALLOWED_TOOLS
+    from quant_brain.core.research_tools import ALLOWED_TOOLS
     assert not TOOLS & set(ALLOWED_TOOLS)
     names = {tool.name for tool in asyncio.run(server.mcp.list_tools())}
     assert TOOLS <= names

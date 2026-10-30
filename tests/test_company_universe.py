@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 import pytest
 
-from core.company_universe import CompanyUniverse
-from core.fact_store import FactStoreError
+from quant_brain.core.company_universe import CompanyUniverse
+from quant_brain.core.fact_store import FactStoreError
 from tests.test_fact_store import make_fact
 
 

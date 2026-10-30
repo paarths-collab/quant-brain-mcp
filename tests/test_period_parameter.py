@@ -2,10 +2,10 @@
 to 2y, so a user asking for a 5y or 10y backtest had no way to get one).
 
 Covers:
-- core.data_loader validates period against yfinance's accepted set and
+- quant_brain.core.data_loader validates period against yfinance's accepted set and
   returns a clean error instead of a confusing downstream failure.
-- core.indicator_registry.run_group propagates a custom period to fetch_data.
-- main.run_generate_optimized_verdict propagates a custom period to the
+- quant_brain.core.indicator_registry.run_group propagates a custom period to fetch_data.
+- quant_brain.mcp.legacy.run_generate_optimized_verdict propagates a custom period to the
   ticker resolution/fetch step.
 """
 
@@ -15,8 +15,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from core.data_loader import VALID_PERIODS, fetch_stock_data, resolve_ticker
-from core.indicator_registry import run_group
+from quant_brain.core.data_loader import VALID_PERIODS, fetch_stock_data, resolve_ticker
+from quant_brain.core.indicator_registry import run_group
 
 
 def _df(periods=60):
@@ -47,19 +47,19 @@ def test_valid_period_is_forwarded_to_yfinance():
 
 
 def test_resolve_ticker_forwards_custom_period():
-    with patch("core.data_loader.fetch_stock_data", return_value=_df()) as mock_fetch:
+    with patch("quant_brain.core.data_loader.fetch_stock_data", return_value=_df()) as mock_fetch:
         resolve_ticker("AAPL", period="5y")
     assert mock_fetch.call_args.kwargs.get("period") == "5y" or mock_fetch.call_args.args[1:2] == ("5y",)
 
 
 def test_run_group_default_period_is_2y():
-    with patch("core.data_loader.fetch_data", return_value=(_df(), None)) as mock_fetch:
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(_df(), None)) as mock_fetch:
         run_group("momentum", "AAPL")
     assert mock_fetch.call_args.kwargs.get("period", "2y") == "2y"
 
 
 def test_run_group_propagates_custom_period():
-    with patch("core.data_loader.fetch_data", return_value=(_df(300), None)) as mock_fetch:
+    with patch("quant_brain.core.data_loader.fetch_data", return_value=(_df(300), None)) as mock_fetch:
         run_group("momentum", "AAPL", period="10y")
     assert mock_fetch.call_args.kwargs["period"] == "10y"
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from core.fact_benchmark import (
+from quant_brain.core.fact_benchmark import (
     BenchmarkError,
     SystemAnswer,
     load_answers,
@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "fact_benchmark"
 QUESTIONS = FIXTURES / "example_questions.json"
 ANSWERS = FIXTURES / "example_answers.json"
-SCRIPT = ROOT / "scripts" / "score_fact_benchmark.py"
+SCRIPT = ROOT / 'scripts/dev/score_fact_benchmark.py'
 
 
 def _question(qid, split="dev", company="SYNTH-X", kind="answerable", aliases=None, **expected_overrides):

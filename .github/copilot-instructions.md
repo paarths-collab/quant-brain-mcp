@@ -8,13 +8,13 @@ This project includes a local research workbench and an optional extended MCP se
   `analyze_volume`, `analyze_statistics`, and `analyze_technical_levels` tools
   for indicators. Individual `get_<indicator>` functions and `fetch_data` are
   not registered public MCP tools.
-- The lightweight `workbench_mcp.py` server exposes `demo_backtest`,
+- The lightweight `src/quant_brain/mcp/workbench.py` server exposes `demo_backtest`,
   `backtest_csv`, and `describe_data_sources`. Its generated demo prices must
   always be labelled synthetic.
 
 ## Tool-Specific Rules
 ### generate_optimized_verdict
-- **Inputs**: Follow the live tool schema and `docs/tools.md`; optimization supports
+- **Inputs**: Follow the live tool schema and `docs/product/tools.md`; optimization supports
   mvo, hrp, max_sharpe, min_volatility, black_litterman, cvar and semivariance.
 - **HRP**: Prefer Hierarchical Risk Parity (`hrp`) if the user mentions "low risk" or "risk parity".
 - **Backtest**: Historical evaluation is not a forecast or a guarantee. Preserve

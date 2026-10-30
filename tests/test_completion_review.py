@@ -2,9 +2,9 @@
 import pytest
 import os
 
-from core.company_universe import CompanyUniverse
-from core.filing_discovery import FilingDiscovery
-from core.research_backup import create_backup, restore_backup
+from quant_brain.core.company_universe import CompanyUniverse
+from quant_brain.core.filing_discovery import FilingDiscovery
+from quant_brain.core.research_backup import create_backup, restore_backup
 
 FEED = 'https://www.apple.com/financial-feed.xml'
 ENTITY = 'US:0000320193'
@@ -15,7 +15,7 @@ REPORT = 'https://www.apple.com/reports/annual-report.pdf'
 def discover(tmp_path, monkeypatch, body):
     service = FilingDiscovery(tmp_path / 'research.sqlite3')
     service.configure('owner', ENTITY, NAME, 'US', FEED)
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body.encode(), FEED))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body.encode(), FEED))
     return service.discover('owner', ENTITY)
 
 
@@ -66,7 +66,7 @@ def test_backup_keeps_discovery_first_seen_and_catalog(tmp_path, monkeypatch):
     CompanyUniverse(source).register('owner', ENTITY, NAME, 'US')
     body = f'''<rss><channel><item><title>{NAME} annual report</title><link>{REPORT}</link>
       <pubDate>Thu, 01 Jan 2026 12:00:00 GMT</pubDate></item></channel></rss>'''.encode()
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body, FEED))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body, FEED))
     before = discovery.discover('owner', ENTITY)['candidates'][0]
     archive, restored = tmp_path / 'backup.zip', tmp_path / 'restored.sqlite3'
     create_backup(source, archive)
@@ -79,7 +79,7 @@ def test_backup_keeps_discovery_first_seen_and_catalog(tmp_path, monkeypatch):
 
 @pytest.mark.skipif(os.name=='nt',reason='Local PDF preprocessing requires POSIX process controls')
 def test_pdf_cli_allows_selecting_pages_of_a_long_report(tmp_path, monkeypatch):
-    from scripts import preprocess_pdf as cli
+    from scripts.ops import preprocess_pdf as cli
     source = tmp_path / 'report.pdf'
     source.write_bytes(b'%PDF-synthetic')
     observed = {}

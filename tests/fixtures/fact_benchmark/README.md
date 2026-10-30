@@ -1,7 +1,7 @@
 # Fact benchmark fixtures (synthetic)
 
 These files exercise the loader and scorer in `core/fact_benchmark.py` and
-`scripts/score_fact_benchmark.py`. They are **synthetic**. Every company
+`scripts/dev/score_fact_benchmark.py`. They are **synthetic**. Every company
 (`SYNTH-A` to `SYNTH-D`), value, period, evidence id, and calculation id was
 invented for testing. The question file declares `"synthetic": true`, and the
 scorer propagates that flag into its output.

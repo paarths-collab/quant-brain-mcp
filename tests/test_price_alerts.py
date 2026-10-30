@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 import pytest
 
-from tools.trading import alerts
+from quant_brain.tools.trading import alerts
 
 
 def manage(*args, **kwargs):

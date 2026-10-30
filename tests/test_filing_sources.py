@@ -3,9 +3,9 @@ import json
 
 import pytest
 
-from core.filing_monitor import FilingMonitor
-from core.financial_facts import ProviderUnavailable, InsufficientEvidence
-from scripts.demo_filing_reliability import run_demo, synthetic_body, ENTITY, OWNER, ASOF, ACCESSION, URLS
+from quant_brain.core.filing_monitor import FilingMonitor
+from quant_brain.core.financial_facts import ProviderUnavailable, InsufficientEvidence
+from scripts.demos.demo_filing_reliability import run_demo, synthetic_body, ENTITY, OWNER, ASOF, ACCESSION, URLS
 
 
 def doc(url=URLS[1]):
@@ -37,9 +37,9 @@ def test_source_config_isolation_identity_and_reviewed_urls(tmp_path):
 def test_changed_rolling_report_is_refused_until_metadata_review(tmp_path,monkeypatch):
     monitor = FilingMonitor(tmp_path/'research.sqlite3')
     monitor.configure_filing_sources(OWNER,ENTITY,[doc()])
-    monkeypatch.setattr('core.filing_monitor._sec_get',offline)
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get',offline)
     body = [synthetic_body()]
-    monkeypatch.setattr('core.filing_retrieval.fetch_filing_result',lambda url,**kw:(body[0],url))
+    monkeypatch.setattr('quant_brain.core.filing_retrieval.fetch_filing_result',lambda url,**kw:(body[0],url))
     first = monitor.sync_company_filings(OWNER,ENTITY,ASOF)
     baseline = [f.id for f in monitor.store.list_facts(OWNER)]
     changed = json.loads(body[0]); changed['facts']['us-gaap']['Revenues']['units']['USD'][0]['val'] = 999
@@ -60,8 +60,8 @@ def test_changed_rolling_report_is_refused_until_metadata_review(tmp_path,monkey
 def test_http200_error_document_does_not_stop_next_source(tmp_path,monkeypatch):
     monitor = FilingMonitor(tmp_path/'research.sqlite3')
     monitor.configure_filing_sources(OWNER,ENTITY,[doc(URLS[0]),doc()])
-    monkeypatch.setattr('core.filing_monitor._sec_get',offline)
-    monkeypatch.setattr('core.filing_retrieval.fetch_filing_result',lambda url,**kw:(b'<html>Service unavailable</html>' if url==URLS[0] else synthetic_body(),url))
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get',offline)
+    monkeypatch.setattr('quant_brain.core.filing_retrieval.fetch_filing_result',lambda url,**kw:(b'<html>Service unavailable</html>' if url==URLS[0] else synthetic_body(),url))
     result = monitor.sync_company_filings(OWNER,ENTITY,ASOF)
     assert result['updated_fact_ids']
     assert result['source_check']['status'] == 'partial'
@@ -74,7 +74,7 @@ def test_http200_error_document_does_not_stop_next_source(tmp_path,monkeypatch):
 def test_period_pin_rejects_a_different_report_before_writing(tmp_path,monkeypatch):
     monitor = FilingMonitor(tmp_path/'research.sqlite3')
     monitor.configure_filing_sources(OWNER,ENTITY,[{**doc(),'expected_period_end':'2025-06-30','available_at':'2025-08-01T00:00:00Z'}])
-    monkeypatch.setattr('core.filing_monitor._sec_get',offline)
-    monkeypatch.setattr('core.filing_retrieval.fetch_filing_result',lambda url,**kw:(synthetic_body(),url))
+    monkeypatch.setattr('quant_brain.core.filing_monitor._sec_get',offline)
+    monkeypatch.setattr('quant_brain.core.filing_retrieval.fetch_filing_result',lambda url,**kw:(synthetic_body(),url))
     with pytest.raises(ProviderUnavailable): monitor.sync_company_filings(OWNER,ENTITY,ASOF)
     assert not monitor.store.list_facts(OWNER)

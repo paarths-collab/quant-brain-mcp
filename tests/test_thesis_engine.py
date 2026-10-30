@@ -4,8 +4,8 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from core.financial_facts import FinancialFact, SourceSnapshot
-from core.thesis_engine import Rule, evaluate_rules, validate_baseline
+from quant_brain.core.financial_facts import FinancialFact, SourceSnapshot
+from quant_brain.core.thesis_engine import Rule, evaluate_rules, validate_baseline
 
 NOW = datetime(2026, 6, 1, tzinfo=timezone.utc)
 SNAP = SourceSnapshot(id='s', provider='fixture', retrieved_at=NOW)

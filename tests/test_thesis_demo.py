@@ -5,7 +5,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-SCRIPT = ROOT / 'scripts/demo_thesis_watch.py'
+SCRIPT = ROOT / 'scripts/demos/demo_thesis_watch.py'
 
 
 def run(*args, env=None):
@@ -52,7 +52,7 @@ def test_wrong_token_failure_is_sanitized():
 
 
 def test_remote_requires_explicit_write_opt_in_before_connecting(monkeypatch, capsys):
-    from scripts import demo_research_desk, demo_thesis_watch
+    from scripts.demos import demo_research_desk, demo_thesis_watch
     monkeypatch.setenv('QUANT_CLIENT_TOKEN', 'synthetic-test-token')
     called = []
     async def remote(*args, **kwargs):
@@ -73,7 +73,7 @@ def test_remote_research_demo_never_registers_synthetic_watch(monkeypatch):
     import httpx
     import mcp
     import mcp.client.streamable_http
-    from scripts import demo_research_desk as demo
+    from scripts.demos import demo_research_desk as demo
 
     names = []
     class Context:

@@ -5,8 +5,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from tools.strategies._backtest import portfolio
-from utils.serializer import serialize_output
+from quant_brain.tools.strategies._backtest import portfolio
+from quant_brain.utils.serializer import serialize_output
 
 
 STRATEGIES = [
@@ -28,7 +28,7 @@ def bars(n=250):
 
 @pytest.mark.parametrize("module,entry", STRATEGIES)
 def test_no_trade_metrics_are_null_and_strict_json(module, entry):
-    result = getattr(importlib.import_module("tools.strategies." + module), entry)(bars())
+    result = getattr(importlib.import_module("quant_brain.tools.strategies." + module), entry)(bars())
     assert "error" not in result
     assert result["win_rate"] is None
     assert result["max_drawdown"] is None
@@ -38,7 +38,7 @@ def test_no_trade_metrics_are_null_and_strict_json(module, entry):
 
 @pytest.mark.parametrize("module,entry", STRATEGIES)
 def test_short_history_and_missing_open_are_errors(module, entry):
-    runner = getattr(importlib.import_module("tools.strategies." + module), entry)
+    runner = getattr(importlib.import_module("quant_brain.tools.strategies." + module), entry)
     assert "Insufficient history" in runner(bars(5))["error"]
     assert "Open" in runner(bars().drop(columns="Open"))["error"]
 
@@ -55,9 +55,9 @@ def test_signal_executes_at_following_open_and_final_signal_is_ignored():
 
 
 def test_invalid_parameters_and_correct_label():
-    from tools.strategies.macd_trend_follower import run_backtest
-    from tools.strategies.rsi_mean_reversion import run_backtest as rsi
-    from tools.strategies.sma_crossover_bt import run_backtest as sma
+    from quant_brain.tools.strategies.macd_trend_follower import run_backtest
+    from quant_brain.tools.strategies.rsi_mean_reversion import run_backtest as rsi
+    from quant_brain.tools.strategies.sma_crossover_bt import run_backtest as sma
     assert "fast" in run_backtest(bars(), fast=26, slow=12)["error"]
     assert "positive integer" in sma(bars(), fast=0)["error"]
     assert "thresholds" in rsi(bars(), lower=80, upper=20)["error"]
@@ -66,7 +66,7 @@ def test_invalid_parameters_and_correct_label():
 
 @pytest.mark.parametrize("module,entry", [("sma_crossover_bt", "run_backtest"), ("trend_crossover", "run_strategy")])
 def test_sma_crossover_requires_two_slow_averages_and_next_open(module, entry):
-    runner = getattr(importlib.import_module("tools.strategies." + module), entry)
+    runner = getattr(importlib.import_module("quant_brain.tools.strategies." + module), entry)
     def frame(values):
         close = np.asarray(values, dtype=float)
         return pd.DataFrame({"Open": close, "High": close + 1, "Low": close * 0.9, "Close": close},

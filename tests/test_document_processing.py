@@ -10,7 +10,7 @@ from io import BytesIO
 import pytest
 from pypdf import PdfWriter
 
-from core.document_processing import preprocess_pdf
+from quant_brain.core.document_processing import preprocess_pdf
 
 
 def memory_control_available():
@@ -133,7 +133,7 @@ def test_oversized_page_is_rejected_before_rendering():
 def test_timeout_kills_ocr_process_group(tmp_path, monkeypatch):
     import os
     import time
-    import core.document_processing as processing
+    import quant_brain.core.document_processing as processing
     executable = tmp_path / "tesseract"
     pidfile = tmp_path / "ocr-pid"
     executable.write_text("#!/bin/sh\necho $$ > '" + str(pidfile) + "'\nexec /bin/sleep 30\n")

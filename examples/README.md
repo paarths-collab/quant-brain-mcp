@@ -14,5 +14,5 @@ python examples/serializer_demo.py
 ```
 
 Larger supported walkthroughs live in [scripts/](../scripts/README.md). See the
-[Thesis Watch guide](../docs/thesis-watch.md) for the sample research request and
+[Thesis Watch guide](../docs/product/thesis-watch.md) for the sample research request and
 its required evidence. Keep private reports and real owner data out of this folder.

@@ -6,10 +6,10 @@ from datetime import datetime, timezone
 
 import pytest
 
-from core.fact_store import FactStoreError
-from core.filing_documents import FilingDocuments
-from core.filing_monitor import FilingMonitor
-from core.financial_facts import InsufficientEvidence, ProviderUnavailable
+from quant_brain.core.fact_store import FactStoreError
+from quant_brain.core.filing_documents import FilingDocuments
+from quant_brain.core.filing_monitor import FilingMonitor
+from quant_brain.core.financial_facts import InsufficientEvidence, ProviderUnavailable
 from tests.test_filing_pdf_worker import statement_pdf
 
 OWNER = 'review-owner'
@@ -31,7 +31,7 @@ def processing(tmp_path, monkeypatch, *, rewrite=True):
         if rewrite:
             result.update(derived_pdf=derived, derived_sha256=hashlib.sha256(derived).hexdigest())
         return result
-    monkeypatch.setattr('core.filing_documents.preprocess_pdf', fake_process)
+    monkeypatch.setattr('quant_brain.core.filing_documents.preprocess_pdf', fake_process)
     receipt = service.preprocess_filing(OWNER, ENTITY, base64.b64encode(original).decode(), repair=rewrite, ocr=True)
     return service, receipt
 
@@ -93,8 +93,8 @@ def setup_feed(tmp_path, monkeypatch):
     monitor.configure_filing_feed(OWNER, ENTITY, 'Demo Corp', 'IN', FEED)
     body = f'''<rss><channel><item><title>Demo Corp annual report</title><link>{URL}</link>
       <pubDate>Thu, 01 May 2025 12:00:00 GMT</pubDate></item></channel></rss>'''.encode()
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body, FEED))
-    monkeypatch.setattr('core.filing_retrieval.fetch_filing_result', lambda url, **kw: (statement_pdf(), url))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result', lambda *a, **kw: (body, FEED))
+    monkeypatch.setattr('quant_brain.core.filing_retrieval.fetch_filing_result', lambda url, **kw: (statement_pdf(), url))
     return monitor
 
 
@@ -130,7 +130,7 @@ def test_duplicate_catalog_batch_is_atomic(tmp_path):
 def test_empty_feed_is_a_bounded_no_update_check_not_a_provider_outage(tmp_path,monkeypatch):
     monitor=FilingMonitor(tmp_path/'research.sqlite3')
     monitor.configure_filing_feed(OWNER,ENTITY,'Demo Corp','IN',FEED)
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result',lambda *a,**kw:(b'<rss><channel></channel></rss>',FEED))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result',lambda *a,**kw:(b'<rss><channel></channel></rss>',FEED))
     result=monitor.sync_company_filings(OWNER,ENTITY)
     assert result['source_check']['status']=='checked_no_updates'
     assert result['imports']==[] and result['updated_fact_ids']==[] and result['thesis_updates']==[]

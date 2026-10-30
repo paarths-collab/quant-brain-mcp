@@ -16,8 +16,8 @@ def test_canonical_stdio_owner_and_tools(tmp_path):
         env = {**os.environ, 'QUANT_RESEARCH_DB':str(tmp_path/'research.sqlite3'),
                'QUANT_STDIO_OWNER':owner,'QUANT_THESIS_ENABLED':'1', 'QUANT_RESEARCH_ENABLED':'0',
                'DATABASE_URL':'', 'PYTHONUNBUFFERED':'1'}
-        script=ROOT/('mcp_stdio.py' if owner=='stdio-a' else 'main.py')
-        async with stdio_client(StdioServerParameters(command=sys.executable,args=[str(script)],env=env)) as (read,write):
+        module='quant_brain.mcp.stdio' if owner=='stdio-a' else 'quant_brain.mcp.legacy'
+        async with stdio_client(StdioServerParameters(command=sys.executable,args=["-m", module],env=env)) as (read,write):
             async with ClientSession(read,write) as session:
                 initialization=await session.initialize()
                 assert 'model-independent' in initialization.instructions
@@ -42,7 +42,7 @@ def test_canonical_stdio_owner_and_tools(tmp_path):
 
 def test_config_loader_reads_generated_files_without_executing_shell(tmp_path):
     from unittest.mock import patch
-    from mcp_stdio import _load_config
+    from quant_brain.mcp.stdio import _load_config
     sentinel=tmp_path/'must-not-exist'
     value=f'$(touch {sentinel})'
     (tmp_path/'research-desk.env').write_text("export QUANT_RESEARCH_DB='"+value+"'\nexport QUANT_THESIS_ENABLED=1\n")
@@ -58,6 +58,6 @@ def test_config_loader_reads_generated_files_without_executing_shell(tmp_path):
 
 def test_config_loader_rejects_shell_commands(tmp_path):
     import pytest
-    from mcp_stdio import _load_config
+    from quant_brain.mcp.stdio import _load_config
     (tmp_path/'research-desk.env').write_text('export QUANT_THESIS_ENABLED=1; touch forbidden\n')
     with pytest.raises(ValueError): _load_config(tmp_path)

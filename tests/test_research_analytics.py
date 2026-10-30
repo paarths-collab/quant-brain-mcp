@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from decimal import Decimal
 import pytest
-from core.research_analytics import ResearchAnalytics
-from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
+from quant_brain.core.research_analytics import ResearchAnalytics
+from quant_brain.core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
 
 @pytest.fixture
 def svc(tmp_path):

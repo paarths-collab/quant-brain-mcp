@@ -1,8 +1,8 @@
 import httpx
 import pytest
 
-import core.filing_monitor as monitor
-from core.financial_facts import ProviderAuthFailed, ProviderRateLimited, ProviderUnavailable
+import quant_brain.core.filing_monitor as monitor
+from quant_brain.core.financial_facts import ProviderAuthFailed, ProviderRateLimited, ProviderUnavailable
 
 PATH = "/submissions/CIK0000789019.json"
 

@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from core.research_evaluation import evaluate_report
-from core.research_workflow import Claim, Evidence, Findings, ResearchReport
+from quant_brain.core.research_evaluation import evaluate_report
+from quant_brain.core.research_workflow import Claim, Evidence, Findings, ResearchReport
 
 
 def report():

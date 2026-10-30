@@ -7,10 +7,10 @@ from decimal import Decimal
 
 import pytest
 
-from core.filing_parser import parse_filing
-from core.filing_service import FilingService, inspect_filings
-from core.financial_facts import FinancialFact, InsufficientEvidence, PeriodMismatch, UnitMismatch
-from core.fact_engine import calculate
+from quant_brain.core.filing_parser import parse_filing
+from quant_brain.core.filing_service import FilingService, inspect_filings
+from quant_brain.core.financial_facts import FinancialFact, InsufficientEvidence, PeriodMismatch, UnitMismatch
+from quant_brain.core.fact_engine import calculate
 
 ACCN="0000000001-25-000001"
 
@@ -223,12 +223,12 @@ def test_inline_snapshot_and_per_share_units():
     assert next(f for f in r.facts if f.metric=="diluted_eps").kind=="per_share"
 
 def test_mcp_document_plus_question_dispatch(tmp_path,monkeypatch):
-    import fastmcp_server as server
-    from core.fact_runtime import get_fact_service
-    from core.fact_service import FactService
-    from core.fact_store import FactStore
-    from core.http_security import authenticated_owner
-    monkeypatch.setattr("core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"mcp.sqlite3")))
+    import quant_brain.mcp.server as server
+    from quant_brain.core.fact_runtime import get_fact_service
+    from quant_brain.core.fact_service import FactService
+    from quant_brain.core.fact_store import FactStore
+    from quant_brain.core.http_security import authenticated_owner
+    monkeypatch.setattr("quant_brain.core.fact_runtime.get_fact_service",lambda:FactService(FactStore(tmp_path/"mcp.sqlite3")))
     async def run():
         token=authenticated_owner.set("alice")
         try:
@@ -265,10 +265,10 @@ def test_ambiguous_or_unsupported_arithmetic_is_not_a_different_answer(text):
 
 
 def test_earnings_review_checks_cash_conversion_and_preserves_evidence(tmp_path):
-    from core.earnings_review import review_document_earnings
-    from core.fact_service import FactService
-    from core.fact_store import FactStore
-    from scripts.export_evidence_pack import build_pack, verify_pack
+    from quant_brain.core.earnings_review import review_document_earnings
+    from quant_brain.core.fact_service import FactService
+    from quant_brain.core.fact_store import FactStore
+    from scripts.ops.export_evidence_pack import build_pack, verify_pack
     from datetime import datetime,timezone
     d=doc();raw=json.loads(rich_data());raw["facts"]["us-gaap"]["NetCashProvidedByUsedInOperatingActivities"]["units"]["USD"][1]["val"]=15
     d["content_base64"]=base64.b64encode(json.dumps(raw).encode()).decode()
@@ -285,19 +285,19 @@ def test_earnings_review_checks_cash_conversion_and_preserves_evidence(tmp_path)
 
 @pytest.mark.parametrize("profile",["financial","unknown",""])
 def test_earnings_review_needs_an_applicable_explicit_sector(profile):
-    from core.earnings_review import review_document_earnings
+    from quant_brain.core.earnings_review import review_document_earnings
     with pytest.raises((InsufficientEvidence,ValueError)):
         review_document_earnings(doc(),profile,"2026-01-01T00:00:00Z")
 
 
 def test_earnings_review_asof_refusal_does_not_expose_future_values():
-    from core.earnings_review import review_document_earnings
-    from core.financial_facts import NotAvailableAsOf
+    from quant_brain.core.earnings_review import review_document_earnings
+    from quant_brain.core.financial_facts import NotAvailableAsOf
     with pytest.raises(NotAvailableAsOf):review_document_earnings(doc(),"non_financial","2024-01-01T00:00:00Z")
 
 
 def test_earnings_review_missing_revenue_is_partial_not_a_health_clearance():
-    from core.earnings_review import review_document_earnings
+    from quant_brain.core.earnings_review import review_document_earnings
     d=doc();raw=json.loads(rich_data());del raw["facts"]["us-gaap"]["Revenues"];d["content_base64"]=base64.b64encode(json.dumps(raw).encode()).decode()
     r=review_document_earnings(d,"non_financial","2026-01-01T00:00:00Z")
     assert r["earnings_review"]["coverage_status"]=="partial"
@@ -306,7 +306,7 @@ def test_earnings_review_missing_revenue_is_partial_not_a_health_clearance():
 
 
 def test_earnings_review_zero_profit_keeps_denominator_refusal_visible():
-    from core.earnings_review import review_document_earnings
+    from quant_brain.core.earnings_review import review_document_earnings
     d=doc();raw=json.loads(rich_data());raw["facts"]["us-gaap"]["NetIncomeLoss"]["units"]["USD"][1]["val"]=0;d["content_base64"]=base64.b64encode(json.dumps(raw).encode()).decode()
     r=review_document_earnings(d,"non_financial","2026-01-01T00:00:00Z")
     assert r["earnings_review"]["coverage_status"]=="partial"
@@ -315,11 +315,11 @@ def test_earnings_review_zero_profit_keeps_denominator_refusal_visible():
 
 
 def test_pdf_numeric_date_columns_do_not_take_repeated_title_year(monkeypatch):
-    from core.filing_service import inspect_filings
+    from quant_brain.core.filing_service import inspect_filings
     lines=["Demo Corp Consolidated    Balance    Sheet","As at 31st March 2025        As at 31st March 2025","(INR in crore)",
            "Notes".ljust(42)+"31.03.2025".center(20)+"31.03.2024".center(20),
            "Total Assets".ljust(42)+"250".center(20)+"200".center(20)]
-    monkeypatch.setattr("core.filing_parser._pdf_pages",lambda *_:[dict(page=1,text="\n".join(lines),font_currencies=[])])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages",lambda *_:[dict(page=1,text="\n".join(lines),font_currencies=[])])
     d=dict(market="IN",entity_id="IN:DEMO",entity_name="Demo Corp",content_base64=base64.b64encode(b"%PDF-demo").decode(),available_at="2025-05-01T00:00:00Z")
     r=inspect_filings([d],question="How did total assets change from FY2024 to FY2025?",as_of="2026-01-01T00:00:00Z")
     assert r["answers"][0]["status"]=="computed"

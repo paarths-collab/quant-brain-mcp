@@ -6,7 +6,7 @@ import httpx
 import pytest
 from starlette.responses import JSONResponse
 
-from core.http_security import SecureMCPMiddleware
+from quant_brain.core.http_security import SecureMCPMiddleware
 
 TOKEN = "internal-test-token-" + "a" * 32
 HEADERS = {"Authorization": "Bearer " + TOKEN}

@@ -18,14 +18,14 @@ from pathlib import Path
 
 import pytest
 
-from core.http_security import authenticated_owner
-from core.instrument_resolver import (UNAVAILABLE, InstrumentCheck, StaticInstrumentResolver,
+from quant_brain.core.http_security import authenticated_owner
+from quant_brain.core.instrument_resolver import (UNAVAILABLE, InstrumentCheck, StaticInstrumentResolver,
                                        SymbolCheckUnavailableError, UnsupportedSymbolError)
-from core.research_evaluation import evaluate_report
-from core.research_runtime import ResearchConfigurationError, ResearchRuntimeError
-from core.research_service import CONFIGURATION_ERROR, ResearchService
-from core.research_store import ResearchStore
-from core.research_workflow import ResearchReport
+from quant_brain.core.research_evaluation import evaluate_report
+from quant_brain.core.research_runtime import ResearchConfigurationError, ResearchRuntimeError
+from quant_brain.core.research_service import CONFIGURATION_ERROR, ResearchService
+from quant_brain.core.research_store import ResearchStore
+from quant_brain.core.research_workflow import ResearchReport
 from tests.research_fakes import (SECRET, Gate, RecordingStore, RuntimeFactory,
                                   offline_environment, warm_up, wilder_rsi)
 
@@ -125,7 +125,7 @@ def as_owner(owner):
 
 @pytest.fixture
 def use_service(monkeypatch):
-    from core import research_service
+    from quant_brain.core import research_service
 
     def install(service):
         monkeypatch.setattr(research_service, "get_research_service", lambda: service)
@@ -342,7 +342,7 @@ def test_valid_empty_market_data_is_reported_as_empty_not_as_a_provider_failure(
 
 
 def test_runtime_sees_different_payloads_for_failed_and_empty_providers(offline):
-    from core.indicator_registry import run_group
+    from quant_brain.core.indicator_registry import run_group
 
     offline.market.modes = {"INFY.NS": "provider_error", "RELIANCE.NS": "empty"}
     failed = run_group("momentum", "INFY.NS", ["rsi"], period="1y")
@@ -636,7 +636,7 @@ def test_other_owners_cannot_read_report_or_cancel_a_job(make_service, offline):
 
 
 def test_mcp_tools_drive_the_whole_lifecycle_for_the_authenticated_owner(make_service, offline, use_service):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
 
     service = make_service(RuntimeFactory(offline.market))
     use_service(service)
@@ -658,7 +658,7 @@ def test_mcp_tools_drive_the_whole_lifecycle_for_the_authenticated_owner(make_se
 
 
 def test_mcp_tools_without_an_authenticated_owner_return_the_authentication_error(make_service, offline, use_service):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
 
     service = make_service(RuntimeFactory(offline.market))
     use_service(service)
@@ -672,7 +672,7 @@ def test_mcp_tools_without_an_authenticated_owner_return_the_authentication_erro
 # --- admission ----------------------------------------------------------------------------------------
 
 def test_queue_limits_total_and_per_owner_reject_without_creating_a_job(make_service, offline, use_service):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
 
     gate, factory = gated_factory(offline.market)
     service = make_service(factory)
@@ -712,7 +712,7 @@ def assert_nothing_started(service, factory):
 
 
 def test_unknown_symbol_creates_no_job_and_no_runtime(make_service, offline, use_service):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
 
     factory = RuntimeFactory(offline.market)
     service = make_service(factory)
@@ -727,7 +727,7 @@ def test_unknown_symbol_creates_no_job_and_no_runtime(make_service, offline, use
 
 
 def test_unavailable_symbol_check_creates_no_job_and_no_runtime(make_service, offline, use_service):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
 
     class Down:
         def check(self, symbol):
@@ -797,7 +797,7 @@ def test_foreign_value_error_from_the_factory_is_never_surfaced(make_service, of
 ])
 def test_real_runtime_constructor_with_bad_environment_shows_only_the_static_message(make_service, offline, monkeypatch,
                                                                                       variable, bad_value, secret, expected):
-    from core.research_runtime import CodexResearchRuntime
+    from quant_brain.core.research_runtime import CodexResearchRuntime
 
     monkeypatch.setenv(variable, bad_value)
     service = make_service(CodexResearchRuntime)
@@ -923,7 +923,7 @@ def test_terminal_states_are_immutable(store, terminal):
 
 # --- the fake-report script ------------------------------------------------------------------------------
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "run_fake_research_report.py"
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/dev/run_fake_research_report.py'
 
 
 def load_script():
@@ -936,7 +936,7 @@ def load_script():
 @pytest.fixture
 def no_other_data_source(monkeypatch):
     """Fail loudly if anything but the fake provider is used: Yahoo, or a subprocess source fetch."""
-    from core import data_loader
+    from quant_brain.core import data_loader
 
     def forbidden(*args, **kwargs):
         raise AssertionError("a real data source was used")

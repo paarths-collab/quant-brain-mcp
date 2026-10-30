@@ -15,9 +15,9 @@ import pandas as pd
 import pytest
 from yfinance.exceptions import YFRateLimitError, YFTickerMissingError, YFTzMissingError
 
-from core import data_loader
-from core.indicator_registry import run_group
-from core.research_runtime import _execution_events
+from quant_brain.core import data_loader
+from quant_brain.core.indicator_registry import run_group
+from quant_brain.core.research_runtime import _execution_events
 
 OHLCV = ["Open", "High", "Low", "Close", "Volume"]
 

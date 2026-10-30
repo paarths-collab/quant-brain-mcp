@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from core.research_runtime import CodexResearchRuntime, ResearchRuntimeError, _strict_schema
+from quant_brain.core.research_runtime import CodexResearchRuntime, ResearchRuntimeError, _strict_schema
 
 
 @pytest.fixture
@@ -203,7 +203,7 @@ async def test_cleanup_error_does_not_leak_provider_payload(runtime):
 
 
 def test_execution_events_only_capture_safe_observed_metadata():
-    from core.research_runtime import _execution_events
+    from quant_brain.core.research_runtime import _execution_events
     observed = SimpleNamespace(items=[
         SimpleNamespace(root=SimpleNamespace(type="mcpToolCall", server="quant_internal", tool="get_quote", status="failed", error="private error", arguments="private args", result="private result")),
         SimpleNamespace(root=SimpleNamespace(type="webSearch", query="private query", results=["private data"])),
@@ -217,7 +217,7 @@ def test_execution_events_only_capture_safe_observed_metadata():
 
 
 def test_completed_transport_with_nested_tool_error_is_not_all_pass():
-    from core.research_runtime import _execution_events
+    from quant_brain.core.research_runtime import _execution_events
     item = SimpleNamespace(type="mcpToolCall", server="quant_internal", tool="analyze_trend",
                            status="completed", error=None,
                            result=SimpleNamespace(structured_content={"indicators": {
@@ -228,7 +228,7 @@ def test_completed_transport_with_nested_tool_error_is_not_all_pass():
 
 
 def test_completed_transport_json_text_error_is_detected():
-    from core.research_runtime import _execution_events
+    from quant_brain.core.research_runtime import _execution_events
     item = SimpleNamespace(type="mcpToolCall", server="quant_internal", tool="get_quote",
                            status="completed", error=None,
                            result=SimpleNamespace(structured_content=None,
@@ -252,7 +252,7 @@ async def test_runtime_executions_are_separate_from_model_json(runtime):
     ("QUANT_CODEX_ROLE_TIMEOUT", "nan", "nan"),
 ])
 def test_configuration_errors_are_static_and_never_echo_the_configured_value(monkeypatch, variable, bad_value, secret):
-    from core.research_runtime import ResearchConfigurationError
+    from quant_brain.core.research_runtime import ResearchConfigurationError
 
     monkeypatch.setenv(variable, bad_value)
     with pytest.raises(ResearchConfigurationError) as caught:

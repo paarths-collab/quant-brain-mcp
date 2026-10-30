@@ -10,7 +10,7 @@ import pytest
 from pypdf import PdfWriter
 from pypdf.generic import DecodedStreamObject, DictionaryObject, NameObject
 
-from core.filing_service import FilingService, inspect_filings
+from quant_brain.core.filing_service import FilingService, inspect_filings
 
 
 def statement_pdf(*, encrypted=False, lines=None):
@@ -90,8 +90,8 @@ def test_encrypted_pdf_does_not_produce_partial_facts():
 
 
 def test_issuer_prefixed_title_supports_discovery_and_layout():
-    from core.filing_parser import parse_filing
-    from core.filing_pdf_worker import statement_titles
+    from quant_brain.core.filing_parser import parse_filing
+    from quant_brain.core.filing_pdf_worker import statement_titles
     title = "Demo Corp Limited Consolidated Statement of Profit and Loss"
     assert statement_titles([title]) == ["Consolidated Statement of Profit and Loss"]
     assert statement_titles(["Infosys Limited Consolidated Interim Statement of Financial Results"])
@@ -109,7 +109,7 @@ def test_issuer_prefixed_title_supports_discovery_and_layout():
 
 def test_issuer_prefixed_interim_title_end_to_end():
     from datetime import date
-    from core.filing_parser import parse_filing
+    from quant_brain.core.filing_parser import parse_filing
     def row(label, first, second):
         return label.ljust(40) + first.center(24) + second.center(24)
     lines = ["Demo Corp Limited Consolidated Interim Statement of Financial Results", "INR in crore",
@@ -125,13 +125,13 @@ def test_issuer_prefixed_interim_title_end_to_end():
 
 
 def test_us_interim_pdf_never_falls_back_to_annual(monkeypatch):
-    from core.filing_parser import parse_filing
-    from core.financial_facts import InsufficientEvidence
+    from quant_brain.core.filing_parser import parse_filing
+    from quant_brain.core.financial_facts import InsufficientEvidence
     lines = ["Demo Corp", "Consolidated Statement of Income", "USD in million",
              "Three months ended and year ended 31 March 2025",
              "Notes".ljust(42) + "2024-25".center(20) + "2023-24".center(20),
              "Revenue".ljust(42) + "120".center(20) + "100".center(20)]
     page = {"page": 1, "text": "\n".join(lines), "font_currencies": []}
-    monkeypatch.setattr("core.filing_parser._pdf_pages", lambda *_: [page])
+    monkeypatch.setattr("quant_brain.core.filing_parser._pdf_pages", lambda *_: [page])
     with pytest.raises(InsufficientEvidence):
         parse_filing(b"%PDF-synthetic", market="US", entity_id="US:0000000001", entity_name="Demo Corp")

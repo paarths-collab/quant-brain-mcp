@@ -6,10 +6,10 @@ from decimal import Decimal
 
 import pytest
 
-from core.fact_provider import FactProviderCache, FactRequest, ProviderResult
-from core.fact_service import FactService
-from core.fact_store import FactStore
-from core.financial_facts import (
+from quant_brain.core.fact_provider import FactProviderCache, FactRequest, ProviderResult
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
+from quant_brain.core.financial_facts import (
     BasisMismatch,
     FinancialFact,
     FxRequired,
@@ -20,9 +20,9 @@ from core.financial_facts import (
     ProviderUnavailable,
     SourceSnapshot,
 )
-from core.research_evaluation import evaluate_report
-from core.research_store import ResearchStore
-from core.research_workflow import Claim, Evidence, Findings, ResearchReport
+from quant_brain.core.research_evaluation import evaluate_report
+from quant_brain.core.research_store import ResearchStore
+from quant_brain.core.research_workflow import Claim, Evidence, Findings, ResearchReport
 
 UTC = timezone.utc
 FY25 = (date(2024, 4, 1), date(2025, 3, 31))
@@ -496,7 +496,7 @@ def test_run_evidence_ignores_a_stored_report_unless_job_is_completed(service, r
 # -- run record and claim states in run evidence --------------------------------------------
 
 def test_run_evidence_exposes_run_record_fields_for_completed_job(service, research_store):
-    from core.research_workflow import ClaimState
+    from quant_brain.core.research_workflow import ClaimState
     report = research_report()
     report = report.model_copy(update={
         "as_of": report.created_at,

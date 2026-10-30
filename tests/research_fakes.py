@@ -3,9 +3,9 @@
 Nothing here calls a real model, Yahoo or the network: every data-fetch function the quant path
 calls is monkeypatched, and NetworkGuard additionally catches Python-socket attempts (it cannot see
 libcurl, which yfinance uses, so the monkeypatching is the real protection). Market data is seeded
-synthetic OHLC served in place of ``core.data_loader.fetch_stock_data`` (the only
+synthetic OHLC served in place of ``quant_brain.core.data_loader.fetch_stock_data`` (the only
 function the internal quant tools reach Yahoo through). The scripted model's quant
-role performs a REAL calculation (RSI via ``core.indicator_registry.run_group``, the
+role performs a REAL calculation (RSI via ``quant_brain.core.indicator_registry.run_group``, the
 code behind ``analyze_momentum``) over that data and cites it as tool evidence.
 """
 from __future__ import annotations
@@ -24,8 +24,8 @@ from urllib.parse import urlsplit
 import numpy as np
 import pandas as pd
 
-from core import data_loader, research_evidence
-from core.research_store import ResearchStore
+from quant_brain.core import data_loader, research_evidence
+from quant_brain.core.research_store import ResearchStore
 
 FAKE_RETRIEVED_AT = "2026-06-30T10:30:00+00:00"
 FAKE_DATA_END = "2026-06-30"
@@ -169,8 +169,8 @@ def offline_environment(market=None, sources=None):
     """Install synthetic market data and fake retrieval, with a Python-socket guard as a backstop."""
     market = market or FakeMarketData()
     sources = sources or FakeSourceFetcher()
-    with NetworkGuard() as guard, \
-            mock.patch.object(data_loader, "fetch_stock_data", market.fetch_stock_data), \
+    with NetworkGuard() as guard,\
+            mock.patch.object(data_loader, "fetch_stock_data", market.fetch_stock_data),\
             mock.patch.object(research_evidence, "bounded_fetch_source", sources.fetch):
         yield OfflineEnvironment(market, sources, guard)
 
@@ -326,8 +326,8 @@ class ScriptedRuntime:
 
     def _quant(self, tickers):
         """REAL RSI via the repo's indicator code over FakeMarketData; cited as tool evidence."""
-        from core.indicator_registry import run_group
-        from core.research_runtime import _classified_error_type, _payload_error_types, _payload_has_error
+        from quant_brain.core.indicator_registry import run_group
+        from quant_brain.core.research_runtime import _classified_error_type, _payload_error_types, _payload_has_error
 
         evidence, claims, warnings, events = [], [], [], []
         for ticker in tickers:
@@ -365,7 +365,7 @@ class ScriptedRuntime:
                 claims.append({
                     "id": cid, "kind": "calculation", "evidence_ids": [eid],
                     "text": f"{ticker} 14-day RSI is {value:.2f} on {stamp[:10]} (synthetic data)",
-                    "method": "Wilder RSI(14) on 1y adjusted daily closes via core.indicator_registry.run_group"
+                    "method": "Wilder RSI(14) on 1y adjusted daily closes via quant_brain.core.indicator_registry.run_group"
                               "('momentum', ['rsi']), the code behind analyze_momentum",
                     "assumptions": ["Synthetic seeded prices stand in for market data"],
                 })
@@ -443,6 +443,6 @@ def warm_up():
     """Import the slow dependencies (pandas-ta, LangGraph) before any job timer starts."""
     import importlib
 
-    for name in ("pandas_ta", "tools.indicators.momentum.rsi", "core.indicator_metadata", "core.indicator_registry",
-                 "core.research_graph", "core.research_workflow", "utils.serializer"):
+    for name in ("pandas_ta", "quant_brain.tools.indicators.momentum.rsi", "quant_brain.core.indicator_metadata", "quant_brain.core.indicator_registry",
+                 "quant_brain.core.research_graph", "quant_brain.core.research_workflow", "quant_brain.utils.serializer"):
         importlib.import_module(name)

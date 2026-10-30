@@ -12,9 +12,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from main import _compute_portfolio_intelligence, _infer_benchmark_ticker
-from tools.intelligence.alpha_engine import calculate_alpha_metrics
-from tools.intelligence.engine import get_quant_analysis
+from quant_brain.mcp.legacy import _compute_portfolio_intelligence, _infer_benchmark_ticker
+from quant_brain.tools.intelligence.alpha_engine import calculate_alpha_metrics
+from quant_brain.tools.intelligence.engine import get_quant_analysis
 
 
 def _ohlc(seed, periods=300, vol=0.010, flat=False):
@@ -32,8 +32,8 @@ def _benchmarks(by_name):
     def fn(ticker, **kwargs):
         return by_name[ticker], None
 
-    with patch("tools.intelligence.engine.fetch_data", side_effect=fn), patch(
-        "tools.intelligence.alpha_engine.fetch_data", side_effect=fn
+    with patch("quant_brain.tools.intelligence.engine.fetch_data", side_effect=fn), patch(
+        "quant_brain.tools.intelligence.alpha_engine.fetch_data", side_effect=fn
     ):
         yield
 
@@ -96,7 +96,7 @@ def test_only_flat_benchmark_tickers_gives_no_blend():
 
 
 def _run_pipeline(quant_fn, alpha_fn):
-    from tools.strategies import sector_pipeline as sp
+    from quant_brain.tools.strategies import sector_pipeline as sp
 
     intel = {"sector_analytics": [{"sector": "Tech"}], "best_sector": "Tech", "data_trace": []}
     with patch.object(sp, "analyze_sector_intelligence", return_value=intel), patch.object(

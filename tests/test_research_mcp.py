@@ -1,11 +1,11 @@
 import asyncio
 
-from core.http_security import authenticated_owner
+from quant_brain.core.http_security import authenticated_owner
 
 
 def test_internal_surface_excludes_research_and_mutations():
-    from internal_app import internal_mcp
-    from core.research_tools import ALLOWED_TOOLS
+    from quant_brain.mcp.internal import internal_mcp
+    from quant_brain.core.research_tools import ALLOWED_TOOLS
     tools = asyncio.run(internal_mcp.list_tools())
     names = {t.name for t in tools}
     assert all(t.annotations.readOnlyHint is True for t in tools)
@@ -16,14 +16,14 @@ def test_internal_surface_excludes_research_and_mutations():
 
 
 def test_research_requires_authenticated_owner():
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     assert 'error' in server.start_research('Analyze', ['TCS.NS'])
     assert 'error' in server.get_research_report('not-a-job')
 
 
 def test_mcp_research_passes_trusted_identity(monkeypatch):
-    import fastmcp_server as server
-    from core import research_service
+    import quant_brain.mcp.server as server
+    from quant_brain.core import research_service
     captured = {}
     class Service:
         def start(self, owner, **kwargs):
@@ -42,7 +42,7 @@ def test_mcp_research_passes_trusted_identity(monkeypatch):
 
 
 def test_research_not_enabled_by_default(monkeypatch):
-    from core.research_service import get_research_service
+    from quant_brain.core.research_service import get_research_service
     import pytest
     monkeypatch.delenv('QUANT_RESEARCH_ENABLED', raising=False)
     with pytest.raises(ValueError, match='disabled'):
@@ -50,16 +50,16 @@ def test_research_not_enabled_by_default(monkeypatch):
 
 
 def _unknown_symbol_service(tmp_path, resolver):
-    from core.research_service import ResearchService
-    from core.research_store import ResearchStore
+    from quant_brain.core.research_service import ResearchService
+    from quant_brain.core.research_store import ResearchStore
     built = []
     return ResearchService(ResearchStore(tmp_path / 'jobs.sqlite3'), lambda: built.append(1), instrument_resolver=resolver), built
 
 
 def test_mcp_start_research_reports_unsupported_symbol_code(tmp_path, monkeypatch):
-    import fastmcp_server as server
-    from core import research_service
-    from core.instrument_resolver import StaticInstrumentResolver
+    import quant_brain.mcp.server as server
+    from quant_brain.core import research_service
+    from quant_brain.core.instrument_resolver import StaticInstrumentResolver
     service, built = _unknown_symbol_service(tmp_path, StaticInstrumentResolver(['TCS']))
     monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
     token = authenticated_owner.set('test-owner')
@@ -76,9 +76,9 @@ def test_mcp_start_research_reports_unsupported_symbol_code(tmp_path, monkeypatc
 
 
 def test_mcp_start_research_reports_unavailable_check_code(tmp_path, monkeypatch):
-    import fastmcp_server as server
-    from core import research_service
-    from core.instrument_resolver import UNAVAILABLE, InstrumentCheck
+    import quant_brain.mcp.server as server
+    from quant_brain.core import research_service
+    from quant_brain.core.instrument_resolver import UNAVAILABLE, InstrumentCheck
     class Down:
         def check(self, symbol):
             return InstrumentCheck(symbol, UNAVAILABLE)
@@ -95,7 +95,7 @@ def test_mcp_start_research_reports_unavailable_check_code(tmp_path, monkeypatch
 
 
 def test_other_validation_errors_have_no_code(monkeypatch):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     token = authenticated_owner.set('test-owner')
     try:
         result = server._research_call('start', question='x', tickers=[], depth='quick')

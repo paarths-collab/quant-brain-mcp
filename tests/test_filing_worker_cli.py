@@ -1,6 +1,6 @@
 """A scheduler must not mistake degraded source coverage for a healthy check."""
 import pytest
-from scripts import monitor_filings
+from quant_brain.cli import filing_worker as monitor_filings
 
 
 @pytest.mark.parametrize('status,code',[('checked',0),('failed',1),('degraded',1),('lease_lost',1)])

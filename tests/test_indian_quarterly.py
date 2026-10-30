@@ -2,8 +2,8 @@
 from datetime import date
 from decimal import Decimal
 import pytest
-from core.filing_parser import parse_filing
-from core.financial_facts import InsufficientEvidence
+from quant_brain.core.filing_parser import parse_filing
+from quant_brain.core.financial_facts import InsufficientEvidence
 
 
 def page(*, group="Three months ended", basis="Consolidated", units="INR in crore", split=False):
@@ -22,7 +22,7 @@ def page(*, group="Three months ended", basis="Consolidated", units="INR in cror
 
 
 def parse(monkeypatch,p):
-    monkeypatch.setattr('core.filing_parser._pdf_pages', lambda *_: [p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages', lambda *_: [p])
     return parse_filing(b'%PDF-synthetic',market='IN',entity_id='IN:DEMO',entity_name='Demo Corp')
 
 @pytest.mark.parametrize('split',[False,True])
@@ -47,7 +47,7 @@ def test_identity_must_match(monkeypatch):
 
 
 def test_worker_accepts_only_explicit_financial_results_title():
-    from core.filing_pdf_worker import statement_titles
+    from quant_brain.core.filing_pdf_worker import statement_titles
     assert statement_titles(['Audited Consolidated Interim Statement of Financial Results'])
     assert not statement_titles(['Audited Consolidated Interim Segment Information'])
 
@@ -60,7 +60,7 @@ def test_quarter_heading_is_not_treated_as_annual(monkeypatch):
 
 def test_operator_currency_hint_is_explicit_and_source_bound(monkeypatch):
     p = page(units='crore')
-    monkeypatch.setattr('core.filing_parser._pdf_pages', lambda *_: [p])
+    monkeypatch.setattr('quant_brain.core.filing_parser._pdf_pages', lambda *_: [p])
     kwargs = dict(market='IN', entity_id='IN:DEMO', entity_name='Demo Corp')
     with pytest.raises(InsufficientEvidence):
         parse_filing(b'%PDF-synthetic', **kwargs)

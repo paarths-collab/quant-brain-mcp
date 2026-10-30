@@ -9,8 +9,8 @@ from decimal import Decimal
 import pytest
 from pydantic import ValidationError
 
-from core.fact_engine import APPROVED_OPERATIONS, calculate, compare_periods, fact_coverage, normalize
-from core.financial_facts import (
+from quant_brain.core.fact_engine import APPROVED_OPERATIONS, calculate, compare_periods, fact_coverage, normalize
+from quant_brain.core.financial_facts import (
     ERROR_CODES,
     BasisMismatch,
     Calculation,
@@ -635,7 +635,7 @@ def test_period_warnings_for_unspecified_convention_and_non_adjacent_periods():
 
 @pytest.mark.parametrize("cls", ["ProviderRateLimited", "ProviderAuthFailed", "ProviderUnavailable"])
 def test_provider_errors_carry_details_and_serialize(cls):
-    import core.financial_facts as ff
+    import quant_brain.core.financial_facts as ff
 
     exc = getattr(ff, cls)(
         "provider said no",
@@ -647,7 +647,7 @@ def test_provider_errors_carry_details_and_serialize(cls):
 
 
 def test_decimal_exceptions_surface_as_insufficient_evidence(monkeypatch):
-    import core.fact_engine as fe
+    import quant_brain.core.fact_engine as fe
     from decimal import Overflow
 
     def boom(*args, **kwargs):

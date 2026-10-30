@@ -3,8 +3,8 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 import pytest
-from main import run_generate_optimized_verdict
-from tools.backtesting.portfolio_bt import split_validation_history
+from quant_brain.mcp.legacy import run_generate_optimized_verdict
+from quant_brain.tools.backtesting.portfolio_bt import split_validation_history
 
 
 def prices(n=300):
@@ -41,10 +41,10 @@ def test_optimizer_cannot_see_holdout_and_backtest_cannot_see_training():
         def backtest(data, weights):
             seen_holdouts.append(data.copy())
             return {'portfolio_sharpe': 1.0, 'portfolio_total_return': '1%', 'portfolio_drawdown': '2%'}
-        with patch('core.data_loader.resolve_ticker', side_effect=resolve), \
-             patch('tools.optimization.mean_variance.run_mvo_basic', side_effect=optimize), \
-             patch('tools.backtesting.portfolio_bt.backtest_optimized_portfolio', side_effect=backtest), \
-             patch('main._compute_portfolio_intelligence', return_value=([], None)):
+        with patch('quant_brain.core.data_loader.resolve_ticker', side_effect=resolve),\
+             patch('quant_brain.tools.optimization.mean_variance.run_mvo_basic', side_effect=optimize),\
+             patch('quant_brain.tools.backtesting.portfolio_bt.backtest_optimized_portfolio', side_effect=backtest),\
+             patch('quant_brain.mcp.legacy._compute_portfolio_intelligence', return_value=([], None)):
             result = run_generate_optimized_verdict(['A', 'B'], 10000)
         assert 'error' not in result
         assert result['validation']['training_observations'] == 210
@@ -67,9 +67,9 @@ def test_negative_holdout_overrides_positive_full_history_alpha():
                'dominant_regime': 'TRENDING'}
     entries = [{'ticker': 'A', 'weight': 1.0, 'benchmark': '^GSPC',
                 'quant_analysis': {}, 'alpha_analysis': {}}]
-    with patch('core.data_loader.resolve_ticker', side_effect=resolve), \
-         patch('tools.optimization.mean_variance.run_mvo_basic', return_value={'weights': {'A': 1.0}}), \
-         patch('main._compute_portfolio_intelligence', return_value=(entries, blended)):
+    with patch('quant_brain.core.data_loader.resolve_ticker', side_effect=resolve),\
+         patch('quant_brain.tools.optimization.mean_variance.run_mvo_basic', return_value={'weights': {'A': 1.0}}),\
+         patch('quant_brain.mcp.legacy._compute_portfolio_intelligence', return_value=(entries, blended)):
         result = run_generate_optimized_verdict(['A'], 10000)
     assert 'error' not in result
     assert result['backtest_metrics']['portfolio_sharpe'] < 0
@@ -83,8 +83,8 @@ def test_all_real_optimizers_complete_holdout(method):
     frame = prices(500)
     def resolve(ticker, **kwargs):
         return pd.DataFrame({'Close': frame[ticker]}), None, ticker
-    with patch('core.data_loader.resolve_ticker', side_effect=resolve), \
-         patch('main._compute_portfolio_intelligence', return_value=([], None)):
+    with patch('quant_brain.core.data_loader.resolve_ticker', side_effect=resolve),\
+         patch('quant_brain.mcp.legacy._compute_portfolio_intelligence', return_value=([], None)):
         result = run_generate_optimized_verdict(['A', 'B'], 10000, method)
     assert 'error' not in result, result
     assert result['validation']['training_observations'] == 350

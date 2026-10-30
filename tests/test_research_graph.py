@@ -3,8 +3,8 @@ import asyncio
 
 import pytest
 
-from core.research_graph import build_research_graph, run_role_graph
-from core.research_workflow import Findings
+from quant_brain.core.research_graph import build_research_graph, run_role_graph
+from quant_brain.core.research_workflow import Findings
 
 
 @pytest.mark.parametrize("depth,limit,total", [("quick", 0, 4), ("standard", 1, 8), ("deep", 2, 10)])

@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 
-from core.research_workflow import run_research
+from quant_brain.core.research_workflow import run_research
 
 EVIDENCE = {"id": "company_e1", "url": "https://example.com/results", "title": "Results", "retrieved_at": "2026-01-01T10:00:00Z", "source_type": "company", "excerpt": "Revenue increased"}
 CLAIM = {"id": "company_c1", "text": "Revenue increased", "evidence_ids": ["company_e1"], "kind": "fact"}
@@ -172,7 +172,7 @@ def test_analyst_self_checks_do_not_replace_auditor():
 
 
 def test_allowlisted_tool_evidence_is_preserved_without_fake_web_url():
-    from core.research_workflow import Evidence
+    from quant_brain.core.research_workflow import Evidence
     tool_uri = "urn:tool:quant_internal:get_quote"
     evidence = Evidence.model_validate({**EVIDENCE, "url": tool_uri, "source_type": "market_data"})
     assert evidence.model_dump(mode="json")["url"] == tool_uri
@@ -186,7 +186,7 @@ def test_allowlisted_tool_evidence_is_preserved_without_fake_web_url():
     "javascript:alert(1)",
 ])
 def test_tool_evidence_rejects_unknown_tools_and_unsafe_urls(url):
-    from core.research_workflow import Evidence
+    from quant_brain.core.research_workflow import Evidence
     with pytest.raises(ValueError):
         Evidence.model_validate({**EVIDENCE, "url": url})
 
@@ -238,7 +238,7 @@ def test_failed_runtime_call_caps_quality_and_discloses_partial_execution():
 
 
 def test_retrieval_failures_reach_auditor_and_cap_report(monkeypatch):
-    import core.research_workflow as workflow
+    import quant_brain.core.research_workflow as workflow
     async def retrieve(evidence, cache):
         return {"company_e1": {"status": "failed", "reason": "Source HTTP 403"}}
     monkeypatch.setattr(workflow, "retrieve_sources", retrieve)
@@ -283,7 +283,7 @@ class _DatedHighConfidence(FakeRuntime):
 
 
 def test_cited_web_source_without_retrieval_record_prevents_high_confidence(monkeypatch):
-    import core.research_workflow as workflow
+    import quant_brain.core.research_workflow as workflow
     async def retrieve(evidence, cache):
         return {e.id: {"status": "retrieved"} for e in evidence if e.source_type == "company"}
     monkeypatch.setattr(workflow, "retrieve_sources", retrieve)
@@ -305,7 +305,7 @@ def test_cited_web_source_without_retrieval_record_prevents_high_confidence(monk
 
 
 def test_cited_tool_urn_without_retrieval_record_does_not_prevent_high_confidence(monkeypatch):
-    import core.research_workflow as workflow
+    import quant_brain.core.research_workflow as workflow
     async def retrieve(evidence, cache):
         return {e.id: {"status": "retrieved"} for e in evidence if e.source_type == "company"}
     monkeypatch.setattr(workflow, "retrieve_sources", retrieve)
@@ -330,7 +330,7 @@ def test_cited_tool_urn_without_retrieval_record_does_not_prevent_high_confidenc
 
 @pytest.mark.parametrize("limitation", ["correction", "tool_failure", "audit_confidence", "audit_outcome", "missing_source"])
 def test_downgraded_summary_does_not_repeat_superseded_model_conclusion(monkeypatch, limitation):
-    import core.research_workflow as workflow
+    import quant_brain.core.research_workflow as workflow
     raw_summary = "SUPPORTED WITH HIGH CONFIDENCE: an unqualified bullish conclusion."
     async def retrieve(evidence, cache):
         status = "not_attempted" if limitation == "missing_source" else "retrieved"
@@ -372,7 +372,7 @@ def test_downgraded_summary_does_not_repeat_superseded_model_conclusion(monkeypa
 # -- ResearchRun metadata and per-claim states -----------------------------------------------
 
 def _patch_retrieval(monkeypatch, records):
-    import core.research_workflow as workflow
+    import quant_brain.core.research_workflow as workflow
 
     async def retrieve(evidence, cache):
         return dict(records)
@@ -458,7 +458,7 @@ def test_claim_state_tool_evidence_and_not_attempted(monkeypatch):
 
 
 def test_claim_states_never_mark_unverified_claim_verified(monkeypatch):
-    from core.research_workflow import ClaimState
+    from quant_brain.core.research_workflow import ClaimState
     _patch_retrieval(monkeypatch, {})
     report = asyncio.run(run_research("Investigate", runtime=FakeRuntime()))
     payload = report.model_dump(mode="json")
@@ -472,7 +472,7 @@ def test_claim_states_never_mark_unverified_claim_verified(monkeypatch):
 
 
 def test_run_metadata_records_only_server_known_facts(monkeypatch):
-    from core.research_tools import ALLOWED_TOOLS
+    from quant_brain.core.research_tools import ALLOWED_TOOLS
     _patch_retrieval(monkeypatch, {})
     runtime = FakeRuntime()
     report = asyncio.run(run_research("Investigate", runtime=runtime, depth="quick"))
@@ -495,7 +495,7 @@ def test_run_metadata_reports_model_a_runtime_exposes():
 
 
 def test_report_stored_before_run_record_fields_still_parses(monkeypatch):
-    from core.research_workflow import ResearchReport
+    from quant_brain.core.research_workflow import ResearchReport
     _patch_retrieval(monkeypatch, {})
     payload = asyncio.run(run_research("Investigate", runtime=FakeRuntime())).model_dump(mode="json")
     for key in ("as_of", "run_metadata", "claim_states"):
@@ -511,8 +511,8 @@ def test_report_stored_before_run_record_fields_still_parses(monkeypatch):
 
 
 def test_model_facing_schema_has_no_server_computed_fields():
-    from core.research_runtime import _strict_schema
-    from core.research_workflow import ROLES, schema_for_role
+    from quant_brain.core.research_runtime import _strict_schema
+    from quant_brain.core.research_workflow import ROLES, schema_for_role
     server_fields = {"as_of", "run_metadata", "claim_states", "state", "reasons", "evidence_retrieval"}
     for role in ROLES:
         schema = schema_for_role(role)
@@ -591,7 +591,7 @@ def _report_payload(monkeypatch):
 
 
 def test_validator_rejects_verified_state_with_failed_retrieval(monkeypatch):
-    from core.research_workflow import ResearchReport
+    from quant_brain.core.research_workflow import ResearchReport
     payload = _report_payload(monkeypatch)
     payload["claim_states"]["company_c1"]["evidence_retrieval"] = {"company_e1": "failed"}
     with pytest.raises(ValueError, match="failed evidence retrieval"):
@@ -599,7 +599,7 @@ def test_validator_rejects_verified_state_with_failed_retrieval(monkeypatch):
 
 
 def test_validator_rejects_retrieval_keys_the_claim_does_not_cite(monkeypatch):
-    from core.research_workflow import ResearchReport
+    from quant_brain.core.research_workflow import ResearchReport
     payload = _report_payload(monkeypatch)
     payload["claim_states"]["company_c1"]["evidence_retrieval"] = {"company_e1": "retrieved", "other": "retrieved"}
     with pytest.raises(ValueError, match="does not cite"):
@@ -607,7 +607,7 @@ def test_validator_rejects_retrieval_keys_the_claim_does_not_cite(monkeypatch):
 
 
 def test_validator_requires_claim_states_to_cover_every_claim_when_present(monkeypatch):
-    from core.research_workflow import ResearchReport
+    from quant_brain.core.research_workflow import ResearchReport
     payload = _report_payload(monkeypatch)
     extra = {**CLAIM, "id": "company_c9"}
     payload["claims"].append(extra)
@@ -618,7 +618,7 @@ def test_validator_requires_claim_states_to_cover_every_claim_when_present(monke
 
 
 def test_validator_allows_as_of_before_created_at(monkeypatch):
-    from core.research_workflow import ResearchReport
+    from quant_brain.core.research_workflow import ResearchReport
     payload = _report_payload(monkeypatch)
     payload["as_of"] = "2020-01-01T00:00:00+00:00"
     assert ResearchReport.model_validate(payload).as_of.year == 2020
@@ -628,7 +628,7 @@ def test_validator_allows_as_of_before_created_at(monkeypatch):
     ("gpt-5.1-codex:high", "gpt-5.1-codex:high"), ("org/model@v1+x_2", "org/model@v1+x_2"), ("model;rm", None), ("has space", None),
     ("line\nbreak", None), ("x" * 100, "x" * 100), ("x" * 101, None), ("", None), (7, None), (None, None)])
 def test_runtime_model_name_is_capped_and_restricted(model, expected):
-    from core.research_workflow import _runtime_info
+    from quant_brain.core.research_workflow import _runtime_info
 
     class ScriptedRuntime:
         pass
@@ -638,8 +638,8 @@ def test_runtime_model_name_is_capped_and_restricted(model, expected):
 
 
 def test_real_codex_runtime_maps_to_codex_kind_and_model(monkeypatch, tmp_path):
-    from core.research_runtime import CodexResearchRuntime
-    from core.research_workflow import _runtime_info
+    from quant_brain.core.research_runtime import CodexResearchRuntime
+    from quant_brain.core.research_workflow import _runtime_info
     monkeypatch.setenv("QUANT_CODEX_HOME", str(tmp_path / "codex"))
     monkeypatch.setenv("QUANT_INTERNAL_TOKEN", "test-only-placeholder")
     monkeypatch.setenv("QUANT_CODEX_MODEL", "gpt-test-1")

@@ -1,0 +1,13 @@
+include README.md LICENSE pyproject.toml
+recursive-include src/quant_brain *.py *.md
+prune tests
+prune scripts
+prune docs
+prune examples
+prune config
+prune deploy
+prune legal
+prune .agents
+prune .quant-brain
+prune web
+global-exclude __pycache__ *.py[cod] .DS_Store

@@ -4,7 +4,7 @@ import time
 
 import pytest
 
-from core.instrument_resolver import (UNAVAILABLE, UNKNOWN, VALID, InstrumentCheck, StaticInstrumentResolver, YahooNseResolver,
+from quant_brain.core.instrument_resolver import (UNAVAILABLE, UNKNOWN, VALID, InstrumentCheck, StaticInstrumentResolver, YahooNseResolver,
                                       SymbolCheckUnavailableError, UnsupportedSymbolError, verify_symbols)
 
 
@@ -181,8 +181,8 @@ NSE_META = {"exchangeName": "NSI", "longName": "Tata Consultancy Services Limite
 @pytest.fixture
 def probe(monkeypatch):
     """Drive the default probe with canned Yahoo chart replies (no network)."""
-    from core import data_loader
-    from core.instrument_resolver import _yahoo_probe
+    from quant_brain.core import data_loader
+    from quant_brain.core.instrument_resolver import _yahoo_probe
 
     class FakeData:
         reply = None
@@ -249,7 +249,7 @@ def test_probe_rate_limit_propagates(probe):
 
 def test_resolver_maps_probe_outcomes_end_to_end(monkeypatch):
     replies = iter([chart([{"meta": NSE_META}]), chart(error={"code": "Not Found"}), chart(error={"code": "Unauthorized"})])
-    from core import data_loader
+    from quant_brain.core import data_loader
 
     class Data:
         def get(self, url, params, timeout):

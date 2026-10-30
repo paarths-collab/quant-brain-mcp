@@ -15,10 +15,10 @@ from pathlib import Path
 
 import pytest
 
-from core.filing_service import FilingService
-from core.fact_service import FactService
-from core.fact_store import FactStore
-from scripts.export_evidence_pack import build_pack, verify_pack
+from quant_brain.core.filing_service import FilingService
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
+from scripts.ops.export_evidence_pack import build_pack, verify_pack
 
 INPUTS=os.environ.get("QUANT_REAL_FILINGS_DIR")
 pytestmark=pytest.mark.skipif(not INPUTS,reason="set QUANT_REAL_FILINGS_DIR to run real official-document checks")
@@ -100,7 +100,7 @@ def test_real_standalone_consolidated_and_historical_refusals(tmp_path):
     ("US","diluted_eps",("6.13","6.08"),None),
 ])
 def test_real_document_plus_question_all_metric_pairs(country,metric,values,page):
-    from core.filing_service import inspect_filings
+    from quant_brain.core.filing_service import inspect_filings
     d=doc(country)
     if page:d["pages"]=[page]
     years="FY2024 to FY2025" if country=="IN" else "FY2023 to FY2024"
@@ -118,7 +118,7 @@ def test_real_document_plus_question_all_metric_pairs(country,metric,values,page
 
 
 def test_real_full_annual_report_extracts_statements_within_bounded_worker():
-    from core.filing_service import inspect_filings
+    from quant_brain.core.filing_service import inspect_filings
     d=doc("IN");d.pop("pages",None)
     r=inspect_filings([d],question="How did revenue change from FY2024 to FY2025?",as_of="2026-01-01T00:00:00Z")
     assert r["answers"][0]["status"]=="computed",r["answers"]

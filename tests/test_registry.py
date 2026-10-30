@@ -1,6 +1,6 @@
 """Tests for the allowlist-backed legacy registry (stdio path)."""
 
-from core.registry import register_all_tools
+from quant_brain.core.registry import register_all_tools
 
 
 def test_registry_exposes_exactly_38_tools():

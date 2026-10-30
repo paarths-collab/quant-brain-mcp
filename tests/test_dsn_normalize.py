@@ -1,6 +1,6 @@
 """Tests for DSN normalization (handles unencoded special chars in passwords)."""
 
-from core.telemetry import _normalize_dsn
+from quant_brain.core.telemetry import _normalize_dsn
 
 
 def test_unencoded_at_in_password_is_encoded():

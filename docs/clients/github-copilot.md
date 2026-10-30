@@ -2,7 +2,7 @@
 
 First install the Python dependencies and generate the private research
 configuration using the [MCP client guide](mcp-clients.md). Quant Brain's canonical
-stdio entry point is `mcp_stdio.py`; the model-independent core needs no model SDK.
+stdio entry point is `python -m quant_brain.mcp.stdio`; the model-independent core needs no model SDK.
 
 ## Connect the local server
 
@@ -10,7 +10,7 @@ In VS Code, run **MCP: Add Server** from the Command Palette and choose
 **Command (stdio)**. Supply your own absolute Python and project paths:
 
 ```text
-/path/to/quant-brain-mcp/.venv/bin/python /path/to/quant-brain-mcp/mcp_stdio.py --config-directory /path/to/quant-brain-mcp/.quant-brain
+/path/to/quant-brain-mcp/.venv/bin/python -m quant_brain.mcp.stdio --config-directory /path/to/quant-brain-mcp/.quant-brain
 ```
 
 On Windows, use the virtual environment's `Scripts/python.exe`. Quote paths that
@@ -31,6 +31,6 @@ Start the configured server using the client controls. Ask Copilot:
 > Use the Quant Brain MCP tools to list the companies in my saved research workspace. Report missing coverage without adding companies or fetching reports.
 
 Inspect the tool call and its returned result. For company dashboards, use the
-[dashboard request guide](../claude-dashboard.md); the same data tools support
+[dashboard request guide](../product/claude-dashboard.md); the same data tools support
 compatible clients regardless of the chosen model. A successful protocol check
 does not establish live provider availability.

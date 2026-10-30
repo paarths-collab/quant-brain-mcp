@@ -8,12 +8,12 @@ from pathlib import Path
 
 import pytest
 
-from core.fact_service import FactService
-from core.fact_store import FactStore
-from core.research_store import ResearchStore
+from quant_brain.core.fact_service import FactService
+from quant_brain.core.fact_store import FactStore
+from quant_brain.core.research_store import ResearchStore
 from tests.test_fact_service import fact, new_job, research_report, snapshot
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "export_evidence_pack.py"
+SCRIPT = Path(__file__).resolve().parents[1] / 'scripts/ops/export_evidence_pack.py'
 
 
 def load_script():

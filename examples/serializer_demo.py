@@ -14,7 +14,7 @@ import json
 import numpy as np
 import pandas as pd
 
-from utils.serializer import serialize_output
+from quant_brain.utils.serializer import serialize_output
 
 
 def main() -> None:

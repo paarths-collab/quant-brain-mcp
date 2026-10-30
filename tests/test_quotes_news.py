@@ -13,8 +13,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from tools.trading.quotes import get_quotes
-from tools.trading.news import get_ticker_news
+from quant_brain.tools.trading.quotes import get_quotes
+from quant_brain.tools.trading.news import get_ticker_news
 
 
 class _FakeFastInfo:

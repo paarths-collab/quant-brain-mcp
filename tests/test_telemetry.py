@@ -7,8 +7,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from core import telemetry
-from core.telemetry import Event, derive_session_id, instrument
+from quant_brain.core import telemetry
+from quant_brain.core.telemetry import Event, derive_session_id, instrument
 
 
 @pytest.fixture(autouse=True)

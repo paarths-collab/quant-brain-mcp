@@ -1,7 +1,7 @@
 import pytest
-from core.filing_parser import parse_filing
-from core.financial_facts import InsufficientEvidence
-from core.filing_discovery import FilingDiscovery
+from quant_brain.core.filing_parser import parse_filing
+from quant_brain.core.financial_facts import InsufficientEvidence
+from quant_brain.core.filing_discovery import FilingDiscovery
 
 FEED = 'https://nsearchives.nseindia.com/content/RSS/Financial_Results.xml'
 
@@ -38,7 +38,7 @@ def test_nse_feed_description_and_explicit_timezone(tmp_path,monkeypatch):
     service=FilingDiscovery(tmp_path/'db')
     service.configure('a','IN:DEMO','Demo Industries Limited','IN',FEED,feed_timezone='Asia/Kolkata')
     body=b'<rss><channel><item><title>Demo Industries Limited</title><link>https://archives.nseindia.com/corporate/xbrl/report.xml</link><description>RELATING TO:Annual</description><pubDate>24-Aug-2026 17:39:16</pubDate></item></channel></rss>'
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result',lambda *a,**kw:(body,FEED))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result',lambda *a,**kw:(body,FEED))
     c=service.discover('a','IN:DEMO')['candidates'][0]
     assert c['published_at']=='2026-08-24T12:09:16+00:00'
     assert c['publication_proof']['feed_timezone']=='Asia/Kolkata'
@@ -62,7 +62,7 @@ def test_integrated_feed_description_financials(tmp_path,monkeypatch):
     service=FilingDiscovery(tmp_path/'db')
     service.configure('a','IN:DEMO','Demo Industries Limited','IN',FEED,feed_timezone='Asia/Kolkata')
     body=b'<rss><channel><item><title>Demo Industries Limited</title><link>https://nsearchives.nseindia.com/corporate/xbrl/report.xml</link><description>Integrated Filing- Financials|Original|</description><pubDate>24-Aug-2026 17:39:16</pubDate></item></channel></rss>'
-    monkeypatch.setattr('core.filing_discovery.fetch_filing_result',lambda *a,**kw:(body,FEED))
+    monkeypatch.setattr('quant_brain.core.filing_discovery.fetch_filing_result',lambda *a,**kw:(body,FEED))
     out=service.discover('a','IN:DEMO')
     assert len(out['candidates'])==1 and out['candidates'][0]['published_at']=='2026-08-24T12:09:16+00:00'
 

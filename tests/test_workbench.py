@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from core.workbench import (
+from quant_brain.core.workbench import (
     DEMO_SOURCE, add_indicators, demo_prices, list_runs, load_run,
     read_prices_csv, run_backtest, save_run, validate_prices,
 )

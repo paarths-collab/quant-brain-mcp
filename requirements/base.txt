@@ -1,0 +1,2 @@
+# Canonical reproducible runtime installation (Python 3.12).
+-r base.lock

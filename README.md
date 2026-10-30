@@ -18,9 +18,13 @@ Availability depends on the configured data sources and supported document forma
 Data can be delayed, incomplete, or unavailable. Historical results and model-written
 research do not establish future performance. Quant Brain does not execute trades.
 
-## Access
+## Release status
 
-This is a private project. Repository access is restricted to authorized
-collaborators. Public-facing material should describe product capabilities only;
-source code, architecture, internal workflows, deployment configuration, and
-implementation documentation must remain private.
+This repository remains private while the open-source release is prepared.
+Access is limited to authorized collaborators during preparation. Keep deployment
+configuration, credentials and internal planning private.
+
+## License
+
+Quant Brain source is licensed under [MIT](LICENSE). Dependencies and market data
+retain their own terms; see the [dependency review](legal/dependency-review.md).

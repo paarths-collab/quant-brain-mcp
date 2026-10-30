@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from core.symbols import is_crypto_symbol
-from core.tool_policy import WRITE_TOOLS, DESTRUCTIVE_TOOLS
+from quant_brain.core.symbols import is_crypto_symbol
+from quant_brain.core.tool_policy import WRITE_TOOLS, DESTRUCTIVE_TOOLS
 
 
 @pytest.mark.parametrize("symbol", [
@@ -13,9 +13,9 @@ from core.tool_policy import WRITE_TOOLS, DESTRUCTIVE_TOOLS
     "BINANCE:BTCUSDT", "BTC\u2013USD", "DOGE-USD", "NEWCOIN-USD", "BTC-USD.NS", "bitcoin",
 ])
 def test_crypto_forms_rejected_before_any_provider_call(symbol, monkeypatch):
-    from core import data_loader
-    import fastmcp_server as server
-    import main
+    from quant_brain.core import data_loader
+    import quant_brain.mcp.server as server
+    import quant_brain.mcp.legacy as main
 
     def unexpected(*args, **kwargs):
         raise AssertionError("No provider should be called for unsupported assets")
@@ -41,7 +41,7 @@ def test_equity_and_benchmark_forms_remain_supported(symbol):
 
 
 def test_every_public_tool_has_explicit_mutation_and_network_hints():
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
     assert len(tools) == 66
     assert WRITE_TOOLS <= tools.keys()
@@ -61,7 +61,7 @@ def test_every_public_tool_has_explicit_mutation_and_network_hints():
 
 
 def test_read_only_mode_blocks_mutations_before_service_access(monkeypatch):
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     monkeypatch.setenv("QUANT_READ_ONLY", "1")
     def unexpected(*args, **kwargs):
         raise AssertionError("Write service must not be called")
@@ -73,8 +73,8 @@ def test_read_only_mode_blocks_mutations_before_service_access(monkeypatch):
 
 
 def test_internal_and_workbench_catalogs_have_complete_hints():
-    from internal_app import internal_mcp
-    from workbench_mcp import mcp
+    from quant_brain.mcp.internal import internal_mcp
+    from quant_brain.mcp.workbench import mcp
     for application in (internal_mcp, mcp):
         for tool in asyncio.run(application.list_tools()):
             assert tool.annotations.readOnlyHint is True
@@ -85,8 +85,8 @@ def test_internal_and_workbench_catalogs_have_complete_hints():
 
 
 def test_public_risk_scenario_keeps_arithmetic_without_size_or_order_instructions(monkeypatch):
-    import fastmcp_server as server
-    from core import data_loader
+    import quant_brain.mcp.server as server
+    from quant_brain.core import data_loader
     from tests.test_trade_plan import _df
     frame = _df()
     monkeypatch.setattr(data_loader, "resolve_ticker", lambda *args, **kwargs: (frame, None, "AAPL"))
@@ -104,9 +104,9 @@ def test_public_risk_scenario_keeps_arithmetic_without_size_or_order_instruction
 
 
 def test_direct_strategy_rejects_crypto_metadata_and_discloses_simulation_units():
-    from core.workbench import demo_prices
-    from tools.strategies.sma_crossover_bt import run_backtest
-    from tools.strategies._backtest import metadata
+    from quant_brain.core.workbench import demo_prices
+    from quant_brain.tools.strategies.sma_crossover_bt import run_backtest
+    from quant_brain.tools.strategies._backtest import metadata
     frame = demo_prices()
     frame.attrs["resolved_ticker"] = "BTC-USD"
     assert run_backtest(frame, fast=5, slow=20)["error_type"] == "unsupported_asset_class"
@@ -118,7 +118,7 @@ def test_direct_strategy_rejects_crypto_metadata_and_discloses_simulation_units(
 
 
 def test_fastmcp_rejects_unlisted_hosts_and_accepts_loopback():
-    import fastmcp_server as server
+    import quant_brain.mcp.server as server
     from mcp.server.transport_security import TransportSecurityMiddleware
     security = TransportSecurityMiddleware(server.mcp.settings.transport_security)
     assert security.settings.enable_dns_rebinding_protection is True

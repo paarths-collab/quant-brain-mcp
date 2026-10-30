@@ -15,21 +15,22 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: |
-            requirements_demo.txt
-            requirements_desk.txt
-            requirements_desk.lock
-      - run: python -m pip install --require-hashes -r requirements_desk.lock
+            requirements/demo.txt
+            requirements/desk.txt
+            requirements/desk.lock
+      - run: python -m pip install --require-hashes -r requirements/desk.lock
       - run: python -m pip install pytest==9.1.1
+      - run: python -m pip install --no-deps .
       - run: python -m pip check
       - run: python -m pytest -q tests/test_filing_discovery.py tests/test_company_universe.py tests/test_indian_xbrl.py tests/test_research_backup.py tests/test_filing_worker_health.py tests/test_completion_review.py tests/test_selfhost_journey.py tests/test_listing_directory.py tests/test_sec_rate_limit.py
       - run: python -m pytest -q tests/test_review_safety.py tests/test_dashboard_safety.py tests/test_filing_review_regressions.py
       - run: python -m pytest -q tests/test_filing_retrieval.py tests/test_filing_sources.py tests/test_indian_quarterly.py tests/test_reliability_review.py tests/test_source_archive_cli.py tests/test_sec_transport.py
       - run: python -m pytest -q tests/test_workbench.py tests/test_dashboard.py tests/test_workbench_mcp.py tests/test_workbench_cli.py tests/test_thesis_engine.py tests/test_thesis_service.py tests/test_thesis_demo.py tests/test_company_financials.py tests/test_research_analytics.py tests/test_filing_monitor.py tests/test_research_dashboard.py tests/test_research_setup.py
-      - run: python workbench_cli.py demo --output-dir .quant-brain/ci-demo
-      - run: python scripts/demo_thesis_watch.py
-      - run: python scripts/demo_research_desk.py
-      - run: python scripts/demo_filing_reliability.py
-      - run: python scripts/demo_selfhost_research.py
+      - run: python -m quant_brain.cli.workbench demo --output-dir .quant-brain/ci-demo
+      - run: python scripts/demos/demo_thesis_watch.py
+      - run: python scripts/demos/demo_research_desk.py
+      - run: python scripts/demos/demo_filing_reliability.py
+      - run: python scripts/demos/demo_selfhost_research.py
   test:
     runs-on: ubuntu-latest
     services:
@@ -55,9 +56,10 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr tesseract-ocr-eng
-      - run: python -m pip install -r requirements_research.txt pytest==9.1.1
-      - run: python -m pip install --require-hashes -r requirements_desk.lock -r requirements_pdf.lock
+      - run: python -m pip install -r requirements/research.txt pytest==9.1.1
+      - run: python -m pip install --require-hashes -r requirements/desk.lock -r requirements/pdf.lock
+      - run: python -m pip install --no-deps .
       - run: python -m pip check
       - run: python -m pytest -q
       - run: kaleido_get_chrome
-      - run: python smoke_test.py
+      - run: python scripts/dev/smoke_test.py

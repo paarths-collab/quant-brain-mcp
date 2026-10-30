@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from core.filing_monitor import FilingMonitor
-from core.financial_facts import InsufficientEvidence, ProviderUnavailable
+from quant_brain.core.filing_monitor import FilingMonitor
+from quant_brain.core.financial_facts import InsufficientEvidence, ProviderUnavailable
 from tests.test_filing_monitor import A1, A2, ENTITY, OWNER, CUTOFF, companyfacts
 
 
@@ -53,7 +53,7 @@ def test_sec_partial_commit_is_reported_in_sync_result(tmp_path, monkeypatch):
         "form": ["10-Q", "10-Q"], "accessionNumber": [A1, A2],
         "filingDate": ["2025-05-01", "2025-08-01"],
     }}}
-    monkeypatch.setattr("core.filing_monitor._sec_get", lambda path: json.dumps(submissions if "/submissions/" in path else companyfacts()).encode())
+    monkeypatch.setattr("quant_brain.core.filing_monitor._sec_get", lambda path: json.dumps(submissions if "/submissions/" in path else companyfacts()).encode())
     real_import = monitor._import
     def fail_second(owner, doc, as_of, **kwargs):
         if doc["accession"] == A2:

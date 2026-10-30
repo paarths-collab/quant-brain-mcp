@@ -1,4 +1,4 @@
-from scripts.monitor_filings import _health_write, get_worker_health
+from quant_brain.cli.filing_worker import _health_write, get_worker_health
 
 
 def test_health_is_owner_scoped_and_failure_preserves_success(tmp_path):
