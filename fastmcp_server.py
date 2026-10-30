@@ -140,7 +140,7 @@ def tracked_tool(category: str):
             if fn.__name__ in WRITE_TOOLS and os.getenv("QUANT_READ_ONLY", "").lower() in {"1", "true", "yes"}:
                 return {"error": "This server is configured for read-only research; the tool can change stored state.", "code": "read_only_mode"}
             bound = inspect.signature(fn).bind(*args, **kwargs)
-            for parameter in ("ticker", "tickers"):
+            for parameter in ("ticker", "tickers", "company_ticker"):
                 refusal = equity_scope_error(bound.arguments.get(parameter))
                 if refusal:
                     return refusal

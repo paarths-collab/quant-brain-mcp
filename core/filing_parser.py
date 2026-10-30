@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 
 from core.financial_facts import FinancialFact, SourceSnapshot, InsufficientEvidence
 
-PARSER_VERSION = "3.2"
+PARSER_VERSION = "3.3"
 MAX_TEXT_BYTES = 20 * 1024 * 1024
 MAX_BYTES = 40 * 1024 * 1024  # PDF acquisition ceiling; text formats retain 20 MiB
 MAX_FACTS = 250
@@ -66,7 +66,14 @@ REVENUE_COMPONENTS = {
     "revenue from sale of services": "revenue_services",
     "other operating revenue": "revenue_other_operating",
 }
-_NUMBER = re.compile(r"(?<![A-Za-z0-9])(?:\(\s*[-−–—‐‑‒―]?[0-9][0-9,]*(?:\.[0-9]+)?\s*\)?|[-−–—‐‑‒―]?[0-9][0-9,]*(?:\.[0-9]+)?\)?[-−–—‐‑‒―]?|[—–−‐‑‒―-])(?![A-Za-z0-9])")
+# Minus-like characters seen in filings, including full-width and small forms.
+_SIGNS = "-−–—‐‑‒―－﹣⁻₋⸺⸻"
+_S = re.escape(_SIGNS)
+_DIGITS = r"(?:[0-9][0-9,]*(?:\.[0-9]+)?|\.[0-9]+)"
+_NUMBER = re.compile(r"(?<![A-Za-z0-9,])(?<![0-9]\.)(?:\(\s*[" + _S + r"]?" + _DIGITS + r"\s*\)?|[" + _S + r"]?" + _DIGITS
+                     + r"\)?[" + _S + r"]?|[" + _S + r"])(?![A-Za-z0-9]|\.[0-9])")
+# Symbols that may sit between a number and a sign or bracket in a printed cell.
+_CELL_FILLER = set(" \t\u00a0\u2009\u202f$₹€£¥*†‡")
 _MONTHS = "January February March April May June July August September October November December".split()
 _MONTH_RE = "(?:" + "|".join(_MONTHS) + ")"
 
@@ -96,19 +103,41 @@ def _json_pairs(pairs):
 
 def _number(raw: str) -> Decimal | None:
     raw = raw.strip()
-    if raw in set("-−–—‐‑‒―"):
+    if raw and all(ch in _SIGNS for ch in raw):
         return None
-    if raw.endswith(tuple("-−–—‐‑‒―")):
+    if raw.endswith(tuple(_SIGNS)):
         raise ValueError("trailing minus is ambiguous")
     if raw.startswith('(') != raw.endswith(')'):
         raise ValueError("unbalanced numeric parentheses")
     parenthesized = raw.startswith('(')
     text = raw[1:-1].strip() if parenthesized else raw
-    text = text.translate(str.maketrans({sign:'-' for sign in '−–—‐‑‒―'}))
-    if not re.fullmatch(r'-?[0-9][0-9,]*(?:\.[0-9]+)?', text):
+    text = text.translate(str.maketrans({sign: '-' for sign in _SIGNS}))
+    if not re.fullmatch(r'-?(?:[0-9][0-9,]*(?:\.[0-9]+)?|\.[0-9]+)', text):
         raise ValueError("unsupported numeric token")
+    if parenthesized and text.startswith('-'):
+        raise ValueError("double negative is ambiguous")
     value = Decimal(text.replace(',', ''))
     return -abs(value) if parenthesized else value
+
+
+def _cell_number(line: str, match: re.Match, limit: float) -> Decimal | None:
+    """Parse a column token, refusing signs or brackets printed beside it.
+
+    Cells such as '($ 10 )', '10   )' or '- 10' split the sign from the digits;
+    reading only the digits would silently flip a negative value to positive.
+    The scan stays inside the token's own column (``limit`` characters) and
+    stops at any other numeric token, so a neighbouring '(20)' is not a stray.
+    """
+    value = _number(match.group())
+    tokens = [m.span() for m in _NUMBER.finditer(line) if m.span() != match.span()]
+    for step, i in ((-1, match.start() - 1), (1, match.end())):
+        while 0 <= i < len(line) and line[i] in _CELL_FILLER and abs(i - (match.start() if step < 0 else match.end())) < limit:
+            i += step
+        if not (0 <= i < len(line)) or any(a <= i < b for a, b in tokens):
+            continue
+        if line[i] in "()" or line[i] in _SIGNS:
+            raise ValueError("sign or bracket separated from the number")
+    return value
 
 
 @dataclass
@@ -266,6 +295,23 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
         result.warnings.append(f"PDF page {page['page']}: interim columns are too close; skipped")
         return
     radius=min(20,spacing/2)
+    # Every period-like heading over the value columns must be one we recognise.
+    # Otherwise a column such as "Year to date" would inherit a neighbouring
+    # "3 months ended" heading and a nine-month total would be saved as a quarter.
+    heading_end = hi - 1 if hasattr(matches[0], "part") else hi
+    span = (centers[0]-radius, centers[-1]+radius)
+    periodish = re.compile(r"\b(?:months?|quarters?|year|years|half|ytd|to\s+date|cumulative|period|three|six|nine|twelve|weeks?|days?)\b", re.I)
+    for line in lines[:heading_end]:
+        if re.search(r"\bstatement\s+of\b", line, re.I) or re.match(r"^\s*(?:for|results for)\s+", line, re.I):
+            continue
+        covered = [m.span() for m in period_re.finditer(line)]
+        for word in periodish.finditer(line):
+            if not (span[0] <= (word.start()+word.end())/2 <= span[1]):
+                continue
+            inside = any(a <= word.start() and word.end() <= b for a, b in covered)
+            if not inside or re.fullmatch(r"ytd|to\s+date|cumulative", word.group(), re.I):
+                result.warnings.append(f"PDF page {page['page']}: unrecognised interim period heading {word.group()!r}; skipped")
+                return
     ordered=sorted(periods)
     # A heading denotes a whole adjacent group; its center must lie within that group.
     assignment=[]
@@ -317,7 +363,7 @@ def _indian_interim_page(result, page, lines, basis, currency, scale, available_
                 result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric column; skipped")
                 continue
             raw=values[0].group()
-            try: value = _number(raw)
+            try: value = _cell_number(line, values[0], radius)
             except ValueError:
                 result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric sign; skipped")
                 continue
@@ -462,7 +508,7 @@ def _pdf(result: ParsedFiling, body: bytes, pages: list[int] | None, expected_na
                         end = date(int(col[1]) if year_only else int(col[1])+1,month,day)
                     start = end if instant else date(end.year-1,month,day)+timedelta(days=1)
                     raw = values[0].group()
-                    try: value = _number(raw)
+                    try: value = _cell_number(line, values[0], radius)
                     except ValueError:
                         result.warnings.append(f"PDF page {page['page']} line {line_no}: ambiguous numeric sign; skipped")
                         continue

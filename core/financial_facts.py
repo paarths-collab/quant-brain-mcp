@@ -224,7 +224,8 @@ class FinancialFact(StrictModel):
         return self
 
 
-_NUMBER_RE = re.compile(r"[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?")
+_NUMBER_RE = re.compile(r"[0-9]+(?:,[0-9]+)*(?:\.[0-9]+)?|\.[0-9]+")
+_MINUS_SIGNS = tuple("-−–—‐‑‒―－﹣⁻₋⸺⸻")
 
 
 def _single_number(text: str) -> Decimal | None:
@@ -234,11 +235,11 @@ def _single_number(text: str) -> Decimal | None:
     match = found[0]
     number = Decimal(match.group().replace(",", ""))
     before, after = text[: match.start()].rstrip(), text[match.end() :].lstrip()
-    negative_prefix = before[-1:] in tuple("-−–—‐‑‒―")
+    negative_prefix = before[-1:] in _MINUS_SIGNS
     prefix_without_sign = before[:-1].rstrip() if negative_prefix else before
     left_paren = prefix_without_sign.endswith("(")
     right_paren = after.startswith(")")
-    if left_paren != right_paren or after[:1] in tuple("-−–—‐‑‒―"):
+    if left_paren != right_paren or after[:1] in _MINUS_SIGNS:
         raise ValueError("raw numeric value has ambiguous sign or parentheses")
     return -number if negative_prefix or left_paren else number
 

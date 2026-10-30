@@ -75,6 +75,11 @@ class FactStore:
                     id TEXT NOT NULL,
                     PRIMARY KEY (owner, job_id, kind, id)
                 );
+                CREATE TABLE IF NOT EXISTS facts_quarantine (
+                    owner TEXT NOT NULL, id TEXT NOT NULL, payload JSON NOT NULL,
+                    reason TEXT NOT NULL, quarantined TEXT NOT NULL,
+                    PRIMARY KEY (owner, id)
+                );
                 CREATE INDEX IF NOT EXISTS fact_snapshots_job ON fact_snapshots(owner, job_id);
                 CREATE INDEX IF NOT EXISTS facts_job ON facts(owner, job_id);
                 CREATE INDEX IF NOT EXISTS fact_calculations_job ON fact_calculations(owner, job_id);
@@ -127,7 +132,9 @@ class FactStore:
         try:
             model = cls.model_validate_json(row["payload"])
         except ValueError as exc:
-            raise FactStoreError(f"corrupted {label} row {row['id']!r}: {exc}") from exc
+            hint = ("; run scripts/manage_research.py check-facts to list invalid stored facts"
+                    if label == "fact" else "")
+            raise FactStoreError(f"corrupted {label} row {row['id']!r}: {exc}{hint}") from exc
         if model.id != row["id"]:
             raise FactStoreError(f"corrupted {label} row {row['id']!r}: payload id is {model.id!r}")
         if label == "fact" and (model.entity_id != row["entity_id"] or model.metric != row["metric"]):
@@ -258,6 +265,43 @@ class FactStore:
 
     def get_fact(self, owner: str, fact_id: str) -> FinancialFact | None:
         return self._get("fact", owner, fact_id)
+
+    def invalid_facts(self, owner: str) -> list[dict[str, str]]:
+        """List stored facts that no longer pass validation (for example, saved by an older parser)."""
+        self._check_key("owner", owner)
+        bad = []
+        with self._connection() as connection:
+            for row in connection.execute("SELECT * FROM facts WHERE owner=? ORDER BY rowid", (owner,)):
+                try:
+                    self._decode(FinancialFact, row, "fact")
+                except FactStoreError as exc:
+                    bad.append({"id": row["id"], "entity_id": row["entity_id"], "metric": row["metric"],
+                                "reason": str(exc).split("; run scripts/")[0]})
+        return bad
+
+    def quarantine_invalid_facts(self, owner: str) -> list[str]:
+        """Move invalid fact rows into facts_quarantine; valid rows are never touched.
+
+        Rows are kept (not deleted) so they can be inspected; re-import the source
+        filing to rebuild correct facts.
+        """
+        self._check_key("owner", owner)
+        moved = []
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            for row in connection.execute("SELECT * FROM facts WHERE owner=? ORDER BY rowid", (owner,)).fetchall():
+                try:
+                    self._decode(FinancialFact, row, "fact")
+                    continue
+                except FactStoreError as exc:
+                    reason = str(exc).split("; run scripts/")[0]
+                connection.execute(
+                    "INSERT OR REPLACE INTO facts_quarantine (owner, id, payload, reason, quarantined) VALUES (?,?,?,?,?)",
+                    (owner, row["id"], row["payload"], reason, _now()))
+                connection.execute("DELETE FROM fact_job_links WHERE owner=? AND kind='fact' AND id=?", (owner, row["id"]))
+                connection.execute("DELETE FROM facts WHERE owner=? AND id=?", (owner, row["id"]))
+                moved.append(row["id"])
+        return moved
 
     def list_facts(self, owner: str, job_id: str | None = None, entity_id: str | None = None) -> list[FinancialFact]:
         return self._list("fact", owner, job_id, {"entity_id": entity_id})
