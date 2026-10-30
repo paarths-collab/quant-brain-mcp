@@ -31,7 +31,7 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
 ## Backend validation
 
 - Current MCP-focused local suite: **1,563 passed, 21 optional checks skipped**.
-  The deferred Next.js code and launcher tests are excluded. All 43 tracked
+  The deferred Next.js code and launcher tests are excluded. All 46 tracked
   Markdown files have valid relative links.
 - Earlier backend baseline: **1,578 passed, three optional skips**. All 18 retained real
   filing checks were enabled. The skips require PostgreSQL or opt-in live market data.
@@ -43,6 +43,39 @@ requested financials, filings, thesis, screening, valuation and guidance workflo
   amplification, timeouts, process cleanup and source integrity.
 - An existing upstream Pydantic settings warning remains. Public fixtures are
   synthetic; retained official sources and private configuration are not committed.
+
+### Merged MCP checks, 30 October 2026
+
+PR #2 was merged before PR #3. The final combined revision `0499c90` passed all
+[main-branch CI jobs](https://github.com/paarths-collab/quant-brain-mcp/actions/runs/41006715773),
+including Linux/Windows demos and the full backend job. The local run passed
+1,563 tests with 21 optional skips; installed dependency consistency also passed.
+
+Independent MCP SDK sessions exercised real stdio and loopback HTTP connections
+without a dashboard. Both discovered 66 tools and retrieved the company research
+prompt. Synthetic US filings exercised financials, thesis breaches, guidance
+misses, screening, peer comparison and DCF scenarios. An Indian XBRL upload retained
+its exact INR amount, scale and quarter dates; source hash verification, cutoff
+filtering, currency mismatches and duplicate imports passed. Missing/wrong HTTP
+tokens, cross-owner access and read-only enforcement were checked. Separate demos
+verified outage/cache handling and backup verification/restoration; PNG export
+also passed. These synthetic workflows do not establish live SEC/NSE access.
+
+Live authenticated market checks passed for AAPL and TCS.NS: quotes, company
+profiles, momentum, trend, SMA backtests and historical risk calculations.
+Additional MSFT and INFY.NS checks passed for ATR/Bollinger volatility, RSI
+backtests and a minimum-volatility portfolio. Yahoo returned empty news lists for
+both extra symbols. The default maximum-Sharpe optimizer explicitly rejected the
+portfolio's estimated returns relative to its risk-free rate; switching objectives
+is a separate research choice. Live results describe that check, not guaranteed
+future provider availability, quote freshness or investment performance.
+
+The [MCP-only deployment guide](deploy-mcp.md) covers a persistent Linux host,
+the optional systemd user unit, Render limits and post-deploy acceptance checks.
+Its exact service start command was run with substituted temporary paths and a
+free loopback port: private setup, authentication, 66 tools and database health
+passed. A separate worker one-shot used the same isolated database successfully.
+No hosted service or systemd installation was provisioned by these local checks.
 
 Shared SEC pacing refreshes its grant clock after database work and fails closed
 when a commit crosses the deadline; delayed-operation regressions cover both paths.

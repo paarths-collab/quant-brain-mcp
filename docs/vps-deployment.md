@@ -1,5 +1,9 @@
 # Personal research on a VPS
 
+This guide covers the optional Codex agent runtime. For financials, filings,
+Thesis Watch and market tools alone, use the simpler
+[MCP-only deployment](deploy-mcp.md); no internal service or Codex sign-in is required.
+
 This is a deployment design and operator checklist for the current release,
 including a Hostinger VPS. The optional [Ubuntu installer](../scripts/setup-personal-vps.sh)
 creates the application user, installs dependencies, generates private credentials,
@@ -165,8 +169,8 @@ not a browser dashboard; `/health` is only a liveness check.
 
 Before using the hosted deployment, verify:
 
-1. Missing and invalid client tokens are rejected; valid authentication discovers 34 tools.
-2. The private endpoint is unreachable from the public network and exposes 21 tools internally.
+1. Missing and invalid client tokens are rejected; valid authentication discovers 66 tools.
+2. The private endpoint is unreachable from the public network and exposes 22 tools internally.
 3. The selected VPS Codex profile passes the account check.
 4. A real quote and representative indicator call return usable results or explicit provider errors.
 5. A quick NSE research job completes through the actual Claude connection, including status polling and report retrieval.

@@ -6,6 +6,7 @@ Connect Claude, GPT, Gemini or a local model through an MCP-capable client. The
 core server does not require a model account or inference SDK. See the
 [client connection guide](docs/clients/mcp-clients.md) and [self-host operations](docs/selfhost-operations.md).
 The separate Codex background research workflow is optional and requires its own setup.
+For local, VPS and Render hosting, follow the [MCP-only deployment guide](docs/deploy-mcp.md).
 
 Browse the [documentation index](docs/README.md) or [repository layout](docs/repository-layout.md)
 for the Python services, tools, tests, examples and operator scripts.
@@ -176,7 +177,7 @@ separate MCP bearer token. No Google login is required. There is no order execut
 |---|---|
 | Run research locally and connect Claude Code | [Personal research setup](docs/research-runtime.md) |
 | Connect Claude Desktop/web or another client | [Getting started](docs/getting-started.md) |
-| Deploy authenticated market tools | [Deployment](docs/deployment.md) |
+| Deploy the MCP without a dashboard | [Local, VPS and Render setup](docs/deploy-mcp.md) |
 | Host personal research continuously on a VPS | [VPS deployment design](docs/vps-deployment.md) |
 | Understand the system and its boundaries | [Architecture and diagrams](docs/architecture.md) |
 
@@ -396,6 +397,7 @@ simulations, not evidence of future profitability; it does not submit orders.
 - [Tool reference](docs/tools.md) and [example prompts](docs/examples.md)
 - [Price alerts](docs/price-alerts.md)
 - [Deployment and operations](docs/deployment.md)
+- [MCP-only deployment: local clients, Linux supervision and Render](docs/deploy-mcp.md)
 - [VPS topology, credentials, persistence, and acceptance checks](docs/vps-deployment.md)
 - [Ubuntu VPS installer](scripts/setup-personal-vps.sh) and [environment template](.env.example)
 - [Dependency maintenance](docs/dependency-maintenance.md)

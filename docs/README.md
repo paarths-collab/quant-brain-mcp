@@ -15,7 +15,7 @@ implementation, tests and operator commands belong. The Next.js dashboard is def
 | Import and process filings | [Filing workflow](filing-workflow.md) · [Question workflow](filing-question-validation.md) · [PDF processing](document-processing.md) |
 | Configure sources and updates | [Filing reliability](filing-reliability.md) · [Free data sources](free-data-sources.md) |
 | Back up and operate a self-host | [Operations](selfhost-operations.md) · [Worker service](../deploy/selfhost/README.md) |
-| Configure hosting | [Deployment](deployment.md) · [Personal VPS](vps-deployment.md) |
+| Configure hosting | [MCP without a dashboard](deploy-mcp.md) · [Deployment reference](deployment.md) · [Optional agent VPS](vps-deployment.md) |
 | Use the optional agent research runtime | [Runtime setup](research-runtime.md) · [Roles and tools](agents-and-tools.md) |
 | Review verification and remaining limits | [Review resolution](review-resolution.md) · [Original MCP checks](original-mcp-validation.md) · [Research desk checks](research-desk-validation.md) |
 | Maintain the dependencies | [Dependency maintenance](dependency-maintenance.md) |

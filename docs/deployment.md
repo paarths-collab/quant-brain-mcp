@@ -4,6 +4,10 @@ This revision requires authenticated HTTP access. It does not change an existing
 
 ## Choose a deployment mode
 
+Start with the [MCP-only deployment guide](deploy-mcp.md) for a local client,
+single-process Linux service or Render. It covers private token setup, persistent
+SQLite, HTTPS and post-deploy checks without a dashboard or agent runtime.
+
 For personal research on Hostinger or another persistent Linux host, use the
 [VPS deployment design](vps-deployment.md): supervised outer/internal services,
 on-host Codex sign-in, durable storage, and HTTPS ingress. This is separate from
@@ -13,13 +17,17 @@ deploying the current code does not enable browser workers or broker feeds.
 | Mode | Processes and dependencies | Intended use |
 |---|---|---|
 | Market tools only | Outer HTTP server, base Python dependencies; PostgreSQL for alerts/telemetry | Authenticated quotes, calculations, charts, and backtests |
-| Personal research | Outer server + private internal server + optional Codex runtime + persistent SQLite | Claude delegates NSE research to bounded specialist roles |
+| Deterministic company research | Same outer server, filing dependencies, `QUANT_THESIS_ENABLED=1`, persistent SQLite | Financials, filings, saved theses, screening, valuation and guidance; no model SDK |
+| Optional agent research | Outer server + private internal server + Codex runtime + persistent SQLite | Delegated NSE research with separately configured model access |
 
-The checked-in `render.yaml` installs the **base** requirements. It does not configure
-research agents, Codex sign-in, an internal MCP process, or durable SQLite storage.
-Use [research setup](research-runtime.md) to provision those separately. The current
-research worker uses POSIX file locking; the verified local setup is macOS, and CI
-runs Linux. A native Windows research worker is not validated.
+The checked-in `render.yaml` installs base and filing requirements, with native PDF
+processing disabled on its free instance. It does not configure research agents,
+Codex sign-in, an internal MCP process, enabled saved research, or durable SQLite storage.
+Use [research setup](research-runtime.md) for the optional agent runtime. Its worker
+uses POSIX file locking; a native Windows agent worker is not validated. The
+deterministic desk has separate Linux and Windows CI checks.
+
+The diagram below describes the optional agent topology:
 
 ```mermaid
 flowchart LR

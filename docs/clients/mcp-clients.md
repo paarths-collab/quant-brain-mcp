@@ -74,4 +74,5 @@ gateway is needed. Check the actual client's HTTP and header support before
 choosing this route.
 
 See [self-host operations](../selfhost-operations.md) for worker and backup
-procedures, and [the tool reference](../tools.md) for the catalog.
+procedures, [MCP-only deployment](../deploy-mcp.md) for Linux/Render hosting,
+and [the tool reference](../tools.md) for the catalog.

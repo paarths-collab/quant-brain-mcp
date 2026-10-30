@@ -270,6 +270,12 @@ Fit portfolio weights on a chronological training split, evaluate the frozen wei
 | `optimize_type` | enum | `mvo` (default) · `hrp` · `max_sharpe` · `min_volatility` · `black_litterman` · `cvar` · `semivariance` |
 | `period` | period | default 2y |
 
+The default `mvo` mode maximizes Sharpe using estimates from the training data. It
+can return an optimization error when no asset's estimated expected return exceeds
+the optimizer's risk-free rate. `min_volatility` is a different objective, not an
+automatic fallback; it can also fail independently. Choose a method for the research
+question and inspect the returned error or limitations.
+
 Returns `historical_weights`, `weight_basis`, split dates and methodology under
 `validation`, `backtest_metrics` (return, Sharpe and drawdown), and
 `portfolio_intelligence` with per-ticker and weight-blended historical diagnostics.

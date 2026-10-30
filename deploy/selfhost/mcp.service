@@ -1,0 +1,24 @@
+[Unit]
+Description=Quant Brain authenticated MCP server
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=300
+StartLimitBurst=5
+
+[Service]
+Type=simple
+WorkingDirectory=%h/quant-brain-mcp
+# Private exported shell files from setup_research_desk.py, not EnvironmentFile syntax.
+ExecStart=/bin/bash -e -c 'source "%h/.local/share/quant-brain/research-desk.env"; if test -f "%h/.local/share/quant-brain/research-sec.env"; then source "%h/.local/share/quant-brain/research-sec.env"; fi; exec "%h/quant-brain-mcp/.venv/bin/python" -m uvicorn render_app:app --host 127.0.0.1 --port 8000 --workers 1'
+Environment=QUANT_RESEARCH_ENABLED=0
+Environment=QUANT_EXCHANGE_FETCH_ENABLED=0
+Environment=QUANT_TELEMETRY_ENABLED=0
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=120
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=default.target

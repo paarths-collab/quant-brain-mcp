@@ -1,4 +1,16 @@
-This optional systemd user service runs one worker per database. Copy the unit to
+# MCP and filing worker services
+
+For a server without a dashboard or Codex runtime, use [mcp.service](mcp.service)
+with the [MCP-only deployment guide](../../docs/deploy-mcp.md). The unit reads the
+private exported files created by setup under `~/.local/share/quant-brain` and
+runs one authenticated HTTP process on loopback port 8000. It does not start a
+filing worker. Adjust its checkout, state paths and port for the destination host.
+No unit is installed automatically; destination systemd operation still needs
+verification.
+
+## Optional filing worker
+
+The [filing worker unit](filing-worker.service) runs one worker per database. Copy the unit to
 `~/.config/systemd/user/` only when ready to deploy; adjust its working directory
 and Python path to the local installation. Create the referenced private (0600)
 `worker.env` with `QUANT_RESEARCH_DB`, `QUANT_OWNER`, and a public-contact
