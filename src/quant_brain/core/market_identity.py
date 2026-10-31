@@ -1,7 +1,7 @@
 """Owner-scoped listing identities, separate from stable financial issuer IDs."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 import re
 import sqlite3
@@ -33,9 +33,9 @@ def validate_listing(value: dict) -> dict:
     if item.get("security_type") != "EQUITY":
         raise ValueError("Only supported company equities can be registered")
     if item.get("identity_status") != "resolved":
-        raise ValueError("Only verified resolved listing identities may be registered")
+        raise ValueError("Listing identity must be structurally resolved; its verification basis is separate")
     providers = item.get("provider_symbols")
-    if not isinstance(providers, dict) or not providers or any(
+    if not isinstance(providers, dict) or (not providers and item.get("identity_basis") != "user_supplied") or any(
         not isinstance(k, str) or not isinstance(v, str) or not v or len(v) > 80
         for k, v in providers.items()
     ):
@@ -44,7 +44,7 @@ def validate_listing(value: dict) -> dict:
     if yahoo and ((market == "NSE" and yahoo != symbol + ".NS") or
                   (market == "US" and (yahoo.endswith((".NS", ".BO")) or ":" in yahoo))):
         raise ValueError("Provider mapping crosses market boundaries")
-    if not isinstance(item.get("source_url"), str) or not item["source_url"].startswith("https://"):
+    if not isinstance(item.get("source_url"), str) or not (item["source_url"].startswith("https://") or (item.get("identity_basis") == "user_supplied" and item["source_url"] == "urn:quant-brain:user-supplied")):
         raise ValueError("Listing source URL is required")
     try:
         observed = datetime.fromisoformat(item["retrieved_at"].replace("Z", "+00:00"))
@@ -125,3 +125,49 @@ class ListingStore:
                    (x["listing_id"] + " " + x.get("name", "") + " " + x["entity_id"]).casefold()]
         return {"listings": matches[offset:offset + limit], "total_matches": len(matches),
                 "next_offset": offset + limit if offset + limit < len(matches) else None}
+
+
+    def register_local(self, owner, listings):
+        """Atomically register user assertions without pretending to verify a provider."""
+        self._owner(owner)
+        if not isinstance(listings, list) or not 1 <= len(listings) <= 100:
+            raise ValueError("Supply 1–100 local listings")
+        allowed = {"exchange", "symbol", "entity_id", "security_type", "name", "currency", "source_url", "security_id", "share_class"}
+        items = []
+        for supplied in listings:
+            if not isinstance(supplied, dict) or set(supplied) - allowed:
+                raise ValueError("Unsupported local listing fields")
+            exchange = supplied.get("exchange")
+            if exchange not in EXCHANGES:
+                raise ValueError("Supported exchanges are NSE, NYSE and NASDAQ")
+            market, country = EXCHANGES[exchange]
+            for key in ("name", "security_id", "share_class"):
+                if supplied.get(key) is not None and (not isinstance(supplied[key], str) or len(supplied[key]) > 200):
+                    raise ValueError("Listing text fields must be bounded strings")
+            currency = supplied.get("currency")
+            if currency is not None and (not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency)):
+                raise ValueError("Currency must be a supplied ISO-style code or null")
+            item = validate_listing({**supplied, "listing_id": f"{exchange}:{supplied.get('symbol', '')}",
+                "market": market, "country": country, "provider_symbols": {},
+                "identity_status": "resolved", "identity_basis": "user_supplied",
+                "verification_status": "unverified", "source_url": supplied.get("source_url") or "urn:quant-brain:user-supplied",
+                "retrieved_at": datetime.now(timezone.utc).isoformat()})
+            items.append(item)
+        if len({x["listing_id"] for x in items}) != len(items):
+            raise ValueError("Duplicate listing IDs in batch")
+        with self.store._connection() as db:
+            self.schema(db)
+            db.execute("BEGIN IMMEDIATE")
+            for item in items:
+                prior = db.execute("SELECT payload FROM market_listings WHERE owner=? AND listing_id=?", (owner, item["listing_id"])).fetchone()
+                if prior:
+                    old = json.loads(prior[0])
+                    if old.get("identity_basis") != "user_supplied":
+                        raise ValueError("Local registration cannot overwrite a provider-confirmed listing")
+                    if old["entity_id"] != item["entity_id"] or (old.get("security_id") and item.get("security_id") != old["security_id"]):
+                        raise ValueError("Existing issuer/security mapping requires explicit reviewed remapping")
+                db.execute("INSERT INTO market_listings VALUES (?,?,?,?,?,?) ON CONFLICT(owner,listing_id) DO UPDATE SET payload=excluded.payload",
+                           (owner,item["listing_id"],item["entity_id"],item["market"],item["symbol"],json.dumps(item)))
+        return {"status": "complete", "listings": items, "coverage": "user_supplied_local_catalog",
+                "verification_status": "unverified", "network_used": False,
+                "unknowns": ["User-supplied identity and source association are not independently verified; registration does not establish market-data or financial coverage."]}

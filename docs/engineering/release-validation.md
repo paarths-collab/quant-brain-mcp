@@ -4,6 +4,28 @@ Date: 2026-10-31. Candidate version: 1.1.0. Baseline: `989e56d66b06a0804d128fd4a
 
 The reviewed [P0–P9 plan](model-free-nse-us-release-plan.md) has been implemented as a private release candidate. This is not a claim that live providers or supported client products have been verified. No existing user database was migrated and no service was deployed.
 
+## Local-first amendment
+
+The user selected local operation with no paid data or hosting requirement.
+The current candidate adds `register_listings` (85 tools total), local NSE search
+and resolution, and an optional Yahoo provider disabled by default. Base and
+workbench installation profiles no longer install yfinance. Optional provider
+installation uses `requirements/yfinance.txt`; use also requires explicit
+`QUANT_YFINANCE_ENABLED=1`. Direct NSE directory access is no longer a release
+prerequisite. Existing permission-gated compatibility downloads remain opt-in.
+
+Local assertions remain unverified; optional Yahoo corroboration records Yahoo
+provenance, checks exact exchange/symbol/equity type and cannot silently remap
+an issuer or change a known security identifier. Financial research on owned
+imported facts does not depend on that provider. New local registration is
+atomic, owner-scoped, rejected in read-only mode, and cannot downgrade a
+provider-confirmed identity.
+
+The prior implementation evidence and hashes below refer to the earlier
+84-tool candidate. They do not identify the amended distribution. The amended source suite passed 1,726 tests with 22 optional checks skipped;
+83 focused checks passed in a clean environment without yfinance installed.
+Current artifact checks and Codex client results are recorded separately when run.
+
 ## Implementation and evidence
 
 | Task | Candidate result | Verification |
@@ -39,11 +61,11 @@ Implementation used Astra High for contracts and independent critical review, So
 
 ## Remaining release gates and limits
 
-- Runtime SEC checks need an explicitly configured application/contact identifier; NSE retrieval needs its configured permission. Neither has been bypassed. Directory-format research is not a runtime integration pass.
+- Optional runtime SEC checks need a configured application/contact identifier. Direct NSE downloads are not needed by the local-first release. Neither provider permissions nor disabled-provider controls have been bypassed; live source checks remain separate from the local candidate.
 - Actual Codex/ChatGPT/other client journeys remain pending an authorized configured client and reachable endpoint. Local stdio/HTTP protocol checks are distinct from those client checks.
 - The legacy portfolio endpoint cannot establish all required currency/notional inputs, so affected portfolio-risk fields remain explicitly unavailable. The deterministic internal calculator is tested; this is not a claim that every legacy risk field is now populated.
 - The 52-week scanner uses dated coverage, at least 252 observations and conservative gap limits; it is not an exchange holiday calendar.
 - BSE, new hosted OAuth, deployment and advanced automation remain deferred.
 - License unchanged. Dependency inventory records remaining notice/platform coverage limitations; data-provider terms remain independent. No commercial clearance is asserted.
 
-Delivery remains private GitHub artifacts only, 14-day retention. The delivery job uploads the same files verified in the backend job and requires a private repository/main push. A branch or pull-request run does not publish release artifacts. Release readiness is conditional on the pending source/client gates; do not advertise those integrations as verified.
+Delivery remains private GitHub artifacts only, 14-day retention. The delivery job uploads the same files verified in the backend job and requires a private repository/main push. A branch or pull-request run does not publish release artifacts. Release readiness covers only verified local routes; do not advertise pending provider routes as verified.

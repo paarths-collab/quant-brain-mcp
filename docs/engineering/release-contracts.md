@@ -23,8 +23,8 @@ Add exactly these nine operations for each prefix `nse_` and `us_`:
 
 | Suffix | Public arguments | Implemented service route |
 | --- | --- | --- |
-| `search_companies` | `query='', limit=50, offset=0, refresh=False` | Bounded official listing directory |
-| `resolve_company` | `query, exchange=None` | Exact listing/issuer lookup in directory; candidates on ambiguity |
+| `search_companies` | `query='', limit=50, offset=0, refresh=False` | Owned local catalog; explicit optional provider discovery |
+| `resolve_company` | `query, exchange=None` (NSE also `refresh=False`) | Local identity or explicitly enabled provider; candidates on ambiguity |
 | `get_quote` | `listing_id` | Listing-specific quote provider |
 | `get_history` | `listing_id, period='1y'` | Listing-specific adjusted daily history |
 | `discover_company_filings` | `entity_id` | Existing owner-configured official feed discovery |
@@ -33,7 +33,9 @@ Add exactly these nine operations for each prefix `nse_` and `us_`:
 | `get_readiness` | `entity_id, operation, metrics, as_of, period='annual', basis='consolidated', currency=None` | Shared task-specific coverage evaluation |
 | `compare_peers` | `entity_ids, metrics, as_of, period='annual', basis='consolidated', currency=None` | Existing comparable-facts engine |
 
-The release target is 84 names, but verification compares the exact catalog fixture,
+The local-first amendment adds owner-scoped `register_listings(listings)`; default NSE resolution no longer downloads an exchange directory. User-supplied identity is explicitly unverified and cannot authorize a price lookup. Yahoo is an optional dependency and is disabled unless `QUANT_YFINANCE_ENABLED=1`. This supersedes earlier mandatory directory language below.
+
+The release target is 85 names, but verification compares the exact catalog fixture,
 not merely its size. Do not add paired profile/news/sector/strategy endpoints without
 implemented source coverage. Preserve those existing tools with disclosed scope.
 The adjacent JSON fixture lists every baseline disposition, signatures, expected
@@ -328,7 +330,7 @@ rounding only for presentation. These are design expectations, not executed chec
 
 ## Release evidence boundaries
 
-The catalog JSON is a contract fixture, not a claim that 84 operations exist yet.
+The catalog JSON is a contract fixture, not a claim that 85 operations exist yet.
 The implementation must verify registered names, schemas and enforced policies,
 no model packages/imports/login/sampling, owner isolation, all six market/journey
 cases and migration preservation on the integrated package. Record synthetic protocol,

@@ -1,4 +1,4 @@
-import yfinance as yf
+from quant_brain.core.optional_yahoo import yf
 import pandas as pd
 
 

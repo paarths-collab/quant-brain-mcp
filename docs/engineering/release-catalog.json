@@ -1188,6 +1188,14 @@
         "network": false,
         "destructive": false
       }
+    },
+    {
+      "name": "register_listings",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
     }
   ],
   "expected_catalog": [
@@ -1256,6 +1264,7 @@
     "record_fact",
     "record_guidance",
     "register_companies",
+    "register_listings",
     "review_filing_earnings",
     "review_guidance",
     "scan_watchlist",
@@ -1277,5 +1286,6 @@
     "watch_company_filings"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
-  "compatibility_until": "next_major_release_with_reviewed_migration"
+  "compatibility_until": "next_major_release_with_reviewed_migration",
+  "local_first_revision": "Default local catalog; optional Yahoo provider; nse_resolve_company adds refresh=False"
 }

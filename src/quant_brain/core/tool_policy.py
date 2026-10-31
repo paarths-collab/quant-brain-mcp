@@ -11,7 +11,7 @@ KNOWN_TOOLS = frozenset(json.loads(files("quant_brain.resources").joinpath("tool
 # operations. A tool with optional mutation is a write at catalog level.
 WRITE_TOOLS = frozenset({
     "generate_chart_pack", "generate_charts", "plot_charts",
-    "price_alert", "start_research", "cancel_research", "record_fact",
+    "register_listings", "price_alert", "start_research", "cancel_research", "record_fact",
     "compare_periods", "calculate_metric", "analyze_filings", "review_filing_earnings",
     "create_thesis", "evaluate_thesis", "ingest_company_filings", "sync_company_filings",
     "configure_filing_sources", "watch_company_filings", "poll_filing_watches",
@@ -23,7 +23,7 @@ WRITE_TOOLS = frozenset({
     "get_system_status",
 })
 DESTRUCTIVE_TOOLS = frozenset({
-    "price_alert", "cancel_research", "configure_filing_sources", "configure_filing_feed",
+    "register_listings", "price_alert", "cancel_research", "configure_filing_sources", "configure_filing_feed",
     "watch_company_filings", "register_companies", "lookup_listed_companies",
 })
 NETWORK_TOOLS = frozenset({

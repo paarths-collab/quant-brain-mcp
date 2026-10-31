@@ -8,6 +8,17 @@
 
 This document preserves the reviewed P0–P9 scope and baseline findings. The original planning review preceded implementation; its historical statements below are not current verification claims. Implementation and current release gates are recorded separately in the execution record. No live deployment or public publication is authorized.
 
+## Local-first amendment (2026-10-31)
+
+The user subsequently selected a zero-paid-subscription local release. NSE listing
+downloads are no longer mandatory; user-supplied local registrations and optional
+Yahoo corroboration replace that requirement. The catalog is now 85 tools, adding
+`register_listings`; yfinance installation and use are optional. Hosted services,
+paid feeds and mandatory direct exchange access are excluded. Earlier official
+NSE-directory acceptance cases are superseded by the local/provider checks in
+[the local-first guide](../clients/local-research.md). Original financial,
+ownership, migration and provenance requirements still apply.
+
 ## 1. Release objective and boundaries
 
 Deliver one model-free MCP for supported NSE and US company research. The caller's assistant interprets questions and explains results; Quant Brain resolves identities, retrieves supported evidence, performs deterministic calculations and stores research. No embedded inference SDK, model account, model login, hidden model fallback or MCP sampling request may be required by any supported runtime path.

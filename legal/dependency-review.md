@@ -37,9 +37,9 @@ mean every transitive dependency or bundled native library is permissively licen
 
 ## Inventory scope and gaps
 
-[dependency-inventory.json](dependency-inventory.json) covers all 127 unique exact
+[dependency-inventory.json](dependency-inventory.json) covers all 128 unique exact
 package/version pins found across the current requirements profiles. Installed
-artifacts provide retained notices for 124. Two pins (`pywin32` and `watchdog`)
+artifacts provide retained notices for 124. Three platform pins (`colorama`, `pywin32` and `watchdog`)
 were not installed at the pinned version in the review environment. Three installed
 packages did not ship separate notice files detected by this inventory and require
 further license evidence. Every row retains an explicit review status; none is

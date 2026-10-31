@@ -76,6 +76,8 @@ def ready(j, operation="company_review", metrics=None, **kwargs):
 def mocked_official_directory(journey, monkeypatch):
     """Clearly separate deterministic source fixtures from any opt-in live probe."""
     j = journey
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
+    monkeypatch.setenv("QUANT_SEC_USER_AGENT", "Synthetic Tests test@example.invalid")
     if j.prefix == "nse":
         body = (b"SYMBOL,NAME OF COMPANY,SERIES,ISIN NUMBER\n"
                 b"SYNTH,Synthetic Company Limited,EQ,\nPEER,Synthetic Peer Limited,EQ,\n")
@@ -90,6 +92,11 @@ def mocked_official_directory(journey, monkeypatch):
         fetches.append(url)
         return body, url
     monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", fetch)
+    if j.prefix == "nse":
+        def metadata(symbol):
+            fetches.append("synthetic_yahoo_metadata")
+            return {"symbol": symbol, "quoteType": "EQUITY", "exchange": "NSI", "currency": "INR"}
+        monkeypatch.setattr("quant_brain.markets.nse._yahoo_metadata", metadata)
     return fetches
 
 
@@ -98,7 +105,7 @@ def test_company_review_starts_with_market_bound_search_and_exact_resolution(jou
     search = call(j, "search_companies", query="SYNTH")
     assert search["status"] in {"complete", "partial"}  # US eligibility needs corroboration at resolve.
     assert f"{j.exchange}:SYNTH" in {listing["listing_id"] for listing in search["result"]["listings"]}
-    resolved = call(j, "resolve_company", query=f"{j.exchange}:SYNTH")
+    resolved = call(j, "resolve_company", query=f"{j.exchange}:SYNTH", **({"refresh": True} if j.prefix == "nse" else {}))
     assert resolved["status"] == "complete"
     assert resolved["result"]["listing"]["entity_id"] == j.entity
     assert mocked_official_directory  # explicitly synthetic network boundary exercised

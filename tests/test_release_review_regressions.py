@@ -7,7 +7,8 @@ import pytest
 from quant_brain.core.research_service import ResearchService
 from quant_brain.core.research_store import ResearchStore
 from quant_brain.core.release_migration import migrate
-from quant_brain.markets.nse import DIRECTORY_URL, NSEAdapter
+from quant_brain.markets.nse import NSEAdapter
+DIRECTORY_URL = "https://example.com/synthetic-directory"
 from quant_brain.tools.trading.alerts import _quote_eligibility
 from quant_brain.tools.trading.watchlist import scan_frames
 
@@ -23,6 +24,7 @@ def adapter(tmp_path, monkeypatch):
         def now(cls, tz=None):
             return NOW if tz is not None else NOW.replace(tzinfo=None)
 
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
     monkeypatch.setattr("quant_brain.markets.base.datetime", FrozenDatetime)
     return NSEAdapter(tmp_path / "synthetic.sqlite")
 
@@ -65,32 +67,23 @@ def test_conflicting_security_identifier_preserves_previous_listing(adapter, fie
     assert adapter.listings.get("alice", previous["listing_id"]) == previous
 
 
-def test_nse_changed_isin_does_not_reassign_a_stored_issuer(adapter):
+def test_nse_changed_isin_does_not_reassign_a_stored_issuer(adapter, monkeypatch):
     previous = listing(adapter)
-    row = {"SYMBOL": "SYNTH", "NAME OF COMPANY": "Synthetic Company Limited",
-           "SERIES": "EQ", "ISIN NUMBER": "IN0000000002"}
-    source = {"source_url": DIRECTORY_URL, "retrieved_at": NOW.isoformat()}
-    with pytest.raises(ValueError):
-        adapter._make_listing("alice", row, source)
+    monkeypatch.setattr("quant_brain.markets.nse._yahoo_metadata", lambda symbol: {
+        "symbol": symbol, "exchange": "NSI", "quoteType": "EQUITY", "isin": "IN0000000002"})
+    result = adapter.resolve("alice", "SYNTH", refresh=True)
+    assert result["error"]["code"] == "identity_conflict"
     assert adapter.listings.get("alice", "NSE:SYNTH") == previous
 
 
-def test_failed_nse_refresh_cannot_resolve_or_store_a_cached_candidate(adapter, monkeypatch):
-    source = {"source_url": DIRECTORY_URL, "retrieved_at": NOW.isoformat(),
-              "archive_id": "synthetic-directory", "sha256": "a" * 64}
-    row = {"SYMBOL": "SYNTH", "NAME OF COMPANY": "Synthetic Company Limited", "SERIES": "EQ"}
-    calls = []
-
-    def directory(owner, refresh):
-        calls.append(refresh)
-        return {"source": source, "status": "cached_only", "warning": "Synthetic refresh failure"}, [row]
-
-    monkeypatch.setattr(adapter, "_directory", directory)
-    result = adapter.resolve("alice", "SYNTH")
-    assert calls and calls[0] is True
+def test_failed_nse_refresh_preserves_old_identity_without_claiming_confirmation(adapter, monkeypatch):
+    previous = listing(adapter, retrieved_at=(NOW - timedelta(days=3)).isoformat())
+    def fail(symbol):
+        raise TimeoutError("Synthetic failed metadata refresh")
+    monkeypatch.setattr("quant_brain.markets.nse._yahoo_metadata", fail)
+    result = adapter.resolve("alice", "SYNTH", refresh=True)
     assert result["status"] == "unavailable"
-    assert result["error"]["code"] == "stale_evidence"
-    assert adapter.listings.get("alice", "NSE:SYNTH") is None
+    assert adapter.listings.get("alice", "NSE:SYNTH") == previous
 
 
 def test_peer_comparison_without_any_usable_cells_is_unavailable(adapter):

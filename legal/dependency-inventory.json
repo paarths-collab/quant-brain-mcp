@@ -27,7 +27,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -48,7 +49,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -69,7 +71,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -87,7 +90,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache 2.0",
       "license_files": [
@@ -107,7 +111,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -129,8 +134,7 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "MIT License",
       "license_files": [
@@ -154,7 +158,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MPL-2.0",
       "license_files": [
@@ -174,7 +179,8 @@
       "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock",
-        "requirements/filing.lock"
+        "requirements/filing.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT-0",
       "license_files": [
@@ -199,7 +205,8 @@
       "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock",
-        "requirements/filing.lock"
+        "requirements/filing.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -220,7 +227,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -239,7 +247,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -258,7 +267,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -280,7 +290,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -296,7 +307,20 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
+      ],
+      "license": "UNKNOWN",
+      "license_files": [],
+      "name": "colorama",
+      "project_urls": [],
+      "review": "not-installed-at-pinned-version",
+      "version": "0.4.6"
+    },
+    {
+      "declared_in": [
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -318,7 +342,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -341,7 +366,8 @@
       "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock",
-        "requirements/filing.lock"
+        "requirements/filing.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0 OR BSD-3-Clause",
       "license_files": [
@@ -371,8 +397,7 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -390,7 +415,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -408,7 +434,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -431,7 +458,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -454,7 +482,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -474,7 +503,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -493,7 +523,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -514,7 +545,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -530,7 +562,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -554,7 +587,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -575,7 +609,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -597,7 +632,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -616,7 +652,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -636,7 +673,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-2-Clause",
       "license_files": [
@@ -657,7 +695,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -683,7 +722,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -701,7 +741,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD 3-Clause License",
       "license_files": [
@@ -739,7 +780,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -758,7 +800,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -780,7 +823,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -800,7 +844,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -825,7 +870,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -848,7 +894,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -871,7 +918,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -894,7 +942,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -919,7 +968,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD",
       "license_files": [
@@ -941,7 +991,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -964,9 +1015,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock",
-        "requirements/pdf.lock"
+        "requirements/pdf.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -990,7 +1040,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -1012,7 +1063,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: Python Software Foundation License",
       "license_files": [
@@ -1040,7 +1092,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -1061,7 +1114,8 @@
         "requirements/base.in",
         "requirements/base.lock",
         "requirements/demo.txt",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1081,8 +1135,7 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "Apache",
       "license_files": [
@@ -1098,7 +1151,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1117,7 +1171,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1138,7 +1193,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD",
       "license_files": [
@@ -1161,7 +1217,8 @@
         "requirements/base.in",
         "requirements/base.lock",
         "requirements/demo.txt",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -1188,7 +1245,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -1208,7 +1266,8 @@
       "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock",
-        "requirements/pdf.lock"
+        "requirements/pdf.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0 OR BSD-2-Clause",
       "license_files": [
@@ -1238,7 +1297,8 @@
         "requirements/base.in",
         "requirements/base.lock",
         "requirements/demo.txt",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -1263,7 +1323,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1283,7 +1344,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1338,8 +1400,7 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "UNKNOWN: inspect retained license text",
       "license_files": [
@@ -1359,7 +1420,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "ISC license",
       "license_files": [
@@ -1453,7 +1515,8 @@
         "requirements/desk.lock",
         "requirements/filing.lock",
         "requirements/pdf.lock",
-        "requirements/pdf.txt"
+        "requirements/pdf.txt",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT-CMU",
       "license_files": [
@@ -1478,7 +1541,7 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1501,7 +1564,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1526,7 +1590,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -1549,8 +1614,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "3-Clause BSD License",
       "license_files": [
@@ -1566,7 +1631,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -1583,7 +1649,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "LGPL with exceptions",
       "license_files": [
@@ -1606,7 +1673,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD 3-Clause License",
       "license_files": [
@@ -1626,7 +1694,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "UNKNOWN",
       "license_files": [
@@ -1642,7 +1711,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1685,7 +1755,8 @@
       "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock",
-        "requirements/filing.lock"
+        "requirements/filing.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -1704,7 +1775,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1727,7 +1799,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1748,7 +1821,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1786,7 +1860,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-2-Clause",
       "license_files": [
@@ -1813,7 +1888,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1835,7 +1911,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -1976,7 +2053,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2026,7 +2104,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Dual License",
       "license_files": [
@@ -2046,7 +2125,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2065,7 +2145,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -2087,7 +2168,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2106,7 +2188,9 @@
     },
     {
       "declared_in": [
-        "requirements/desk.lock"
+        "requirements/base.lock",
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "UNKNOWN",
       "license_files": [],
@@ -2117,7 +2201,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache 2.0",
       "license_files": [
@@ -2134,7 +2219,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2158,7 +2244,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0 AND CNRI-Python",
       "license_files": [
@@ -2177,7 +2264,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -2201,7 +2289,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2225,7 +2314,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT License",
       "license_files": [
@@ -2246,7 +2336,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -2271,7 +2362,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2294,7 +2386,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -2320,7 +2413,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2341,7 +2435,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/build.txt"
+        "requirements/build.txt",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2417,7 +2512,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT OR AFL-2.1",
       "license_files": [
@@ -2434,7 +2530,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2450,8 +2547,7 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2469,7 +2565,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -2486,7 +2583,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2511,7 +2609,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2528,7 +2627,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2569,7 +2669,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2587,7 +2688,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MPL-2.0 AND MIT",
       "license_files": [
@@ -2608,7 +2710,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "OSI Approved :: BSD License",
       "license_files": [
@@ -2634,7 +2737,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "PSF-2.0",
       "license_files": [
@@ -2658,7 +2762,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2680,7 +2785,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [
@@ -2704,7 +2810,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2725,7 +2832,8 @@
     {
       "declared_in": [
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2749,7 +2857,8 @@
       "declared_in": [
         "requirements/base.in",
         "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2771,7 +2880,8 @@
     {
       "declared_in": [
         "requirements/base.in",
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0 WITH Commons-Clause",
       "license_files": [
@@ -2800,7 +2910,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "MIT",
       "license_files": [
@@ -2818,8 +2929,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock",
-        "requirements/desk.lock"
+        "requirements/desk.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD-3-Clause",
       "license_files": [
@@ -2841,7 +2952,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/yfinance.lock"
       ],
       "license": "BSD 3-Clause License",
       "license_files": [
@@ -2857,10 +2969,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.in",
-        "requirements/base.lock",
-        "requirements/demo.txt",
-        "requirements/desk.lock"
+        "requirements/yfinance.in",
+        "requirements/yfinance.lock"
       ],
       "license": "Apache-2.0",
       "license_files": [

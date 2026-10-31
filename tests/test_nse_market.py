@@ -1,181 +1,150 @@
-"""Redistributable synthetic NSE directory fixtures; no live provider claims."""
+"""Local-first NSE resolution; provider fixtures never contact an exchange."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 import pytest
-
-from quant_brain.core.company_universe import CompanyUniverse
-from quant_brain.core.financial_facts import ProviderRateLimited, ProviderUnavailable
-from quant_brain.core.source_permissions import SourcePermissionRequired
-from quant_brain.markets.nse import DIRECTORY_URL, NSEAdapter
-
-
-DIRECTORY = b"""SYMBOL,NAME OF COMPANY, SERIES, ISIN NUMBER
-ALPHA,Alpha Example Limited,EQ,IN0000000001
-ALPHAB,Alpha Example Limited,EQ,
-M&M,Example Motors Limited,EQ,IN0000000019
-BETA,Beta Example Limited,BE,
-MYSTERY,Mystery Example Limited,,
-"""
+from quant_brain.markets.nse import NSEAdapter
+from quant_brain.core.market_identity import ListingStore
+from quant_brain.core.optional_yahoo import YahooUnavailable
 
 
 @pytest.fixture
 def adapter(tmp_path, monkeypatch):
-    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", lambda url, **kwargs: (DIRECTORY, url))
-    return NSEAdapter(tmp_path / "facts.sqlite")
+    monkeypatch.delenv('QUANT_YFINANCE_ENABLED', raising=False)
+    monkeypatch.setattr('quant_brain.core.company_universe.CompanyUniverse.lookup_listed_companies',
+                        lambda *a, **k: pytest.fail('Mandatory NSE directory download'))
+    monkeypatch.setattr('quant_brain.core.filing_fetch.fetch_filing_result',
+                        lambda *a, **k: pytest.fail('Unexpected filing network request'))
+    return NSEAdapter(tmp_path / 'local.sqlite')
 
 
-def test_search_verified_security_metadata_and_owner_scope(adapter):
-    out = adapter.search("alice", "alpha")
-    assert out["status"] == "complete"
-    assert out["market"] == "NSE" and out["schema_version"] == "1.0"
-    result = out["result"]
-    assert result["coverage"] == "official_directory_metadata_only"
-    assert result["directory_status"] == "live_checked"
-    assert result["total_matches"] == 2
-    item = result["listings"][0]
-    assert item["listing_id"] == "NSE:ALPHA" and item["entity_id"] == "IN:ALPHA"
-    assert item["provider_symbols"] == {"yahoo": "ALPHA.NS"}
-    assert item["security_type"] == "EQUITY" and item["series"] == "EQ"
-    assert item["security_id"] == "IN0000000001"
-    assert item["share_class"] is None and item["currency"] is None
-    assert result["listings"][1]["security_id"] is None
-    assert adapter.listings.get("bob", "NSE:ALPHA") is None
-    assert out["evidence"][0]["source_url"] == DIRECTORY_URL
-    assert out["evidence"][0]["retrieved_at"] == result["source"]["retrieved_at"]
-    assert out["evidence"][0]["observed_at"] is None
+def local(adapter, owner='alice', **extra):
+    return adapter.listings.register_local(owner, [dict(exchange='NSE', symbol='SYNTH',
+        entity_id='IN:STABLE', security_type='EQUITY', name='Synthetic Company', currency='INR', **extra)])['listings'][0]
 
 
-@pytest.mark.parametrize("query", ["ALPHA", "alpha.ns", "NSE:ALPHA", "IN:ALPHA"])
-def test_exact_spellings_resolve(adapter, query):
-    out = adapter.resolve("alice", query)
-    assert out["status"] == "complete"
-    assert out["result"]["listing"]["listing_id"] == "NSE:ALPHA"
-    assert "nse_get_readiness" in out["next_actions"]
+def metadata(**extra):
+    return dict(symbol='SYNTH.NS', exchange='NSI', quoteType='EQUITY', currency='INR', **extra)
 
 
-def test_name_is_discovery_never_first_result(adapter):
-    out = adapter.resolve("alice", "Alpha Example Limited")
-    assert out["status"] == "ambiguous" and out["error"]["code"] == "ambiguous_identity"
-    assert len(out["result"]["candidates"]) == 2
-    only = adapter.resolve("alice", "Example Motors Limited")
-    assert only["status"] == "ambiguous"
-    assert only["result"]["candidates"][0]["symbol"] == "M&M"
+def enable(monkeypatch, data=None):
+    monkeypatch.setenv('QUANT_YFINANCE_ENABLED', '1')
+    calls=[]
+    def lookup(symbol):
+        calls.append(symbol)
+        return metadata() if data is None else data
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata', lookup)
+    return calls
 
 
-@pytest.mark.parametrize("query,code", [
-    ("US:0000000001", "wrong_market"), ("NYSE:ALPHA", "wrong_market"),
-    ("NASDAQ:ALPHA", "wrong_market"), ("ALPHA.BO", "wrong_market"),
-    ("BSE:ALPHA", "wrong_market"), ("LSE:ALPHA", "unsupported_exchange"),
-    ("ALPHA.L", "wrong_market"), ("ALPHA.DE", "wrong_market"),
-    ("ALPHA.T", "wrong_market"), ("BTC-USD", "unsupported_asset_class"),
-    ("USDINR=X", "unsupported_asset_class"), ("^NSEI", "unsupported_asset_class"),
-])
-def test_wrong_market_fails_before_directory(adapter, monkeypatch, query, code):
-    def forbidden(*args, **kwargs):
-        pytest.fail("wrong-market input reached directory retrieval")
-    monkeypatch.setattr(CompanyUniverse, "lookup_listed_companies", forbidden)
-    assert adapter.search("alice", query)["error"]["code"] == code
-    assert adapter.resolve("alice", query)["error"]["code"] == code
+@pytest.mark.parametrize('query,code', [('AAPL.BO','wrong_market'), ('BSE:SYNTH','wrong_market'),
+    ('NASDAQ:AAPL','wrong_market'), ('US:0000000101','wrong_market'), ('VOD.L','wrong_market'),
+    ('^NSEI','unsupported_asset_class'), ('BTC-USD','unsupported_asset_class')])
+def test_wrong_market_never_fetches(adapter, monkeypatch, query, code):
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata',lambda *a: pytest.fail('Wrong market reached Yahoo'))
+    assert adapter.search('alice',query)['error']['code']==code
+    assert adapter.resolve('alice',query,refresh=True)['error']['code']==code
 
 
-@pytest.mark.parametrize("exchange", ["NYSE", "BSE", "LSE", [], 4])
-def test_unsupported_exchange_fails_before_retrieval(adapter, monkeypatch, exchange):
-    monkeypatch.setattr(CompanyUniverse, "lookup_listed_companies", lambda *a, **kw: pytest.fail("unexpected retrieval"))
-    assert adapter.resolve("alice", "ALPHA", exchange)["status"] == "unsupported"
+def test_empty_local_catalog_needs_no_provider(adapter):
+    assert adapter.search('alice')['result']['listings']==[]
+    assert adapter.resolve('alice','SYNTH')['error']['code']=='unresolved_identity'
+    assert adapter.search('alice','SYNTH',refresh=True)['error']['code']=='provider_disabled'
 
 
-@pytest.mark.parametrize("kwargs", [{"limit": True}, {"limit": 101}, {"offset": -1}, {"refresh": 1}])
-def test_bad_arguments_do_not_fetch(adapter, monkeypatch, kwargs):
-    monkeypatch.setattr(CompanyUniverse, "lookup_listed_companies", lambda *a, **kw: pytest.fail("unexpected retrieval"))
-    assert adapter.search("alice", **kwargs)["error"]["code"] == "invalid_input"
-    assert adapter.resolve("", "ALPHA")["error"]["code"] == "invalid_input"
+def test_local_search_resolution_and_owner_isolation(adapter):
+    item=local(adapter)
+    assert item['provider_symbols']=={}
+    assert item['verification_status']=='unverified'
+    assert adapter.search('bob')['result']['listings']==[]
+    for q in ['SYNTH','SYNTH.NS','NSE:SYNTH','IN:STABLE']:
+        result=adapter.resolve('alice',q)
+        assert result['result']['listing']['entity_id']=='IN:STABLE'
+        assert result['result']['network_used'] is False
+        assert result['status']=='partial'
+    assert adapter.search('alice','Synthetic')['result']['total_matches']==1
+    assert adapter.readiness('alice','IN:STABLE','company_review',['revenue'],'2025-06-01T00:00:00Z')['result']['ready'] is False
 
 
-def test_missing_unsupported_and_unknown_security(adapter):
-    assert adapter.search("alice", "absent")["result"]["listings"] == []
-    assert adapter.search("alice", "absent")["status"] == "complete"
-    assert adapter.resolve("alice", "absent")["error"]["code"] == "unresolved_identity"
-    for query in ("BETA", "MYSTERY"):
-        out = adapter.search("alice", query)
-        assert out["status"] == "unavailable"
-        assert out["result"]["omitted"] and out["unknowns"]
-        assert adapter.listings.get("alice", "NSE:" + query) is None
+def test_manual_identity_cannot_be_used_for_market_prices(adapter, monkeypatch):
+    local(adapter)
+    enable(monkeypatch)
+    for method in ['quote','history']:
+        with pytest.raises(ValueError,match='unverified'):
+            getattr(adapter,method)('alice','NSE:SYNTH')
 
 
-def test_archive_without_series_cannot_establish_equity(adapter, monkeypatch):
-    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", lambda url, **kw: (b"SYMBOL,NAME OF COMPANY\nALPHA,Alpha Example Limited\n", url))
-    out = adapter.search("alice", "ALPHA")
-    assert out["status"] == "unavailable"
-    assert out["result"]["omitted"][0]["reason"] == "unknown_security_type"
+def test_opted_in_exact_symbol_refresh_preserves_stable_issuer(adapter,monkeypatch):
+    local(adapter)
+    calls=enable(monkeypatch)
+    assert adapter.resolve('alice','SYNTH')['result']['network_used'] is False
+    assert calls==[]
+    result=adapter.resolve('alice','SYNTH.NS',refresh=True)
+    item=result['result']['listing']
+    assert calls==['SYNTH.NS']
+    assert item['entity_id']=='IN:STABLE'
+    assert item['identity_basis']=='yahoo_metadata'
+    assert item['verification_status']=='provider_reported'
+    assert item['currency']=='INR' and item['security_id'] is None
+    assert result['evidence'][0]['provider']=='yahoo'
 
 
-def test_cache_staleness_preserves_original_source_time(adapter, monkeypatch):
-    live = adapter.search("alice", "ALPHA")
-    cached = adapter.search("alice", "ALPHA")
-    assert cached["result"]["directory_status"] == "cached"
-    assert cached["evidence"][0]["retrieved_at"] == live["evidence"][0]["retrieved_at"]
-    def fail(*args, **kwargs):
-        raise ProviderUnavailable("synthetic provider failure")
-    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", fail)
-    stale = adapter.search("alice", "ALPHA", refresh=True)
-    assert stale["status"] == "partial" and stale["unknowns"]
-    assert stale["result"]["directory_status"] == "cached_only"
-    assert stale["evidence"][0]["retrieved_at"] == live["evidence"][0]["retrieved_at"]
-    assert stale["result"]["source"]["archive_id"] == live["result"]["source"]["archive_id"]
-    assert adapter.search("bob", "ALPHA")["error"]["code"] == "provider_unavailable"
+@pytest.mark.parametrize('field,value,code',[('symbol','SYNTH.BO','unresolved_identity'),
+    ('exchange','NYQ','wrong_market'),('quoteType','ETF','unsupported_asset_class'),
+    ('quoteType',None,'unsupported_asset_class')])
+def test_provider_mismatch_never_creates_identity(adapter,monkeypatch,field,value,code):
+    data=metadata();data[field]=value
+    calls=enable(monkeypatch,data)
+    assert adapter.resolve('alice','SYNTH',refresh=True)['error']['code']==code
+    assert calls==['SYNTH.NS']
+    assert adapter.listings.get('alice','NSE:SYNTH') is None
 
 
-@pytest.mark.parametrize("exception,code,retryable", [
-    (ProviderRateLimited("synthetic rate limit"), "provider_rate_limited", True),
-    (ProviderUnavailable("synthetic failure"), "provider_unavailable", True),
-    (SourcePermissionRequired("synthetic denial"), "permission_denied", False),
-])
-def test_provider_failures_are_not_empty_success(adapter, monkeypatch, exception, code, retryable):
-    def fail(*args, **kwargs):
-        raise exception
-    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", fail)
-    out = adapter.resolve("alice", "ALPHA")
-    assert out["status"] == "unavailable" and out["result"] is None
-    assert out["error"]["code"] == code and out["error"]["retryable"] is retryable
+def test_provider_failure_does_not_upgrade_user_assertion(adapter,monkeypatch):
+    prior=local(adapter)
+    enable(monkeypatch)
+    def fail(*a): raise TimeoutError('synthetic failure')
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata',fail)
+    assert adapter.resolve('alice','SYNTH',refresh=True)['status']=='unavailable'
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
 
 
-def test_actual_source_permission_gate_prevents_network(tmp_path, monkeypatch):
-    monkeypatch.delenv("QUANT_EXCHANGE_FETCH_ENABLED", raising=False)
-    monkeypatch.setattr("quant_brain.core.filing_fetch.public_addresses", lambda *a: pytest.fail("permission denial reached DNS"))
-    out = NSEAdapter(tmp_path / "facts.sqlite").resolve("alice", "ALPHA")
-    assert out["status"] == "unavailable" and out["error"]["code"] == "permission_denied"
+def test_search_is_bounded_candidates_not_registered_identities(adapter,monkeypatch):
+    enable(monkeypatch)
+    rows=[{'symbol':'SYNTH.NS','exchange':'NSI','quoteType':'EQUITY','shortname':'Synthetic'},
+          {'symbol':'OTHER.BO','exchange':'BSE','quoteType':'EQUITY'},
+          {'symbol':'FUND.NS','exchange':'NSI','quoteType':'ETF'}]
+    monkeypatch.setattr('quant_brain.markets.nse.yf.Search',lambda *a,**k: SimpleNamespace(quotes=rows))
+    result=adapter.search('alice','Synthetic',refresh=True)
+    assert [x['listing_id'] for x in result['result']['listings']]==['NSE:SYNTH']
+    assert result['result']['coverage']=='bounded_yahoo_search_candidates'
+    assert adapter.listings.get('alice','NSE:SYNTH') is None
 
 
-@pytest.mark.parametrize("query", ["NSE:", "IN:", "NSE:US:ALPHA"])
-def test_malformed_namespaced_query_does_not_fetch(adapter, monkeypatch, query):
-    monkeypatch.setattr(CompanyUniverse, "lookup_listed_companies", lambda *a, **kw: pytest.fail("unexpected retrieval"))
-    assert adapter.resolve("alice", query)["error"]["code"] == "invalid_input"
+def test_unknown_currency_is_not_inferred_from_exchange(adapter,monkeypatch):
+    data=metadata();data.pop('currency');enable(monkeypatch,data)
+    assert adapter.resolve('alice','SYNTH')['result']['listing']['currency'] is None
 
 
-def test_stable_existing_issuer_mapping_is_retained(adapter):
-    item = adapter.resolve("alice", "ALPHA")["result"]["listing"]
-    # Establish a synthetic rename mapping in a separate owner, without rewriting
-    # the already stored identity for the original owner.
-    item = {**item, "entity_id": "IN:LEGACY-KEY"}
-    adapter.listings.put("bob", item)
-    renamed = adapter.resolve("bob", "ALPHA")["result"]["listing"]
-    assert renamed["entity_id"] == "IN:LEGACY-KEY"
-    assert adapter.resolve("bob", "IN:LEGACY-KEY")["result"]["listing"]["symbol"] == "ALPHA"
+def test_local_batch_is_atomic_and_cannot_forge_provider_verification(adapter):
+    first=dict(exchange='NSE',symbol='ONE',entity_id='IN:ONE',security_type='EQUITY')
+    with pytest.raises(ValueError):
+        adapter.listings.register_local('alice',[first,{**first,'symbol':'TWO','identity_basis':'yahoo_metadata'}])
+    assert adapter.listings.search('alice','NSE')['listings']==[]
+    prior=local(adapter)
+    with pytest.raises(ValueError):
+        adapter.listings.register_local('alice',[first,dict(exchange='NSE',symbol='SYNTH',entity_id='IN:OTHER',security_type='EQUITY')])
+    assert adapter.listings.get('alice','NSE:ONE') is None
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
 
 
-def test_pagination_and_inherited_listing_lookup(adapter):
-    first = adapter.search("alice", limit=1)
-    assert first["status"] == "partial"  # Unsupported security series are visible.
-    assert first["result"]["next_offset"] == 1
-    second = adapter.search("alice", limit=1, offset=1)
-    assert first["result"]["listings"][0] != second["result"]["listings"][0]
-    listing = first["result"]["listings"][0]
-    assert adapter._listing("alice", listing["listing_id"]) == listing
+def test_local_registration_cannot_downgrade_provider_identity(adapter,monkeypatch):
+    enable(monkeypatch)
+    prior=adapter.resolve('alice','SYNTH')['result']['listing']
+    with pytest.raises(ValueError,match='overwrite'):
+        local(adapter)
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
 
 
-def test_failed_refresh_cannot_resolve_from_cached_directory(adapter, monkeypatch):
-    adapter.search("alice", "ALPHA")
-    def fail(*a, **kw):
-        raise ProviderUnavailable("synthetic denial")
-    monkeypatch.setattr("quant_brain.core.filing_fetch.fetch_filing_result", fail)
-    result = adapter.resolve("alice", "ALPHA")
-    assert result["status"] == "unavailable" and result["error"]["code"] == "stale_evidence"
-    assert all(x["identity_status"] == "unresolved" for x in result["result"]["listings"])
+@pytest.mark.parametrize('kwargs',[{'limit':True},{'limit':101},{'offset':-1},{'refresh':1}])
+def test_invalid_search_bounds(adapter,kwargs):
+    assert adapter.search('alice',**kwargs)['error']['code']=='invalid_input'

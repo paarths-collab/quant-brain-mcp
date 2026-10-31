@@ -7,9 +7,9 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import datetime, timezone
 
-import yfinance as yf
+from quant_brain.core.optional_yahoo import yf
 import pandas as pd
-from yfinance.exceptions import YFTickerMissingError
+from quant_brain.core.optional_yahoo import missing_ticker_error
 
 
 warnings.filterwarnings(
@@ -149,9 +149,9 @@ def _probe_empty(symbol: str, period: str, interval: str):
 		if limit < _PROBE_HARD_TIMEOUT:
 			return None, None, "not confirmed: the probe time budget ran out"
 		return None, PROVIDER_ERROR, "no response from the provider within the time limit"
-	except YFTickerMissingError as exc:
-		return None, NO_DATA, str(exc)
 	except Exception as exc:  # transport, rate limit, Yahoo outage or anything unexpected
+		if missing_ticker_error(exc):
+			return None, NO_DATA, str(exc)
 		return None, PROVIDER_ERROR, str(exc) or type(exc).__name__
 	finally:
 		executor.shutdown(wait=False, cancel_futures=True)

@@ -157,6 +157,11 @@ async def stdio(owner, mode):
             async def call(name, arguments):
                 return payload(await session.call_tool(name, arguments))
             if mode == 'write':
+                local = await call('register_listings', {'listings': [{'exchange': 'NSE', 'symbol': 'LOCAL', 'entity_id': 'IN:LOCAL', 'security_type': 'EQUITY'}]})
+                assert local['verification_status'] == 'unverified' and local['network_used'] is False
+                resolved = await call('nse_resolve_company', {'query': 'LOCAL'})
+                assert resolved['result']['network_used'] is False
+                assert (await call('nse_get_quote', {'listing_id': 'NSE:LOCAL'}))['code'] == 'provider_disabled'
                 status = await call('get_system_status', {})
                 assert status['model_provider_required'] is False
                 assert (await call('record_fact', record('stdio-a', '100')))['recorded']
@@ -174,6 +179,7 @@ async def stdio(owner, mode):
                 assert (await call('record_fact', record('stdio-a', '7')))['recorded']
                 assert (await call('get_fact', {'fact_id': 'stdio-a'}))['normalized_value'] == '7000000'
             else:
+                assert (await call('register_listings', {'listings': [{'exchange':'NSE','symbol':'BLOCKED','entity_id':'IN:BLOCKED','security_type':'EQUITY'}]}))['code'] == 'read_only_mode'
                 assert (await call('get_fact', {'fact_id': 'stdio-a'}))['normalized_value'] == '100000000'
                 assert (await call('record_fact', record('readonly-blocked', '1')))['code'] == 'read_only_mode'
                 assert (await call('get_fact', {'fact_id': 'readonly-blocked'}))['code'] == 'insufficient_evidence'
@@ -247,6 +253,7 @@ def verify_installed(version: str, *, target: Path | None = None) -> None:
                'QUANT_RESEARCH_ENABLED': '0', 'QUANT_THESIS_ENABLED': '1',
                'QUANT_STDIO_OWNER': 'distribution-check', 'QUANT_READ_ONLY': '0', 'MCP_API_KEYS': '',
                'DATABASE_URL': '', 'QUANT_TELEMETRY_ENABLED': '0',
+               'QUANT_YFINANCE_ENABLED': '0', 'QUANT_EXCHANGE_FETCH_ENABLED': '0',
                'PYTHONPATH': str(target) if target else '', 'PYTHONNOUSERSITE': '1',
                'QUANT_INSTALL_TARGET': str(target) if target else ''}
         subprocess.run([sys.executable, '-c', INSTALLED_CHECK], cwd=directory, env=env,

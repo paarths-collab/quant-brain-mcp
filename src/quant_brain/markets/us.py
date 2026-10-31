@@ -90,6 +90,8 @@ def _parse_directory(body):
 
 
 def _error(exc):
+    if getattr(exc, "code", None) in {"provider_disabled", "provider_not_installed"}:
+        return exc.code, str(exc), False
     if isinstance(exc, SourcePermissionRequired):
         return "permission_denied", str(exc), False
     if isinstance(exc, (FilingRateLimit, ProviderRateLimited)):
@@ -115,7 +117,7 @@ def _error(exc):
 
 def _yahoo_metadata(symbol):
     """One exact-symbol probe, with no punctuation or cross-market retry."""
-    import yfinance as yf
+    from quant_brain.core.optional_yahoo import yf
     check_fetch_permission("https://query1.finance.yahoo.com/v10/finance/quoteSummary/" + symbol)
     executor = ThreadPoolExecutor(max_workers=1)
     try:
@@ -182,6 +184,9 @@ class USAdapter(BaseMarketAdapter):
             return invalid
         if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 50000 or type(refresh) is not bool:
             return self.failure("invalid_input", "limit must be 1–100, offset 0–50000, and refresh boolean", status="error")
+        import os
+        if not refresh and not os.getenv("QUANT_SEC_USER_AGENT", "").strip():
+            return self.local_search(owner, query, limit, offset)
         try:
             rows, receipt, state, failure = self._directory(owner, refresh)
         except (ProviderUnavailable, ProviderAuthFailed, ProviderRateLimited, ValueError, TimeoutError, OSError) as exc:
@@ -224,6 +229,9 @@ class USAdapter(BaseMarketAdapter):
             if exchange and exchange != prefix:
                 return self.failure("invalid_input", "Listing prefix and exchange disagree", status="error")
             exchange = prefix
+        from quant_brain.core.optional_yahoo import enabled
+        if not enabled():
+            return self.local_resolve(owner, query, exchange)
         try:
             rows, receipt, state, failure = self._directory(owner)
         except (ProviderUnavailable, ProviderAuthFailed, ProviderRateLimited, ValueError, TimeoutError, OSError) as exc:

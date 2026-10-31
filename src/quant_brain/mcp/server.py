@@ -1370,6 +1370,23 @@ def discover_company_filings(entity_id: str) -> dict:
 
 
 @tracked_tool('company_research')
+def register_listings(listings: list[dict]) -> dict:
+    """Register 1–100 owned local listing assertions without downloading a directory.
+
+    Each item requires exchange (NSE/NYSE/NASDAQ), symbol, entity_id (IN:key or
+    US:ten-digit-CIK) and security_type=EQUITY. Optional name, currency, source_url,
+    security_id and share_class. No provider permission or verification is implied.
+    Local facts and imported filings work independently of optional market data.
+    """
+    from quant_brain.core.market_identity import ListingStore
+    from quant_brain.core.thesis_runtime import get_thesis_service
+    try:
+        return ListingStore(get_thesis_service().store.path).register_local(authenticated_owner.get(), listings)
+    except ValueError as exc:
+        return {"error": str(exc), "code": "invalid_input"}
+
+
+@tracked_tool('company_research')
 def register_companies(companies: list[dict]) -> dict:
     """Atomically register 1-100 {entity_id,entity_name,market} issuers in the owner's catalog.
 

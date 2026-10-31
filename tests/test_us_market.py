@@ -31,6 +31,8 @@ def directory(rows=None, fields=None):
 
 @pytest.fixture
 def service(tmp_path, monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
+    monkeypatch.setenv("QUANT_SEC_USER_AGENT", "Synthetic Tests test@example.invalid")
     adapter = us.USAdapter(tmp_path / "research.db")
     calls = []
 
@@ -242,7 +244,7 @@ def test_sec_identification_is_required_without_live_call(tmp_path, monkeypatch)
             pass
 
     monkeypatch.setattr("quant_brain.core.filing_fetch._PinnedHTTPS", Connection)
-    assert adapter.search("alice")["error"]["code"] == "configuration_required"
+    assert adapter.search("alice", refresh=True)["error"]["code"] == "configuration_required"
 
 
 def test_supplied_class_preserved_and_issuer_only_layout_rejected(service, monkeypatch):

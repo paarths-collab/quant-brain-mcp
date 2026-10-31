@@ -66,6 +66,7 @@
     "record_fact",
     "record_guidance",
     "register_companies",
+    "register_listings",
     "review_filing_earnings",
     "review_guidance",
     "scan_watchlist",

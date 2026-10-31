@@ -32,13 +32,13 @@ def _call(market, method, **kwargs):
 
 
 def nse_search_companies(query: str = '', limit: int = 50, offset: int = 0, refresh: bool = False) -> dict:
-    """NSE: Search the supported listing directory; metadata coverage is separate from financial coverage."""
+    """NSE: Search owned local listings by default; refresh=True explicitly requests optional Yahoo discovery. No NSE directory download."""
     return _call('NSE', 'search', query=query, limit=limit, offset=offset, refresh=refresh)
 
 
-def nse_resolve_company(query: str, exchange: str | None = None) -> dict:
-    """NSE: Resolve an exact supported listing and stable issuer; ambiguity never selects the first candidate."""
-    return _call('NSE', 'resolve', query=query, exchange=exchange)
+def nse_resolve_company(query: str, exchange: str | None = None, refresh: bool = False) -> dict:
+    """NSE: Resolve local identity; refresh=True corroborates an exact symbol using opted-in Yahoo. User assertions remain unverified."""
+    return _call('NSE', 'resolve', query=query, exchange=exchange, refresh=refresh)
 
 
 def nse_get_quote(listing_id: str) -> dict:

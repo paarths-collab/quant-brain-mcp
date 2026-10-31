@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations, for a target catalog of 84. The exact catalog and signatures are
+operations plus local `register_listings`, for a catalog of 85. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -386,3 +386,32 @@ the engine. The dashboard's scale controls convert displayed amounts to these
 API units before calling the tool. Enterprise value, equity value and per-share
 outputs are results of the caller's scenarios, not observed fair values, price
 targets or forecasts.
+
+
+## Local-first provider policy
+
+`register_listings(listings)` adds 1–100 owned **user-supplied, unverified** listings
+without a directory download. Each item supplies `exchange` (NSE/NYSE/NASDAQ),
+`symbol`, `entity_id` (IN:key or US:ten-digit-CIK), and `security_type="EQUITY"`.
+Optional fields: `name`, `currency`, `source_url`, `security_id`, `share_class`.
+Registration cannot overwrite a provider-confirmed identity or remap an existing
+issuer/security. It is an atomic owner-scoped write and is denied in read-only mode.
+
+`nse_search_companies` searches this local catalog by default. `refresh=True`
+requests bounded Yahoo discovery only when the optional provider is installed and
+`QUANT_YFINANCE_ENABLED=1`. Candidates are not automatically registered.
+`nse_resolve_company(query, exchange=None, refresh=False)` returns local identity
+without external verification. With explicit Yahoo opt-in, an unknown exact symbol
+can be corroborated; `refresh=True` rechecks an existing listing. Names, exchanges
+and securities are never guessed or retried through another market. Provider
+metadata is labeled Yahoo-reported, never official NSE verification.
+
+Local financial/readiness/peer tools work with declared listings and owned imported
+facts. Price/history tools require provider-confirmed, sufficiently recent identity
+and an enabled Yahoo provider. Missing observations stay unavailable. US resolution
+also supports local registered listings when Yahoo is disabled; SEC directory
+search is optional and requires contact configuration (or explicit refresh).
+
+See [local setup](../clients/local-research.md). The compatibility tool
+`lookup_listed_companies` still provides explicitly requested official directory
+access subject to source permission; it is not part of the default local workflow.

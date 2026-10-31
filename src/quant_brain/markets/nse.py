@@ -1,22 +1,11 @@
-"""Strict NSE company-equity identity from the archived official directory."""
+"""Local NSE catalog with optional exact-symbol Yahoo corroboration."""
 from __future__ import annotations
-
 from datetime import datetime, timezone
-import csv
-import io
 import re
-
-from quant_brain.core.company_universe import CompanyUniverse
-from quant_brain.core.filing_retrieval import RetrievalService
-from quant_brain.core.financial_facts import (
-    ProviderAuthFailed, ProviderRateLimited, ProviderUnavailable,
-)
-from quant_brain.core.source_permissions import SourcePermissionRequired
+from urllib.parse import quote
+from quant_brain.core.optional_yahoo import enabled, require_enabled, yf
 from quant_brain.markets.base import BaseMarketAdapter, envelope
-
-
-DIRECTORY_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-SUPPORTED_SERIES = frozenset({"EQ"})
+from quant_brain.markets.us import _yahoo_metadata, _error
 
 
 class NSEAdapter(BaseMarketAdapter):
@@ -54,47 +43,6 @@ class NSEAdapter(BaseMarketAdapter):
             upper = upper[:-3]
         return upper, None
 
-    def _directory(self, owner, refresh):
-        # The existing service owns permissions, limits, validation and archival.
-        directory = CompanyUniverse(self.path).lookup_listed_companies(
-            owner, "IN", limit=100, refresh=refresh)
-        source = directory["source"]
-        if source.get("source_url") != DIRECTORY_URL:
-            raise ProviderUnavailable("NSE directory source could not be verified")
-        body, receipt = RetrievalService(self.path).read(owner, "DIRECTORY:IN", source["archive_id"])
-        if receipt.get("retrieved_at") != source.get("retrieved_at"):
-            raise ProviderUnavailable("NSE directory archive provenance changed")
-        reader = csv.DictReader(io.StringIO(body.decode("utf-8-sig")))
-        reader.fieldnames = [field.strip().upper() for field in (reader.fieldnames or [])]
-        # The common directory API intentionally exposes issuer metadata only;
-        # inspect the same archived bytes for security series and source ISIN.
-        rows = []
-        for index, row in enumerate(reader):
-            if index >= 20000:
-                break
-            rows.append({str(key).strip().upper(): (value or "").strip()
-                         for key, value in row.items() if key is not None})
-        return directory, rows
-
-    def _make_listing(self, owner, row, source, eligible=True):
-        symbol = row["SYMBOL"].upper()
-        prior = self.listings.get(owner, "NSE:" + symbol)
-        item = {
-            "listing_id": "NSE:" + symbol,
-            "entity_id": prior["entity_id"] if prior else "IN:" + symbol,
-            "market": self.market, "country": "IN", "exchange": "NSE",
-            "symbol": symbol, "name": row["NAME OF COMPANY"],
-            "security_type": "EQUITY", "series": row["SERIES"].upper(),
-            "security_id": None, "share_class": None, "currency": None,
-            "provider_symbols": {"yahoo": symbol + ".NS"},
-            "source_url": source["source_url"], "retrieved_at": source["retrieved_at"],
-            "source": dict(source), "identity_status": "resolved" if eligible else "unresolved",
-        }
-        isin = row.get("ISIN NUMBER") or row.get("ISIN")
-        if isin and re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
-            item["security_id"] = isin
-            item["isin"] = isin
-        return self.listings.put(owner, item) if eligible else item
 
     def search(self, owner, query="", limit=50, offset=0, refresh=False):
         normalized, error = self._query(owner, query, empty=True)
@@ -102,96 +50,98 @@ class NSEAdapter(BaseMarketAdapter):
             return error
         if type(limit) is not int or not 1 <= limit <= 100 or type(offset) is not int or not 0 <= offset <= 20000 or type(refresh) is not bool:
             return self._failure("invalid_input", "limit must be 1–100, offset 0–20000 and refresh boolean", status="error")
+        if not refresh:
+            return self.local_search(owner, normalized, limit, offset)
+        if not normalized or normalized.startswith("IN:") or offset:
+            return self._failure("invalid_input", "Provider discovery needs a nonempty name/symbol and offset=0; it is not a full exchange directory", status="error")
         try:
-            directory, rows = self._directory(owner, refresh)
-            stamp = datetime.fromisoformat(directory["source"]["retrieved_at"].replace("Z", "+00:00"))
-            age = (datetime.now(timezone.utc) - stamp).total_seconds()
-            if not refresh and not 0 <= age <= 86400:
-                directory, rows = self._directory(owner, True)
-
-        except SourcePermissionRequired as exc:
-            return self._failure("permission_denied", str(exc))
-        except (ProviderAuthFailed, ProviderRateLimited, ProviderUnavailable) as exc:
-            return self._failure("provider_rate_limited" if isinstance(exc, ProviderRateLimited) else exc.code, str(exc), retryable=isinstance(exc, (ProviderRateLimited, ProviderUnavailable)))
-        except (ValueError, UnicodeError, csv.Error, KeyError, TimeoutError, OSError):
-            return self._failure("provider_unavailable", "NSE directory or archived evidence is unavailable", retryable=True)
-
-        source = directory["source"]
-        # Include stored stable issuer aliases when a listing already has one.
-        aliases = self.listings.search(owner, self.market, normalized, limit=100)["listings"] if normalized.startswith("IN:") else []
-        alias_ids = {item["listing_id"] for item in aliases if item["entity_id"].upper() == normalized}
-        matching, omitted = [], []
-        for row in rows:
-            symbol, name = row.get("SYMBOL", "").upper(), row.get("NAME OF COMPANY", "")
-            if normalized not in ("IN:" + symbol + " " + name + " " + symbol).upper() and "NSE:" + symbol not in alias_ids:
+            require_enabled()
+            raw = yf.Search(normalized, max_results=min(limit, 50), news_count=0,
+                            enable_fuzzy_query=False, timeout=10).quotes
+            if not isinstance(raw, list):
+                raise ValueError("Invalid provider search response")
+        except Exception as exc:
+            code, message, retryable = _error(exc)
+            return self._failure(code, message, retryable=retryable)
+        candidates = []
+        for row in raw[:50]:
+            if not isinstance(row, dict):
                 continue
-            series = row.get("SERIES", "").upper()
-            if series not in SUPPORTED_SERIES or not re.fullmatch(r"[A-Z0-9][A-Z0-9.&-]{0,39}", symbol):
-                omitted.append({"symbol": symbol, "series": series or None,
-                                "reason": "unsupported_series" if series else "unknown_security_type"})
+            symbol = row.get("symbol", "")
+            if (not isinstance(symbol, str) or not symbol.endswith(".NS") or
+                    not re.fullmatch(r"[A-Z0-9][A-Z0-9.&-]{0,39}", symbol[:-3]) or
+                    row.get("exchange") not in {"NSE", "NSI"} or row.get("quoteType") != "EQUITY"):
                 continue
-            matching.append(row)
-        matching.sort(key=lambda row: (row["NAME OF COMPANY"].casefold(), row["SYMBOL"]))
-        listings = [self._make_listing(owner, row, source, eligible=directory["status"] != "cached_only") for row in matching[offset:offset + limit]]
-        unknowns = []
-        if directory.get("warning"):
-            unknowns.append(directory["warning"])
-        if omitted:
-            unknowns.append("Only evidenced EQ-series company equities are supported; other or unknown series were omitted.")
-        if directory.get("truncated"):
-            unknowns.append("The official directory exceeds the bounded 20000-row coverage.")
-        result = {
-            "listings": listings, "total_matches": len(matching), "limit": limit, "offset": offset,
-            "next_offset": offset + limit if offset + limit < len(matching) else None,
-            "coverage": "official_directory_metadata_only", "directory_status": directory["status"],
-            "source": source, "omitted": omitted, "truncated": directory.get("truncated", False),
-        }
-        evidence = [{"source_id": source["archive_id"], "source_url": source["source_url"],
-                     "provider": "NSE", "retrieved_at": source["retrieved_at"],
-                     "observed_at": None, "kind": "reported", "sha256": source["sha256"]}]
-        status = "partial" if listings and unknowns else "complete"
-        if not listings and (omitted or directory["status"] == "cached_only"):
-            status = "unavailable"
-        return envelope(self.market, result=result, status=status, unknowns=unknowns, evidence=evidence,
-                        next_actions=["nse_resolve_company"] if listings else [])
+            candidates.append({"listing_id": "NSE:" + symbol[:-3], "symbol": symbol[:-3],
+                               "name": row.get("longname") or row.get("shortname"),
+                               "provider_symbol": symbol, "identity_status": "unresolved",
+                               "source": "yahoo_search", "exchange": "NSE"})
+        return envelope(self.market, {"listings": candidates, "coverage": "bounded_yahoo_search_candidates",
+            "total_matches": len(candidates), "next_offset": None, "network_used": True},
+            status="partial", unknowns=["Search candidates are not an official directory or verified listing identities."],
+            evidence=[{"provider": "yahoo", "retrieved_at": datetime.now(timezone.utc).isoformat()}],
+            next_actions=[{"tool": "nse_resolve_company", "query": x["listing_id"], "refresh": True} for x in candidates])
 
-    def resolve(self, owner, query, exchange=None):
+    def resolve(self, owner, query, exchange=None, refresh=False):
         normalized, error = self._query(owner, query)
         if error:
             return error
+        if type(refresh) is not bool:
+            return self._failure("invalid_input", "refresh must be boolean", status="error")
         if exchange is not None and exchange != "NSE":
-            code = "wrong_market" if isinstance(exchange, str) and exchange in {"NYSE", "NASDAQ", "BSE"} else "unsupported_exchange"
-            return self._failure(code, "The requested exchange is not supported by NSE", status="unsupported")
-        # A name is discovery only. Enumerate every bounded page so an issuer's
-        # second listing cannot be hidden by the search page size.
-        searched = self.search(owner, query, limit=100, refresh=True)
-        if searched.get("error"):
-            return searched
-        if searched["result"]["directory_status"] == "cached_only":
-            searched["status"] = "unavailable"
-            searched["error"] = {"code": "stale_evidence", "message": "Fresh NSE listing confirmation unavailable", "retryable": True}
-            return searched
-        candidates = list(searched["result"]["listings"])
-        next_offset = searched["result"]["next_offset"]
-        while next_offset is not None:
-            page = self.search(owner, query, limit=100, offset=next_offset)
-            if page.get("error"):
-                return page
-            candidates.extend(page["result"]["listings"])
-            next_offset = page["result"]["next_offset"]
-        exact = [item for item in candidates if normalized in {item["symbol"], item["entity_id"].upper()}]
-        if len(exact) == 1:
-            searched["result"] = {"listing": exact[0], "coverage": "official_directory_metadata_only",
-                                  "directory_status": searched["result"]["directory_status"],
-                                  "source": searched["result"]["source"]}
-            searched["next_actions"] = ["nse_get_readiness", "nse_get_quote", "nse_get_history"]
-            return searched
-        if exact or candidates:
-            searched["status"] = "ambiguous"
-            searched["result"]["candidates"] = exact or candidates
-            searched["error"] = {"code": "ambiguous_identity", "message": "Select an exact NSE listing_id from the candidates", "retryable": False}
-            return searched
-        searched["status"] = "unavailable"
-        code = "stale_evidence" if searched["result"]["directory_status"] == "cached_only" else "unresolved_identity"
-        searched["error"] = {"code": code, "message": "No eligible exact NSE listing was established", "retryable": code == "stale_evidence"}
-        return searched
+            return self._failure("wrong_market" if isinstance(exchange, str) and exchange in {"NYSE", "NASDAQ", "BSE"} else "unsupported_exchange",
+                                 "Only NSE is supported by this resolver", status="unsupported")
+        local = self.local_resolve(owner, normalized, "NSE")
+        if not refresh and (not local["error"] or local["status"] == "ambiguous" or not enabled()):
+            return local
+        if local["status"] == "ambiguous":
+            return local
+        prior = (local.get("result") or {}).get("listing")
+        symbol = prior["symbol"] if prior else normalized
+        if not re.fullmatch(r"[A-Z0-9][A-Z0-9.&-]{0,39}", symbol):
+            return self._failure("unresolved_identity", "Select an exact NSE symbol from local records or optional provider search; names and unknown issuer IDs are not guessed")
+        provider_symbol = symbol + ".NS"
+        try:
+            require_enabled()
+            info = _yahoo_metadata(provider_symbol)
+        except Exception as exc:
+            code, message, retryable = _error(exc)
+            return self._failure(code, message, retryable=retryable)
+        if not isinstance(info, dict) or info.get("symbol") != provider_symbol:
+            return self._failure("unresolved_identity", "Provider did not confirm the exact requested symbol; no alternate symbol was tried")
+        if info.get("exchange") not in {"NSE", "NSI"}:
+            return self._failure("wrong_market", "Provider exchange does not match NSE", status="unsupported")
+        asset_types = [info[k] for k in ("quoteType", "instrumentType") if info.get(k)]
+        if not asset_types or any(value != "EQUITY" for value in asset_types):
+            return self._failure("unsupported_asset_class", "Provider must explicitly identify a company equity", status="unsupported")
+        source_url = "https://finance.yahoo.com/quote/" + quote(provider_symbol, safe="") + "/"
+        retrieved = datetime.now(timezone.utc).isoformat()
+        currency = info.get("currency")
+        if not isinstance(currency, str) or not re.fullmatch(r"[A-Z]{3}", currency):
+            currency = None
+        isin = info.get("isin")
+        if not isinstance(isin, str) or not re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}[0-9]", isin):
+            isin = None
+        item = {"listing_id": "NSE:" + symbol, "entity_id": prior["entity_id"] if prior else "IN:" + symbol,
+                "market": "NSE", "country": "IN", "exchange": "NSE", "symbol": symbol,
+                "name": info.get("longName") or info.get("shortName") or symbol,
+                "security_type": "EQUITY", "security_id": isin or (prior or {}).get("security_id"),
+                "share_class": None, "currency": currency, "provider_symbols": {"yahoo": provider_symbol},
+                "source_url": source_url, "retrieved_at": retrieved, "identity_status": "resolved",
+                "identity_basis": "yahoo_metadata", "verification_status": "provider_reported"}
+        if isin:
+            item["isin"] = isin
+        elif prior and prior.get("isin"):
+            item["isin"] = prior["isin"]
+        if prior and not isin and prior.get("security_id"):
+            item["retained_security_identifier_source"] = {"source_url": prior["source_url"], "retrieved_at": prior["retrieved_at"], "identity_basis": prior.get("identity_basis")}
+        evidence = {"provider": "yahoo", "source_url": source_url, "retrieved_at": retrieved,
+                    "symbol": provider_symbol, "exchange": info["exchange"], "quote_type": info["quoteType"] if info.get("quoteType") else info["instrumentType"]}
+        item["identity_evidence"] = [evidence]
+        try:
+            item = self.listings.put(owner, item)
+        except ValueError as exc:
+            return self._failure("identity_conflict", str(exc))
+        return envelope(self.market, {"listing": item, "coverage": "provider_reported_identity", "network_used": True},
+                        evidence=[evidence], unknowns=["Yahoo identity metadata is not direct NSE verification or financial coverage; missing identifiers/currency remain unknown."],
+                        next_actions=[{"tool": "nse_get_readiness"}])

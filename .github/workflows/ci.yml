@@ -92,7 +92,11 @@ jobs:
         shell: bash
         run: python -m pip install --no-deps --force-reinstall dist/*.whl
       - run: python -m pip check
+      - name: Verify local installation has no Yahoo dependency
+        run: python -c "import importlib.util; assert importlib.util.find_spec('yfinance') is None"
       - run: python scripts/dev/verify_distribution.py --installed --source-install --expected-revision "$GITHUB_SHA" dist/*.whl dist/*.tar.gz
+      - name: Install optional provider for mocked compatibility tests
+        run: python -m pip install --require-hashes -r requirements/yfinance.lock
       - run: python -m pytest -q
       - run: kaleido_get_chrome
       - run: python scripts/dev/smoke_test.py

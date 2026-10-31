@@ -1,0 +1,2 @@
+# Optional market-data profile. Provider terms apply separately.
+-r yfinance.lock

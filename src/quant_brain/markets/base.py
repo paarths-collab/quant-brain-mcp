@@ -31,6 +31,31 @@ class BaseMarketAdapter:
                         error={"code": code, "message": message, "retryable": retryable},
                         unknowns=[message], next_actions=next_actions)
 
+    def local_search(self, owner, query="", limit=50, offset=0):
+        result = self.listings.search(owner, self.market, query, limit, offset)
+        result.update(coverage="local_catalog_only", directory_status="local", network_used=False)
+        return envelope(self.market, result, unknowns=["Local catalog coverage is not the exchange universe; user-supplied identities are unverified."],
+                        next_actions=[{"tool": "register_listings"}] if not result["listings"] else [])
+
+    def local_resolve(self, owner, query, exchange=None):
+        result = self.listings.search(owner, self.market, query, limit=100)
+        candidates = []
+        while True:
+            candidates.extend(x for x in result["listings"] if (not exchange or x["exchange"] == exchange)
+                              and query.upper() in {x["listing_id"], x["entity_id"], x["symbol"]})
+            if result["next_offset"] is None:
+                break
+            result = self.listings.search(owner, self.market, query, limit=100, offset=result["next_offset"])
+        if len(candidates) == 1:
+            return envelope(self.market, {"listing": candidates[0], "coverage": "local_catalog_only", "network_used": False},
+                            status="partial", unknowns=["Stored identity returned without external revalidation; user assertions are not provider verification."],
+                            next_actions=[{"tool": self.market.lower() + "_get_readiness"}])
+        if candidates:
+            return envelope(self.market, {"candidates": candidates}, status="ambiguous",
+                            error={"code": "ambiguous_identity", "message": "Select an exact listing ID", "retryable": False})
+        return self.failure("unresolved_identity", "No exact local listing. Register a user-supplied listing, or explicitly enable an optional provider.",
+                            next_actions=[{"tool": "register_listings"}])
+
     def _listing(self, owner, listing_id):
         allowed = ("NSE:",) if self.market == "NSE" else ("NYSE:", "NASDAQ:")
         if not isinstance(listing_id, str) or not listing_id.startswith(allowed):
@@ -38,6 +63,8 @@ class BaseMarketAdapter:
         item = self.listings.get(owner, listing_id)
         if item is None:
             raise ValueError("Resolve the listing with this market's resolve_company tool first")
+        if item.get("identity_basis") == "user_supplied":
+            raise ValueError("Local user-supplied identity is unverified for prices; enable yfinance and resolve with refresh=True before market-data retrieval")
         if item["market"] != self.market:
             raise ValueError("Stored listing does not match this market")
         if item.get("identity_status") != "resolved" or item.get("security_type") != "EQUITY":
@@ -62,6 +89,8 @@ class BaseMarketAdapter:
 
     def quote(self, owner, listing_id):
         from quant_brain.tools.trading.quotes import get_quotes
+        from quant_brain.core.optional_yahoo import require_enabled
+        require_enabled()
         listing = self._listing(owner, listing_id)
         symbol = listing["provider_symbols"]["yahoo"]
         result = get_quotes([symbol])
@@ -82,6 +111,8 @@ class BaseMarketAdapter:
 
     def history(self, owner, listing_id, period="1y"):
         from quant_brain.core.data_loader import fetch_stock_data
+        from quant_brain.core.optional_yahoo import require_enabled
+        require_enabled()
         listing = self._listing(owner, listing_id)
         symbol = listing["provider_symbols"]["yahoo"]
         frame = fetch_stock_data(symbol, period=period)

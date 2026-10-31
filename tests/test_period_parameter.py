@@ -68,3 +68,11 @@ def test_run_group_rejects_invalid_period_cleanly():
     result = run_group("momentum", "AAPL", period="banana")
     assert "error" in result
     assert result["indicators"] == {}
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
