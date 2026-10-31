@@ -180,6 +180,7 @@ NSE_META = {"exchangeName": "NSI", "longName": "Tata Consultancy Services Limite
 
 @pytest.fixture
 def probe(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
     """Drive the default probe with canned Yahoo chart replies (no network)."""
     from quant_brain.core import data_loader
     from quant_brain.core.instrument_resolver import _yahoo_probe
@@ -248,6 +249,7 @@ def test_probe_rate_limit_propagates(probe):
 
 
 def test_resolver_maps_probe_outcomes_end_to_end(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
     replies = iter([chart([{"meta": NSE_META}]), chart(error={"code": "Not Found"}), chart(error={"code": "Unauthorized"})])
     from quant_brain.core import data_loader
 

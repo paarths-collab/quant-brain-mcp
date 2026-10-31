@@ -89,3 +89,97 @@ def test_short_history_still_scans_with_available_mas():
     row = result["results"][0]
     assert row["pct_from_200dma"] is None
     assert row["pct_from_20dma"] is not None
+
+
+def _closes(values):
+    idx = pd.date_range(end="2026-08-14", periods=len(values), freq="B")
+    close = pd.Series(values, index=idx, dtype=float)
+    return pd.DataFrame({"Open": close, "High": close + 1, "Low": close - 1,
+                         "Close": close, "Volume": 1000.0}, index=idx)
+
+
+def _rules(values):
+    return scan_frames({"TEST": _closes(values)})["results"][0]["rules_fired"]
+
+
+def test_false_crossover_dated_counterexample():
+    frame = _closes([1.0] + [100.0] * 198 + [99.75, 101.0])
+    assert frame.index[0] == pd.Timestamp("2025-11-07")
+    assert frame.index[-1] == pd.Timestamp("2026-08-14")
+    assert frame.Close.iloc[-201:-1].mean() == 99.50375
+    assert frame.Close.iloc[-200:].mean() == 100.00375
+    assert "crossed_above_200dma" not in scan_frames({"TEST": frame})["results"][0]["rules_fired"]
+
+
+def test_crossovers_and_equality_use_corresponding_averages():
+    assert "crossed_above_200dma" in _rules([100] * 199 + [99, 101])
+    assert "crossed_below_200dma" in _rules([100] * 199 + [101, 99])
+    # The latest close equals its average; equality counts on the upper side.
+    assert "crossed_above_200dma" in _rules([100] * 198 + [101, 99, 100])
+    # A previous close equal to its average can cross below, but not above.
+    assert "crossed_below_200dma" in _rules([100] * 200 + [99])
+    assert "crossed_above_200dma" not in _rules([100] * 200 + [101])
+
+
+def test_crossover_uses_unrounded_values_and_requires_two_averages():
+    assert "crossed_above_200dma" in _rules([100] * 199 + [99.999, 100.001])
+    assert "crossed_below_200dma" in _rules([100] * 199 + [100.001, 99.999])
+    assert not any(rule.startswith("crossed_") for rule in _rules([100] * 199 + [101]))
+
+
+def test_52_week_high_requires_dated_coverage_and_measures_closes():
+    short = scan_frames({"SHORT": _frame(n=60)})["results"][0]
+    assert short["pct_from_52w_high"] is None
+    assert "near_52w_high" not in short["rules_fired"]
+    frame = _closes([100] * 300)
+    frame.loc[frame.index[-10], "High"] = 500
+    row = scan_frames({"FULL": frame})["results"][0]
+    assert row["pct_from_52w_high"] == 0
+    assert "near_52w_high" in row["rules_fired"]
+
+
+def test_52_week_high_rejects_gaps_and_uncovered_window():
+    frame = _closes([100] * 300)
+    gapped = frame.drop(frame.index[-100:-90])
+    for data in (gapped, frame.tail(252)):
+        row = scan_frames({"TEST": data})["results"][0]
+        assert row["pct_from_52w_high"] is None
+        assert "near_52w_high" not in row["rules_fired"]
+
+
+def test_unsorted_dates_sorted_and_duplicate_dates_rejected():
+    frame = _closes([100] * 299 + [105])
+    ordered = scan_frames({"TEST": frame})["results"][0]
+    shuffled = scan_frames({"TEST": frame.sample(frac=1, random_state=3)})["results"][0]
+    assert shuffled == ordered
+    duplicate = pd.concat([frame, frame.iloc[[-1]]])
+    result = scan_frames({"TEST": duplicate})
+    assert not result["results"]
+    assert "duplicate" in result["failed"][0]["error"].lower()
+
+
+def test_52_week_high_rejects_missing_close_and_uses_trailing_window():
+    frame = _closes([100] * 300)
+    frame.iloc[0, frame.columns.get_loc("Close")] = 500  # outside trailing window
+    assert scan_frames({"TEST": frame})["results"][0]["pct_from_52w_high"] == 0
+    frame.iloc[-30, frame.columns.get_loc("Close")] = float("nan")
+    row = scan_frames({"TEST": frame})["results"][0]
+    assert row["pct_from_52w_high"] is None
+    assert "near_52w_high" not in row["rules_fired"]
+
+
+def test_weekly_observations_do_not_establish_daily_coverage():
+    idx = pd.date_range(end="2026-08-14", periods=53, freq="7D")
+    close = pd.Series(100.0, index=idx)
+    frame = pd.DataFrame({"Open": close, "High": close + 1, "Low": close - 1,
+                          "Close": close, "Volume": 1000.0})
+    row = scan_frames({"WEEKLY": frame})["results"][0]
+    assert row["pct_from_52w_high"] is None
+    assert "near_52w_high" not in row["rules_fired"]
+    coverage = row["high_52w_coverage"]
+    assert coverage["available"] is False and coverage["observations"] == 53
+    assert coverage["price_field"] == "supplied Close"
+    assert coverage["window_days"] == 364 and coverage["minimum_observations"] == 252
+    assert coverage["max_gap_days"] == 7
+    full = scan_frames({"DAILY": _closes([100] * 300)})["results"][0]
+    assert full["high_52w_coverage"]["available"] is True

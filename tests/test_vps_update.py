@@ -9,6 +9,8 @@ import os
 import shlex
 import shutil
 import subprocess
+import sqlite3
+import sys
 
 import pytest
 
@@ -48,19 +50,23 @@ def deployment(tmp_path):
     state.mkdir()
     private = repo.parent / ".config" / "quant-brain"
     private.mkdir(parents=True)
-    profile = repo.parent / ".quant-brain" / "codex"
-    profile.mkdir(parents=True)
-    protected = [private / "runtime.env", private / "client-token",
-                 profile / "auth.json", state / "research.sqlite3"]
+    protected = [private / "runtime.env", private / "client-token", state / "research.sqlite3"]
     for path in protected:
         path.write_bytes(("untouched-fixture-" + path.name).encode())
+    (private / "runtime.env").write_text(f"export QUANT_RESEARCH_DB={shlex.quote(str(state / 'research.sqlite3'))}\n")
+    (state / "research.sqlite3").unlink()
+    with sqlite3.connect(state / "research.sqlite3") as db:
+        db.execute("CREATE TABLE research_jobs (id TEXT, status TEXT)")
     before = {p: p.read_bytes() for p in protected}
     old_venv = repo / ".venv"
     (old_venv / "bin").mkdir(parents=True)
     (old_venv / "marker").write_text("original environment")
     old_python = old_venv / "bin" / "python"
-    old_python.write_text("#!/bin/sh\nexit 0\n")
+    old_python.write_text(f"#!/bin/sh\nexec {shlex.quote(sys.executable)} \"$@\"\n")
     old_python.chmod(0o755)
+    migration = old_venv / "bin" / "quant-brain-migrate"
+    migration.write_text("#!/bin/sh\nexit 0\n")
+    migration.chmod(0o755)
     bins = tmp_path / "bin"
     bins.mkdir()
     events = tmp_path / "events"
@@ -70,7 +76,18 @@ def deployment(tmp_path):
         p.write_text("#!/bin/bash\nset -eu\n" + source)
         p.chmod(0o755)
     event_q, failure_q = shlex.quote(str(events)), shlex.quote(str(failure))
-    executable("systemctl", f'echo "systemctl $*" >> {event_q}\n')
+    unit_file = tmp_path / "http-unit"
+    unit_file.write_text("ExecStart=python -m uvicorn quant_brain.mcp.http:app\n")
+    internal_unit = tmp_path / "internal-unit"
+    executable("systemctl", f'''echo "systemctl $*" >> {event_q}
+if [[ "${{1:-}}" == cat ]]; then
+  if [[ "$2" == quant-brain-internal.service ]]; then
+    test -f {shlex.quote(str(internal_unit))}
+  else
+    cat {shlex.quote(str(unit_file))}
+  fi
+fi
+''')
     executable("flock", "exit 0\n")
     # Stable venv Python stands in for dependency installation/test/MCP calls.
     python_stub = tmp_path / "venv-python"
@@ -108,7 +125,7 @@ cp {shlex.quote(str(python_stub))} "$3/bin/python"
     updater.write_text(source)
     env["PATH"] = str(bins) + os.pathsep + env["PATH"]
     return dict(repo=repo, previous=previous, target=target, env=env, updater=updater,
-                events=events, failure=failure, before=before, state=state)
+                events=events, failure=failure, before=before, state=state, unit_file=unit_file, internal_unit=internal_unit)
 
 
 @pytest.mark.parametrize("mode", ["success", "health", "signal", "preflight"])
@@ -125,8 +142,7 @@ def test_update_lifecycle_and_preservation(deployment, mode):
         assert (d["repo"] / ".venv").is_symlink()
         assert (d["repo"] / ".venv" / "bin" / "python").exists()
         assert events.index("python -m pytest -q") < events.index("systemctl stop quant-brain")
-        assert events.index("systemctl stop quant-brain") < events.index("systemctl stop quant-brain-internal")
-        assert events.index("systemctl start quant-brain-internal") < events.index("systemctl start quant-brain")
+        assert not any("systemctl start quant-brain-internal" in event or "systemctl stop quant-brain-internal" in event for event in events)
     else:
         assert result.returncode != 0
         assert current == d["previous"], result.stdout + result.stderr
@@ -170,9 +186,7 @@ def test_dirty_checkout_is_rejected_without_stopping_services(deployment):
 
 def test_old_service_paths_are_rejected_before_update(deployment):
     d = deployment
-    systemctl = d["repo"].parents[1] / "bin" / "systemctl"
-    with systemctl.open("a") as stream:
-        stream.write('if [[ "${1:-}" == cat ]]; then echo "ExecStart=python -m uvicorn render_app:app"; fi\n')
+    d["unit_file"].write_text("ExecStart=python -m uvicorn render_app:app\n")
     result = subprocess.run(["bash", str(d["updater"]), d["target"]],
                             env=d["env"], capture_output=True, text=True, timeout=20)
     assert result.returncode != 0
@@ -181,3 +195,59 @@ def test_old_service_paths_are_rejected_before_update(deployment):
     assert run("git", "rev-parse", "HEAD", cwd=d["repo"], env=d["env"]) == d["previous"]
     assert (d["repo"] / ".venv" / "marker").read_text() == "original environment"
     assert all(path.read_bytes() == content for path, content in d["before"].items())
+
+
+def test_retired_internal_unit_is_rejected_before_update(deployment):
+    d = deployment
+    d["internal_unit"].write_text("retired service")
+    result = subprocess.run(["bash", str(d["updater"]), d["target"]],
+                            env=d["env"], capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "Retired internal service found" in result.stdout
+    assert "systemctl stop" not in d["events"].read_text()
+    assert not (d["state"] / "releases").exists()
+    assert all(path.read_bytes() == content for path, content in d["before"].items())
+
+
+@pytest.mark.parametrize("status,migrated", [("queued", False), ("running", True), ("completed", False)])
+def test_unmigrated_history_is_rejected_without_mutation(deployment, status, migrated):
+    d = deployment
+    database = d["state"] / "research.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO research_jobs VALUES ('historical', ?)", (status,))
+        if migrated:
+            db.execute("CREATE TABLE release_migrations (version TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO release_migrations VALUES ('model-free-1')")
+    before = database.read_bytes()
+    result = subprocess.run(["bash", str(d["updater"]), d["target"]],
+                            env=d["env"], capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "Legacy research needs explicit migration" in result.stderr
+    assert "systemctl stop" not in d["events"].read_text()
+    assert not (d["state"] / "releases").exists()
+    assert database.read_bytes() == before
+
+
+def test_migrated_completed_history_is_preserved(deployment):
+    d = deployment
+    database = d["state"] / "research.sqlite3"
+    with sqlite3.connect(database) as db:
+        db.execute("INSERT INTO research_jobs VALUES ('historical', 'completed')")
+        db.execute("CREATE TABLE release_migrations (version TEXT PRIMARY KEY)")
+        db.execute("INSERT INTO release_migrations VALUES ('model-free-1')")
+    before = database.read_bytes()
+    result = subprocess.run(["bash", str(d["updater"]), d["target"]],
+                            env=d["env"], capture_output=True, text=True, timeout=20)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert database.read_bytes() == before
+
+
+def test_old_environment_is_rejected_before_remote_or_service_action(deployment):
+    d = deployment
+    (d["repo"] / ".venv/bin/quant-brain-migrate").unlink()
+    result = subprocess.run(["bash", str(d["updater"]), d["target"]],
+                            env=d["env"], capture_output=True, text=True, timeout=20)
+    assert result.returncode != 0
+    assert "explicit stopped-service upgrade" in result.stdout
+    assert not d["events"].exists()
+    assert not (d["state"] / "releases").exists()

@@ -4,9 +4,9 @@ Install the selected requirements profile, then install the application with
 `python -m pip install --no-deps -e .` before using the commands below. See the
 [installation and migration guide](../repository-layout.md#install-and-run).
 
-The canonical server exposes 66 tools through stdio or authenticated Streamable
-HTTP. Financials, supported filing imports, Thesis Watch, screening, valuation and
-guidance run without a model SDK, a dashboard or the optional Codex agent service.
+The canonical server exposes its approved tool catalog through stdio or
+authenticated Streamable HTTP. Financials, supported filing imports, Thesis Watch, screening, valuation and
+guidance run without a model SDK or a dashboard.
 Your MCP client supplies its own model. HTTP clients must support bearer headers;
 this server does not provide OAuth.
 
@@ -33,6 +33,7 @@ cd "$HOME/quant-brain-mcp"
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements/base.txt
 .venv/bin/python -m pip install --require-hashes -r requirements/filing.lock
+.venv/bin/python -m pip install --no-deps .
 .venv/bin/python scripts/ops/setup_research_desk.py --directory "$HOME/.local/share/quant-brain"
 ```
 
@@ -59,12 +60,11 @@ source "$HOME/.local/share/quant-brain/research-desk.env"
 if test -f "$HOME/.local/share/quant-brain/research-sec.env"; then
   source "$HOME/.local/share/quant-brain/research-sec.env"
 fi
-export QUANT_RESEARCH_ENABLED=0
 .venv/bin/python -m uvicorn quant_brain.mcp.http:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-This starts only the MCP server. It does not start the optional internal agent
-service, a dashboard or a filing scheduler. Stop the foreground process before
+This starts one model-free MCP process. Fact/thesis operations are enabled by
+default unless `QUANT_THESIS_ENABLED=0`. A filing scheduler is installed separately. Stop the foreground process before
 starting the supervised service on the same port.
 
 ## Keep the HTTP service running
@@ -144,7 +144,8 @@ where Chrome/Chromium is available; install it with `kaleido_get_chrome` if need
 
 Before relying on saved research, also verify:
 
-1. Missing and wrong tokens receive HTTP 401. A valid client discovers 66 tools.
+1. Missing and wrong tokens receive HTTP 401. A valid client discovers the exact
+   approved names in the installed `quant_brain/resources/tool-catalog.json`.
 2. `get_system_status` reports a readable database and the expected source flags;
    a green public `/health` alone proves only process liveness.
 3. Import a permitted supported filing and inspect its currency, period, source
@@ -158,8 +159,11 @@ Watches only run periodically after a separate worker is installed. Follow the
 the client. Public-source restrictions, unsupported filing layouts and model-client
 compatibility need separate checks on the destination installation.
 
-For updates, back up state, wait for active work, install dependencies for the
-reviewed new revision and restart the service. Repeat the checks above. A Git
-rollback does not restore the research database. The separate
-[Codex-agent VPS installer](vps-deployment.md) is for operators who explicitly want
-that optional runtime; it is not required for this MCP-only deployment.
+For updates, back up state, pause writers, install dependencies and the package
+for a reviewed revision, then restart HTTP and repeat these checks. Existing
+agent installations must first complete the explicit
+[model-free migration](research-runtime.md#upgrade-an-old-agent-installation-explicitly).
+Historical status/report reads never migrate or resume old jobs. A Git rollback
+does not restore the database. The optional [Ubuntu VPS installer](vps-deployment.md)
+creates the same single HTTP service for a first installation; it is an alternative
+to the user-unit instructions above.

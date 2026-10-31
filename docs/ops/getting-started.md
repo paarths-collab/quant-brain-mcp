@@ -6,15 +6,17 @@ Install the selected requirements profile, then install the application with
 
 Hosted connections require an operator-issued bearer token. Use a client with custom Authorization-header support; this server does not provide an OAuth login flow. See [deployment configuration](deployment.md).
 
-## Run the original MCP server locally
+## Run the MCP server locally
 
-This runs the 66-tool server, including opt-in Thesis Watch and company research tools. The optional dashboard is not required.
+This runs the model-free server, including default-enabled Thesis Watch and
+deterministic company research tools. The optional dashboard is not required.
 Use Python 3.12 on macOS or Linux:
 
 ```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements/base.txt
+python -m pip install --no-deps -e .
 ```
 
 Create a private local token once. The file below is ignored by Git; keep it
@@ -69,20 +71,18 @@ The seven original backtests use completed-bar signals, next-bar opening-price
 fills, a 0.1% fee per order, and closing-price valuations. They assume no slippage.
 They do not trade on the same closing price that produced the signal.
 
-Install `requirements/research.txt` for the optional filing/PDF and research
-runtime. Agent research requires its documented separate setup; it is not needed
-for this market-tool demonstration. Charts require Chrome for Kaleido. Persistent
-price alerts require PostgreSQL. Those optional capabilities are not established
-by passing the live market check.
+Install `requirements/research.txt` for the compatibility profile with bounded
+PDF extraction. It contains no model runtime. Charts need Chrome/Chromium for
+Kaleido; durable price alerts need PostgreSQL. The live market check alone does
+not establish those optional capabilities.
 
 ## Choose your endpoint
 
-For saved thesis assumptions and on-demand evidence checks, enable
-`QUANT_THESIS_ENABLED=1` before starting the same server. This also enables stored
-facts and deterministic filing workflows, without enabling model research.
-Follow the [Thesis Watch guide](../product/thesis-watch.md) for a complete example and a
-synthetic MCP protocol check. Its basic fact/thesis demo uses `requirements/base.txt`;
-PDF/filing parsing additionally needs `requirements/research.txt`.
+Saved facts, theses and deterministic filing workflows are enabled by default.
+Set `QUANT_THESIS_ENABLED=0` only to disable them. Follow the
+[Thesis Watch guide](../product/thesis-watch.md) for examples; any instructions to
+opt in to thesis support are unnecessary on the model-free release. PDF/filing
+parsing additionally needs the filing dependencies.
 
 For a personal VPS, use your configured public URL, such as
 `https://quant.example.com/mcp`, after completing the [VPS setup](vps-deployment.md).
@@ -90,18 +90,18 @@ The example domain is a placeholder. Use only the endpoint configured for your
 licensed installation. Transport: **Streamable HTTP**. Verify the deployed revision,
 authentication and enabled features separately. `/mcp` is a protocol endpoint.
 
-## Personal Codex research setup
+## Model-free runtime and historical reports
 
-For Claude → Quant Brain → Codex research agents on your computer, follow the
-[research runtime guide](research-runtime.md#start-both-servers). It includes local
-secret generation, two-server startup, and a Claude Code connection that stores an
-environment-variable reference instead of your raw token. A deployed URL alone
-does not enable the optional research workers or authenticate Codex.
+The server never asks for a model login or starts an internal agent runtime.
+Use your client's assistant to choose deterministic tools and interpret results.
+Historical status/report reads preserve original model provenance and never
+recover or migrate unfinished jobs. `start_research` is retired. Existing agent
+installations need the explicit [backed-up upgrade](research-runtime.md#upgrade-an-old-agent-installation-explicitly).
 
 ## Claude Desktop / Claude Web
 
 1. Open **Customize → Connectors → Add → Add custom connector**.
-2. Enter the outer server's public HTTPS `/mcp` URL.
+2. Enter the server's public HTTPS `/mcp` URL.
 3. Choose **No sign in** for OAuth, since this server uses a fixed bearer token.
 4. Under **Request headers**, set `Authorization` to `Bearer <operator-issued token>`.
 5. Add the connector and enable it for the conversation.
@@ -122,17 +122,18 @@ claude
 ```
 
 Keep the JSON single-quoted, and launch Claude with that environment variable set.
-For the local research setup, use `http://127.0.0.1:8000/mcp` instead of the hosted
+For local HTTP, use `http://127.0.0.1:8000/mcp` instead of the hosted
 URL. Check `/mcp` inside Claude to confirm connection.
 [Official Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
 
 ## Other MCP clients
 
-An MCP streamable HTTP client with bearer-header support works — point it at the URL above. The server is also listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0.1/servers?search=quant-brain-mcp) as `io.github.paarths-collab/quant-brain-mcp`.
+Use an MCP Streamable HTTP client with bearer-header support, or a local stdio
+client configured with `quant-brain-stdio`. See the [client guide](../clients/mcp-clients.md).
 
 ## First prompt to try
 
-> *"What's RELIANCE trading at, and is it overbought? Check momentum and trend."*
+> *"Check the quote, momentum and trend for RELIANCE.NS. Show source timestamps and missing data."*
 
 Claude will call `get_quote`, `analyze_momentum`, and `analyze_trend` and synthesize the answer.
 
@@ -142,10 +143,11 @@ Claude will call `get_quote`, `analyze_momentum`, and `analyze_trend` and synthe
 |---|---|---|
 | US | plain symbol | `AAPL`, `MSFT`, `NVDA` |
 | India (NSE) | symbol + `.NS` | `RELIANCE.NS`, `TCS.NS` |
-| India (BSE) | symbol + `.BO` | `RELIANCE.BO` |
 | Indices | caret prefix | `^GSPC` (S&P 500), `^NSEI` (NIFTY 50) |
 
-Market tools can try `.NS` automatically — `RELIANCE` resolves to `RELIANCE.NS` and is benchmarked against NIFTY, not the S&P.
+Use an explicit market and listing. The `nse_*` and `us_*` company-research
+routes resolve listings before quote/history calls; pass the returned listing ID.
+There is no cross-market suffix retry. BSE company research is deferred.
 
 ## Troubleshooting
 
@@ -163,19 +165,25 @@ The server runs stateless HTTP. Reconnect the client and confirm the URL ends in
 
 ### A ticker returns "No data found"
 
-- Indian stocks need `.NS` (auto-tried) or `.BO` (not auto-tried).
+- For legacy NSE quote inputs, use an explicit `.NS` symbol; do not rely on suffix retry.
 - Symbols can change after corporate actions; verify the current exchange symbol.
 - Yahoo occasionally rate-limits; retry after a few seconds.
 
 ## Data expectations
 
 - **Quote freshness**: provider delay varies. `as_of` / `fetched_at` record retrieval, not trade time; `market_timestamp` is unknown when the provider does not supply it.
-- **NSE/BSE quotes**: the tool discloses an approximate delay; actual price age is unknown without a provider observation timestamp.
+- **NSE quotes**: the tool discloses an approximate delay; actual price age is unknown without a provider observation timestamp.
 - **History**: daily bars, selectable window from `1d` to `max` via the `period` parameter (default `2y`).
 - **History adjustment**: historical analysis requests dividend/split-adjusted bars; this is distinct from quote snapshots.
 
-Research jobs are NSE-only and normalize bare symbols to `.NS`; the broader market-tool formats above do not extend the research workflow to other exchanges.
+These ticker conventions describe legacy market-tool inputs. Prefer the explicit
+`nse_*` and `us_*` routes for supported NSE and NYSE/Nasdaq company research.
+BSE is deferred for those routes; a provider quote convention does not establish
+supported company-research coverage. Existing ticker-only history remains
+unresolved until an explicit listing identity is available.
 
 ## Research desk
 
-For the local dashboard, synthetic demo, shared owner setup, SEC sync and worker, see the [Research Desk guide](../product/research-desk.md). The local dashboard needs `requirements/desk.txt`; the original MCP server needs both `requirements/base.txt` and `requirements/desk.txt`. Agent research has separate model and configuration gates.
+For the local dashboard, synthetic demo, shared owner setup, SEC sync and worker, see the [Research Desk guide](../product/research-desk.md). The optional local dashboard needs `requirements/desk.txt`; the MCP server uses
+`requirements/base.txt` plus filing dependencies when required. None requires
+a model runtime or model account.

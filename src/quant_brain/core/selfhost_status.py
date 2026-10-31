@@ -25,7 +25,7 @@ class SelfhostStatus:
                 'pdf_dependencies':{'pikepdf':importlib.util.find_spec('pikepdf') is not None,
                                     'tesseract':shutil.which('tesseract') is not None},
                 'company_coverage':CompanyUniverse(self.path).search(owner,limit=1)['coverage_count'],
-                'optional_agent_research':'Separate opt-in runtime; direct MCP tools do not call a model',
+                'embedded_model_runtime':'retired; historical reports remain readable',
                 'warnings':['Configured SEC identification does not prove source access.',
                             'Worker health describes poll execution; inspect issuer source status for actual filing updates.',
                             'OCR output requires review. Database quick_check is not a backup restore test.']}

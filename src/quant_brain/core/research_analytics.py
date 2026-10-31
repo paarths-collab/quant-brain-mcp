@@ -109,7 +109,19 @@ class ResearchAnalytics:
             rows.append({'entity_id':entity,'metrics':values})
         different=any(len({(r['metrics'][i].get('period_start'),r['metrics'][i].get('period_end')) for r in rows if r['metrics'][i]['status']=='available'})>1 for i in range(len(metrics)))
         currencies_differ=any(len({r['metrics'][i].get('unit') for r in rows if r['metrics'][i]['status']=='available' and (r['metrics'][i].get('unit','').endswith(' ones') or r['metrics'][i].get('unit','').endswith('/share'))})>1 for i in range(len(metrics)))
-        return {'rows':rows,'warnings':['Inputs may be unverified.']+(['Periods differ across peers; values are not necessarily like-for-like.'] if different else [])+(['Currencies differ across peers; values are not directly comparable.'] if currencies_differ else [])}
+        def definitions(value):
+            if not isinstance(value, dict): return []
+            if isinstance(value.get('fact'), dict):
+                fact=value['fact']
+                return [(fact.get('metric'),fact.get('metric_definition'),fact.get('kind'),fact.get('basis'))]
+            result=[]
+            for item in value.get('inputs', []): result.extend(definitions(item))
+            return result
+        definitions_differ=any(len({tuple(sorted(definitions(r['metrics'][i].get('calculation', {}))))
+                                   for r in rows if r['metrics'][i]['status']=='available'})>1
+                               for i in range(len(metrics)))
+        return {'rows':rows,'comparison_compatible':not (different or currencies_differ or definitions_differ),
+                'warnings':['Inputs may be unverified.']+(['Periods differ across peers; values are not necessarily like-for-like.'] if different else [])+(['Currencies differ across peers; values are not directly comparable.'] if currencies_differ else [])+(['Metric definitions differ across peers; values are not directly comparable.'] if definitions_differ else [])}
 
     def valuation_scenarios(self,owner,entity_id,base_fact_id,shares_outstanding,net_debt,scenarios,as_of,market_cap=None,cash_flow_basis=None,ocf_proxy=False):
         text(owner,'owner'); text(entity_id,'entity_id'); text(base_fact_id,'base_fact_id'); time=cutoff(as_of)

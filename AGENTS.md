@@ -35,16 +35,20 @@ Install the selected runtime profile and the development tools, then install
 this package for development:
 
 ```bash
-python -m pip install -r requirements/research.txt -r requirements/dev.txt
-python -m pip install --require-hashes -r requirements/desk.lock -r requirements/pdf.lock
+python -m pip install --require-hashes -r requirements/research.txt
+python -m pip install -r requirements/dev.txt
+# Optional workbench/native OCR profiles:
+# python -m pip install --require-hashes -r requirements/desk.lock -r requirements/pdf.lock
 python -m pip install --no-deps -e .
 python scripts/dev/check_repository.py
 python -m pytest -q
 ```
 
-For a lightweight workbench environment, use `requirements/desk.lock` instead of
-the research profile. The chart smoke check requires a local Chrome/Chromium
-installation; native OCR needs Tesseract. Tests using real market data, retained
+The `research.txt` profile is model-free base plus optional PDF extraction,
+without a model SDK/CLI or login. For a lightweight workbench environment, use
+`requirements/desk.lock` instead of that compatibility profile. Basic MCP and
+fact/thesis operations use `requirements/base.txt`; PDF extraction is optional.
+The chart smoke check requires a local Chrome/Chromium installation; native OCR needs Tesseract. Tests using real market data, retained
 filings or PostgreSQL are explicitly opt-in. Never disguise skipped checks as
 validated integrations.
 

@@ -45,6 +45,12 @@ def equity_scope_error(symbols: object) -> dict | None:
     items = [symbols] if isinstance(symbols, str) else symbols if isinstance(symbols, (list, tuple, set)) else []
     if any(is_crypto_symbol(item) for item in items):
         return {"error": _MESSAGE, "error_type": UNSUPPORTED_ASSET_CLASS, "code": UNSUPPORTED_ASSET_CLASS}
+    for item in items:
+        if isinstance(item, str):
+            symbol = item.strip().upper()
+            if symbol.endswith((".BO", ".L", ".TO", ".HK", ".AX", ".SS", ".SZ")):
+                return {"error": "This release supports NSE and US company research; this exchange is unsupported.",
+                        "error_type": "unsupported_market", "code": "unsupported_market"}
     return None
 
 

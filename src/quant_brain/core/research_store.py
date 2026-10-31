@@ -95,8 +95,20 @@ class ResearchStore:
             return self._read(connection, owner, job_id)
 
     def get(self, owner: str, job_id: str) -> dict | None:
-        with self._connection() as connection:
+        """Read an existing database without initialization, recovery or writes."""
+        if not owner:
+            raise ValueError("Research jobs require an owner")
+        if not self.path.is_file():
+            return None
+        connection = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+        connection.row_factory = sqlite3.Row
+        try:
+            # An existing pre-initialization file contains no historical jobs.
+            if connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='research_jobs'").fetchone() is None:
+                return None
             return self._read(connection, owner, job_id)
+        finally:
+            connection.close()
 
     def update(self, owner: str, job_id: str, *, status: str | None = None,
                stage: str | None = None, report: Any = _UNSET,
@@ -164,5 +176,22 @@ class ResearchStore:
                 "UPDATE research_jobs SET status='failed', stage='interrupted', error=?, updated=? "
                 "WHERE status IN ('queued', 'running')",
                 ("Research interrupted by application restart; start a new job.", _now()),
+            )
+            return cursor.rowcount
+
+    def retire_unfinished(self) -> int:
+        """Explicit migration only: preserve rows/events and fail unfinished legacy jobs.
+
+        Backup/rollback orchestration belongs to the operator migration. Ordinary
+        service reads and lifecycle hooks never call this method.
+        """
+        if not self.path.is_file():
+            return 0
+        with self._connection() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            cursor = connection.execute(
+                "UPDATE research_jobs SET status='failed', stage='legacy_runtime_retired', error=?, updated=? "
+                "WHERE status IN ('queued', 'running')",
+                ("Embedded model research runtime retired; no execution was resumed and no result was fabricated.", _now()),
             )
             return cursor.rowcount

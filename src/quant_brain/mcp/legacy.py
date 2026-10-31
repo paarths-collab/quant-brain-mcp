@@ -129,129 +129,26 @@ async def handle_call_tool(name: str, arguments: dict | None) -> list[types.Text
         log(traceback.format_exc())
         return [types.TextContent(type="text", text=f"Tool Error: {str(e)}")]
 
-def _infer_benchmark_ticker(symbol: str) -> str:
-    """Pick the appropriate index for a single ticker's alpha/beta regression."""
-    sym = str(symbol).upper()
-    if sym.endswith((".NS", ".BO")):
-        return "^NSEI"
-    return "^GSPC"
+def _infer_benchmark_ticker(symbol: str) -> None:
+    """Compatibility helper: portfolio benchmarks require explicit source evidence."""
+    return None
 
 
-def _to_float_pct(value, default: float | None = 0.0) -> float | None:
-    """Parse a value like '-2.50%' into -2.50. Returns `default` on failure."""
-    try:
-        return float(str(value).replace("%", "").strip())
-    except Exception:
-        return default
+def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benchmark=None):
+    """Refuse unsupported legacy risk instead of blending constituent statistics.
 
-
-def _finite_or_none(value) -> float | None:
-    """Coerce to float; missing, unparseable or non-finite values become None (never 0.0)."""
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    return number if math.isfinite(number) else None
-
-
-def _compute_portfolio_intelligence(weights: dict, ohlc_frames: dict, infer_benchmark):
-    """Run quant/alpha analysis per HELD ticker and blend by portfolio weight.
-
-    Previously only ONE ticker (whichever resolved first) drove every risk
-    field -- VaR, beta, alpha, factor_exposure, risk_flags -- regardless of
-    portfolio weights. Two users with the identical portfolio in a different
-    list order could get different, sometimes contradictory, verdicts.
-
-    Returns (per_ticker: list[dict], blended: dict | None). Tickers whose
-    analysis fails (insufficient history, benchmark fetch error, etc.) are
-    still reported in per_ticker with their error, but excluded from the
-    blend; blend weights are renormalized over the tickers that succeeded.
-    blended is None only when every held ticker's analysis failed. Each
-    blended metric is further renormalized over the tickers that actually
-    report it (see `metric_coverage`); a metric no ticker reports is None.
+    The legacy public signature has no notional currency or explicit benchmark.
+    Existing OHLC frames do not establish observed source currency/adjustment
+    metadata. The evidence-bound calculator is available to typed internal callers.
     """
-    from quant_brain.core.data_loader import fetch_data
-    from quant_brain.tools.intelligence.alpha_engine import calculate_alpha_metrics
-    from quant_brain.tools.intelligence.engine import get_quant_analysis
+    from quant_brain.core.portfolio_risk import calculate_portfolio_risk
 
-    per_ticker = []
-    for ticker, raw_weight in weights.items():
-        try:
-            weight = float(raw_weight)
-        except (TypeError, ValueError):
-            continue
-        if weight <= 0 or ticker not in ohlc_frames:
-            continue
-
-        benchmark = infer_benchmark(ticker)
-        entry = {"ticker": ticker, "weight": round(weight, 4), "benchmark": benchmark}
-
-        try:
-            entry["quant_analysis"] = get_quant_analysis(ohlc_frames[ticker], benchmark_ticker=benchmark)
-        except Exception as exc:
-            entry["quant_analysis"] = {"error": str(exc)}
-
-        try:
-            entry["alpha_analysis"] = calculate_alpha_metrics(ohlc_frames[ticker], benchmark_ticker=benchmark)
-        except Exception as exc:
-            entry["alpha_analysis"] = {"error": str(exc)}
-
-        per_ticker.append(entry)
-
-    usable = [
-        e
-        for e in per_ticker
-        if "error" not in e["quant_analysis"] and "error" not in e["alpha_analysis"]
-    ]
-    total_weight = sum(e["weight"] for e in usable)
-    if not usable or total_weight <= 0:
-        return per_ticker, None
-
-    def _blend(extract, ndigits):
-        """Weighted average over tickers that HAVE the metric (weights renormalized).
-
-        A missing/unparseable metric is None, never 0.0: a confirmed 0.0 still
-        counts, but an absent one must not dilute the blend or masquerade as
-        zero risk. Returns (value | None, tickers that contributed).
-        """
-        pairs = [(e, extract(e)) for e in usable]
-        pairs = [(e, v) for e, v in pairs if v is not None]
-        metric_weight = sum(e["weight"] for e, _ in pairs)
-        if not pairs or metric_weight <= 0:
-            return None, []
-        value = sum(e["weight"] * v for e, v in pairs) / metric_weight
-        return round(value, ndigits), [e["ticker"] for e, _ in pairs]
-
-    var_pct, var_tickers = _blend(
-        lambda e: _finite_or_none(_to_float_pct(e["quant_analysis"].get("one_day_var_95"), default=None)), 2
+    diagnostics = calculate_portfolio_risk(weights, {}, notional=1, notional_currency=None)
+    diagnostics["reason"] = (
+        "Legacy inputs do not establish observed holding/notional currencies and "
+        "source-adjustment metadata; an explicit compatible benchmark is also required for regression"
     )
-    beta, beta_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("beta")), 3)
-    alpha, alpha_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("alpha_annualized")), 4)
-    r_squared, r2_tickers = _blend(lambda e: _finite_or_none(e["alpha_analysis"].get("r_squared")), 3)
-
-    from collections import Counter
-
-    regimes = [e["quant_analysis"].get("regime") for e in usable if e["quant_analysis"].get("regime")]
-    dominant_regime = Counter(regimes).most_common(1)[0][0] if regimes else None
-
-    blended = {
-        "one_day_var_95_pct": var_pct,
-        "beta": beta,
-        "alpha_annualized": alpha,
-        "r_squared": r_squared,
-        "dominant_regime": dominant_regime,
-        "coverage_weight": round(total_weight, 4),
-        "tickers_used": [e["ticker"] for e in usable],
-        "metric_coverage": {
-            "one_day_var_95_pct": var_tickers,
-            "beta": beta_tickers,
-            "alpha_annualized": alpha_tickers,
-            "r_squared": r2_tickers,
-        },
-    }
-    return per_ticker, blended
+    return [], diagnostics
 
 
 def run_generate_optimized_verdict(
@@ -276,12 +173,7 @@ def run_generate_optimized_verdict(
     ohlc_frames = {}
     excluded_tickers = []
     for t in tickers:
-        # resolve_ticker (not fetch_data) so the dict key is the symbol that
-        # ACTUALLY resolved -- e.g. "RELIANCE" -> "RELIANCE.NS" -- rather than
-        # the raw input. Using the raw string here silently mis-benchmarked
-        # unsuffixed Indian tickers against the S&P 500 (no ".NS" to detect)
-        # and let case variants ("aapl" vs "AAPL") become two "different"
-        # portfolio assets instead of one.
+        # Keep the provider's resolved key so case variants identify one asset.
         df, err, resolved = resolve_ticker(t, period=period)
         if not err and df is not None and not df.empty:
             df.index = df.index.tz_localize(None).normalize()
@@ -300,12 +192,7 @@ def run_generate_optimized_verdict(
         # segment never enters optimization; weights remain frozen thereafter.
         training_prices, validation_prices, validation_metadata = split_validation_history(price_df)
         # Step 1: Optimize on training data only.
-        # NOTE: prices are each ticker's own LOCAL currency (USD for US
-        # tickers, INR for .NS/.BO). A previous "USD normalization" step
-        # divided Indian prices by a single spot FX rate, which cancels out
-        # exactly in percentage-return terms (mu/S/backtests are unaffected
-        # either way) -- it gave the appearance of modeling FX risk while
-        # doing nothing. It has been removed; see `fx_note` in the result.
+        # No currency conversion or inferred FX normalization is applied.
         opt_key = str(optimize_type or "mvo").strip().lower()
         returns = training_prices.pct_change(fill_method=None).dropna()
         mu = returns.mean() * 252
@@ -354,158 +241,48 @@ def run_generate_optimized_verdict(
         bt_results = backtest_optimized_portfolio(validation_prices, weights)
         actual_sharpe = float(bt_results['portfolio_sharpe'])
         
-        # Step 3: Institutional intelligence, blended across the WHOLE portfolio.
-        # Previously only ONE ticker (whichever resolved first) drove every risk
-        # field regardless of weights, so two users with the identical portfolio
-        # in a different list order could get different, sometimes
-        # contradictory, verdicts. Each held ticker is now analyzed on its own
-        # and blended by portfolio weight (renormalized over tickers whose
-        # analysis succeeded).
-        per_ticker_intel, blended_intel = _compute_portfolio_intelligence(
-            weights, ohlc_frames, _infer_benchmark_ticker
-        )
+        # Legacy inputs cannot establish currency/adjustment evidence or a benchmark.
+        # Never average constituent VaR/regression statistics or renormalize a subset.
+        per_ticker_intel, portfolio_diagnostics = _compute_portfolio_intelligence(weights, ohlc_frames)
+        blended_intel = None  # Retain the historical response key without invalid blends.
+        intel_ticker = benchmark_ticker = quant_analysis = alpha_analysis = None
 
-        # A single representative ticker (highest-weighted with usable data) is
-        # still surfaced for readability in `reasoning` and in the legacy
-        # quant_analysis/alpha_analysis fields; all VERDICT MATH below uses the
-        # portfolio-wide blend, not this one ticker.
-        intel_ticker = None
-        benchmark_ticker = None
-        quant_analysis = None
-        alpha_analysis = None
-        if blended_intel:
-            usable_entries = [e for e in per_ticker_intel if e["ticker"] in blended_intel["tickers_used"]]
-            representative = max(usable_entries, key=lambda e: e["weight"])
-            intel_ticker = representative["ticker"]
-            benchmark_ticker = representative["benchmark"]
-            quant_analysis = representative["quant_analysis"]
-            alpha_analysis = representative["alpha_analysis"]
-
-        # Step 4: Risk-adjusted verdicts, computed from the portfolio-wide blend.
+        # Verdicts remain based exclusively on the chronological holdout.
         backtest_verdict = "LOW_HISTORICAL_SHARPE" if math.isfinite(actual_sharpe) else "UNAVAILABLE_HISTORICAL_SHARPE"
         if math.isfinite(actual_sharpe) and actual_sharpe > 1.2:
             backtest_verdict = "HIGH_HISTORICAL_SHARPE"
         elif math.isfinite(actual_sharpe) and actual_sharpe > 0.7:
             backtest_verdict = "MODERATE_HISTORICAL_SHARPE"
 
-        alpha_value = blended_intel["alpha_annualized"] if blended_intel else None
-        beta_value = blended_intel["beta"] if blended_intel else None
-        r_squared = blended_intel["r_squared"] if blended_intel else None
-        # Missing risk is NOT zero risk: None propagates so no capital-at-risk
-        # figure or capital plan is invented when VaR could not be computed.
-        one_day_var_pct = blended_intel["one_day_var_95_pct"] if blended_intel else None
-        risk_available = one_day_var_pct is not None
-        risk_unavailable_reason = None
-        if not risk_available:
-            if blended_intel:
-                risk_unavailable_reason = (
-                    f"1-day VaR was not reported by any of {len(blended_intel['tickers_used'])} analyzed held ticker(s)"
-                )
-            elif per_ticker_intel:
-                risk_unavailable_reason = (
-                    f"portfolio intelligence failed for "
-                    f"{len(per_ticker_intel)} of {len(per_ticker_intel)} held ticker(s)"
-                )
-            else:
-                risk_unavailable_reason = "no held ticker produced portfolio intelligence (0 tickers analyzed)"
-
-        # Verdict is based exclusively on held-out performance. Full-history
-        # alpha/risk diagnostics are descriptive and never upgrade this label.
+        risk_unavailable_reason = (portfolio_diagnostics or {}).get("reason") or (
+            "Observed holding/notional currencies and source-adjustment metadata are unavailable"
+        )
         strategic_verdict = backtest_verdict
-
-        capital_at_risk = None
-        capital_plan = "UNDETERMINED_RISK_UNAVAILABLE"
-        if risk_available:
-            capital_at_risk = abs(one_day_var_pct) / 100 * float(amount)
-            capital_plan = "NOT_PROVIDED_RESEARCH_ONLY"
-
         factor_exposure = "UNKNOWN"
-        if isinstance(alpha_value, (int, float)):
-            factor_exposure = "IDIOSYNCRATIC_ALPHA" if alpha_value > 0.05 else "SYSTEMATIC_BETA"
-
-        risk_flags = []
-        if isinstance(beta_value, (int, float)) and beta_value > 1.5:
-            risk_flags.append("High systematic sensitivity (beta > 1.5)")
-        if isinstance(r_squared, (int, float)) and r_squared > 0.9:
-            risk_flags.append("Closet indexer risk (R-squared > 0.9)")
-        if risk_available and one_day_var_pct < -3.0:
-            risk_flags.append("Tail risk elevated (95% 1-day VaR below -3%)")
-        if not risk_available:
-            risk_flags.append(
-                f"Risk analysis unavailable: {risk_unavailable_reason}; no capital-at-risk figure is implied"
-            )
-
-        # Partial coverage: VaR may come from only some of the analyzed tickers.
-        var_coverage = None
-        if risk_available:
-            analyzed = list(blended_intel["tickers_used"])
-            coverage = blended_intel.get("metric_coverage")
-            # A blend without per-metric coverage predates it: every analyzed ticker counted.
-            var_tickers = analyzed if coverage is None else list(coverage.get("one_day_var_95_pct") or [])
-            analyzed_weight = sum(e["weight"] for e in per_ticker_intel if e["ticker"] in analyzed)
-            used_weight = sum(e["weight"] for e in per_ticker_intel if e["ticker"] in var_tickers)
-            var_coverage = {
-                "tickers_used": var_tickers,
-                "tickers_analyzed": analyzed,
-                "weight_share": round(used_weight / analyzed_weight, 4) if analyzed_weight > 0 else None,
-            }
+        risk_flags = [
+            f"Risk analysis unavailable: {risk_unavailable_reason}; no capital-at-risk figure is implied"
+        ]
 
         reasoning = (
             f"Chronological holdout evaluation ({opt_key.upper()}, frozen training weights) produced Sharpe {actual_sharpe:.2f}, "
             f"total return {bt_results['portfolio_total_return']}, and max drawdown {bt_results['portfolio_drawdown']}."
         )
 
-        if blended_intel:
-            def _fmt(value, scale=1.0, suffix=""):
-                return "unavailable" if value is None else f"{value * scale:.2f}{suffix}"
-
-            def _raw(value):
-                return "unavailable" if value is None else value
-
-            reasoning += (
-                f" Portfolio-weighted risk (blended across {blended_intel['tickers_used']}, "
-                f"coverage {blended_intel['coverage_weight']*100:.0f}% of allocation): "
-                f"Beta={_raw(blended_intel['beta'])}, Alpha={_fmt(blended_intel['alpha_annualized'], 100, '%')}, "
-                f"R-squared={_raw(blended_intel['r_squared'])}, "
-                f"VaR95={_fmt(blended_intel['one_day_var_95_pct'], 1, '%')}, "
-                f"dominant regime={blended_intel['dominant_regime']}."
-            )
-            if intel_ticker:
-                reasoning += f" Representative single-name detail: {intel_ticker} vs {benchmark_ticker}."
-        elif per_ticker_intel:
-            reasoning += " Institutional intelligence unavailable: analysis failed for every held ticker."
-
-        if risk_available:
-            reasoning += (
-                f" Estimated 95% one-day capital-at-risk on notional {amount} is {capital_at_risk:.2f}. "
-                "No capital deployment recommendation is made."
-            )
-            if set(var_coverage["tickers_used"]) < set(var_coverage["tickers_analyzed"]):
-                share = var_coverage["weight_share"]
-                share_text = "" if share is None else f" (about {share * 100:.0f}% of analyzed allocation weight)"
-                reasoning += (
-                    f" Note: VaR covers only {var_coverage['tickers_used']} of the analyzed "
-                    f"{var_coverage['tickers_analyzed']}{share_text}; the other tickers did not report VaR."
-                )
-        else:
-            reasoning += (
-                f" Risk analysis was unavailable ({risk_unavailable_reason}); "
-                "no capital-at-risk figure or capital plan was derived."
-            )
+        reasoning += (
+            f" Risk analysis was unavailable ({risk_unavailable_reason}); "
+            "no capital-at-risk figure or capital plan was derived."
+        )
 
         if risk_flags:
             reasoning += " Risk flags: " + "; ".join(risk_flags) + "."
-
-        if blended_intel and blended_intel.get("dominant_regime") == "MEAN_REVERTING":
-            reasoning += " Historical regime is mean-reverting; trend-rule assumptions may not hold."
 
         res = {
             "requested_tickers": requested_tickers,
             "included_tickers": list(data_dict.keys()),
             "excluded_tickers": excluded_tickers,
             "fx_note": (
-                "Prices are each ticker's own local currency (USD for US tickers, "
-                "INR for .NS/.BO tickers); FX risk between markets is not modeled."
+                "Observed source and notional currencies are not established by this legacy interface; "
+                "FX risk and currency conversion are not modeled."
             ),
             "historical_weights": weights,
             "weight_basis": "Training-period weights, frozen before holdout; not refit on full history.",
@@ -514,24 +291,25 @@ def run_generate_optimized_verdict(
             "limitations": [
                 "A single chronological holdout is not walk-forward validation or evidence of future returns.",
                 "Repeated strategy selection against this holdout can overfit it.",
-                "Risk and alpha diagnostics use full history and are descriptive, not out-of-sample evidence.",
+                "Portfolio risk/regression diagnostics require observed currency and source-adjustment evidence; legacy inputs are insufficient.",
                 "Transaction costs, slippage, taxes, and currency conversion are not modeled.",
             ],
             "portfolio_intelligence": {
                 "per_ticker": per_ticker_intel,
                 "blended": blended_intel,
+                "diagnostics": portfolio_diagnostics,
             },
             "intelligence": quant_analysis,
             "quant_analysis": quant_analysis,
             "alpha_analysis": alpha_analysis,
             "factor_exposure": factor_exposure,
             "risk_assessment": {
-                "status": "available" if risk_available else "unavailable",
+                "status": "unavailable",
                 "reason": risk_unavailable_reason,
-                "var_coverage": var_coverage,
-                "one_day_var_95_pct": f"{one_day_var_pct:.2f}%" if risk_available else None,
-                "one_day_var_95_amount": round(capital_at_risk, 2) if risk_available else None,
-                "capital_plan": capital_plan,
+                "var_coverage": None,
+                "one_day_var_95_pct": None,
+                "one_day_var_95_amount": None,
+                "capital_plan": "UNDETERMINED_RISK_UNAVAILABLE",
                 "risk_flags": risk_flags,
             },
             "intelligence_ticker": intel_ticker,

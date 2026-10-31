@@ -4,7 +4,7 @@ from typing import Any
 from datetime import datetime, timezone
 import math
 
-import yfinance as yf
+from quant_brain.core.optional_yahoo import yf
 import pandas as pd
 
 from quant_brain.core.data_loader import fetch_data

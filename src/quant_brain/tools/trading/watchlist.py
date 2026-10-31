@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import math
 
-import numpy as np
 import pandas as pd
 
 MIN_BARS = 25
@@ -29,6 +28,29 @@ def _last_ma(close: pd.Series, length: int) -> float | None:
         return None
     value = float(close.rolling(length).mean().iloc[-1])
     return value if math.isfinite(value) else None
+
+
+def _high_52w(close: pd.Series) -> float | None:
+    """Highest closing price in the trailing 364 calendar days, if covered.
+
+    This conservative heuristic accepts at most seven calendar days from the
+    window start to its first observation or between observations, with at least
+    252 valid daily closes, allowing
+    ordinary weekends and short holidays without treating count alone as dated coverage. It is
+    not an exchange calendar: longer closures and missing/non-finite closes
+    make the high unavailable. The end is the latest supplied observation.
+    """
+    if not isinstance(close.index, pd.DatetimeIndex) or close.index.hasnans:
+        return None
+    start = close.index[-1] - pd.Timedelta(days=364)
+    year = close.loc[close.index >= start]
+    if len(year) < 252 or year.index[0] - start > pd.Timedelta(days=7):
+        return None
+    if (year.index.to_series().diff().dropna() > pd.Timedelta(days=7)).any():
+        return None
+    if not all(math.isfinite(float(value)) for value in year):
+        return None
+    return float(year.max())
 
 
 def _atr_pct(df: pd.DataFrame, length: int = 14) -> float | None:
@@ -54,8 +76,7 @@ def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
     ma50 = _last_ma(close, 50)
     ma200 = _last_ma(close, 200)
 
-    year = close.tail(252)
-    high_52w = float(year.max())
+    high_52w = _high_52w(close)
 
     vol = df["Volume"].astype(float)
     vol_avg_20 = float(vol.tail(21).iloc[:-1].mean()) if len(vol) > 21 else float(vol.mean())
@@ -80,6 +101,12 @@ def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
         "pct_from_50dma": _pct_from(last, ma50),
         "pct_from_200dma": _pct_from(last, ma200),
         "pct_from_52w_high": _pct_from(last, high_52w),
+        "high_52w_coverage": {
+            "price_field": "supplied Close", "window_days": 364, "minimum_observations": 252,
+            "max_gap_days": 7, "available": high_52w is not None,
+            "observations": int((close.index >= close.index[-1] - pd.Timedelta(days=364)).sum()) if isinstance(close.index, pd.DatetimeIndex) else 0,
+            "note": "Conservative daily-observation heuristic, not an exchange-calendar completeness guarantee",
+        },
         "atr_pct": atr_pct,
         "volume_vs_20d_avg": vol_ratio,
     }
@@ -89,11 +116,11 @@ def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
         rules.append("near_52w_high")
     if vol_ratio is not None and vol_ratio >= VOLUME_SPIKE_MULT:
         rules.append("volume_spike")
-    if row["pct_from_200dma"] is not None:
-        prev_vs_ma200 = _pct_from(prev, ma200)
-        if prev_vs_ma200 is not None and prev_vs_ma200 < 0 <= row["pct_from_200dma"]:
+    prev_ma200 = _last_ma(close.iloc[:-1], 200)
+    if prev_ma200 is not None and ma200 is not None:
+        if prev < prev_ma200 and last >= ma200:
             rules.append("crossed_above_200dma")
-        elif prev_vs_ma200 is not None and prev_vs_ma200 >= 0 > row["pct_from_200dma"]:
+        elif prev >= prev_ma200 and last < ma200:
             rules.append("crossed_below_200dma")
     if row["pct_from_20dma"] is not None and abs(row["pct_from_20dma"]) <= 1.0:
         rules.append("at_20dma")
@@ -113,6 +140,14 @@ def scan_frames(frames: dict[str, pd.DataFrame]) -> dict:
             failed.append({"ticker": ticker, "error": "no data"})
             continue
         try:
+            if df.index.has_duplicates:
+                raise ValueError("duplicate observation dates")
+            df = df.sort_index()
+            if isinstance(df.index, pd.DatetimeIndex):
+                if df.index.hasnans:
+                    raise ValueError("missing observation dates")
+                if df.index.normalize().has_duplicates:
+                    raise ValueError("duplicate observation dates")
             results.append(_scan_one(ticker, df))
         except Exception as exc:
             failed.append({"ticker": ticker, "error": str(exc)})

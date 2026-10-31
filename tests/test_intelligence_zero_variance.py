@@ -66,30 +66,27 @@ def test_normal_benchmark_is_unchanged():
     assert "one_day_var_95" in quant
 
 
-def test_flat_benchmark_ticker_is_excluded_from_blend_not_given_beta_zero():
+def test_legacy_currency_gap_never_allows_partial_blend_or_guessed_benchmark():
     frames = {"AAPL": _ohlc(1), "RELIANCE.NS": _ohlc(2)}
-    # RELIANCE.NS is benchmarked against a flat ^NSEI; AAPL has a normal ^GSPC.
     with _benchmarks({"^GSPC": _ohlc(9), "^NSEI": _ohlc(9, flat=True)}):
-        per_ticker, blended = _compute_portfolio_intelligence(
+        entries, diagnostics = _compute_portfolio_intelligence(
             {"AAPL": 0.5, "RELIANCE.NS": 0.5}, frames, _infer_benchmark_ticker
         )
-
-    failed = next(e for e in per_ticker if e["ticker"] == "RELIANCE.NS")
-    assert "error" in failed["quant_analysis"]
-    assert "error" in failed["alpha_analysis"]
-    assert blended["tickers_used"] == ["AAPL"]
-    aapl = next(e for e in per_ticker if e["ticker"] == "AAPL")
-    assert blended["beta"] == pytest.approx(aapl["alpha_analysis"]["beta"], abs=0.001)
-    assert blended["metric_coverage"]["beta"] == ["AAPL"]
+    assert entries == []
+    assert diagnostics["status"] == "unavailable"
+    assert diagnostics["metrics"] is None
+    assert diagnostics["benchmark"]["beta"] is None
+    assert _infer_benchmark_ticker("AAPL") is None
 
 
-def test_only_flat_benchmark_tickers_gives_no_blend():
+def test_legacy_flat_benchmark_does_not_manufacture_zero_risk():
     with _benchmarks({"^GSPC": _ohlc(9, flat=True)}):
-        per_ticker, blended = _compute_portfolio_intelligence(
+        entries, diagnostics = _compute_portfolio_intelligence(
             {"AAPL": 1.0}, {"AAPL": _ohlc(1)}, _infer_benchmark_ticker
         )
-    assert blended is None
-    assert len(per_ticker) == 1
+    assert diagnostics["status"] == "unavailable"
+    assert diagnostics["metrics"] is None
+    assert entries == []
 
 
 # --------------------------- sector pipeline guard ---------------------------

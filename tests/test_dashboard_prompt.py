@@ -1,4 +1,5 @@
 """Protocol-level prompt checks use synthetic inputs and perform no tool calls."""
+import json
 import asyncio
 import hashlib
 import os
@@ -16,7 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 
 async def check_prompt(session):
     await session.initialize()
-    assert len((await session.list_tools()).tools) == 66
+    catalog = json.loads((ROOT / "src/quant_brain/resources/tool-catalog.json").read_text())
+    assert {tool.name for tool in (await session.list_tools()).tools} == set(catalog["tools"])
     prompts = (await session.list_prompts()).prompts
     assert 'company_dashboard' in {p.name for p in prompts}
     result = await session.get_prompt('company_dashboard', {'company_names':'Synthetic Alpha,Synthetic Beta','period_count':'6'})

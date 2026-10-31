@@ -99,13 +99,13 @@ The evidence pack's SHA-256 detects changed contents; it does not prove authorsh
 ## MCP and research integration
 
 * `inspect_filing(document, comparisons, as_of)` is read-only and is available to
-  the internal research roles as well as authenticated external callers. The quant
+  authenticated external callers. The retired internal role bridge is unavailable. The quant
   role is instructed to use it for supplied filing comparisons and retain its
   refusal codes and source locations. It returns extracted facts and reproducible
   calculations, without database writes or LLM calls.
 * `analyze_filings(documents, comparisons, as_of, question)` accepts up to three
   documents and twenty comparisons and saves an owner-scoped completed run.
-  It requires `QUANT_THESIS_ENABLED=1` or the existing `QUANT_RESEARCH_ENABLED=1` setup. `get_run_evidence(job_id)` and
+  Deterministic facts are enabled by default; `QUANT_THESIS_ENABLED=0` explicitly disables them. `get_run_evidence(job_id)` and
   `scripts/ops/export_evidence_pack.py` can retrieve/export it. Filing runs have their
   own table, so legacy worker restart recovery cannot invalidate completed runs.
 * MCP document dictionaries use `content_base64` for bytes, or `url` for bounded
@@ -145,9 +145,7 @@ normalized inputs, equations, warnings and refusals. This establishes how the
 answer was produced, not that issuer disclosures are true or that every PDF
 layout is supported.
 
-Legacy `start_research` still accepts NSE tickers. India/US support here is for
-document-based analysis; it does not silently expand the legacy market resolver
-or validate global stock symbols. A live six-role model run is a separate test.
+Legacy `start_research` is retired. Supported deterministic filing operations remain available for explicitly identified Indian and US issuers.
 
 ## Validation
 

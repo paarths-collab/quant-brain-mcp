@@ -1,13 +1,11 @@
 # Tool Reference
 
-The public MCP exposes **66 tools**: 25 analysis/alert/chart tools, four research job tools, five fact tools, three filing tools, four thesis tools and twenty-five company research tools. The internal Codex agents receive 21 analysis tools plus read-only `inspect_filing` (22 total); they cannot start research jobs recursively, manage alerts or write theses. Parameters marked **required** must be supplied.
-
-For which agents use these tools, see the [agent and tool map](../engineering/agents-and-tools.md).
-All six implemented roles share the same internal allowlist. The proposed browser,
-broker-feed and broader data capabilities remain outside this scope, not extra
-tools in this reference.
-
-See [Architecture](../engineering/architecture.md) for the system boundaries and [Research runtime](../ops/research-runtime.md) for setup and the Claude connection. HTTP calls require a configured bearer token. Research and alert records are scoped to the authenticated owner; there is no owner parameter to spoof.
+The release contract retains all 66 baseline names and adds 18 paired NSE/US
+operations plus local `register_listings`, for a catalog of 85. The exact catalog and signatures are
+specified in the [release contracts](../engineering/release-contracts.md); the
+installed server's tool list is authoritative. Historical job control is retired,
+while historical reads and the shared deterministic tools remain available. HTTP
+requires a configured bearer token; records are scoped to the authenticated owner.
 
 Common parameter: `period` — history window. One of `1d` `5d` `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` `ytd` `max`. Default `2y` unless noted.
 
@@ -39,7 +37,7 @@ See [self-host operations](../ops/selfhost-operations.md) for worker health and 
 
 ## Thesis Watch
 
-Enable `QUANT_THESIS_ENABLED=1`; no model account or market-data request is needed.
+Facts and thesis tools are enabled by default; `QUANT_THESIS_ENABLED=0` explicitly disables them. No model account or market-data request is needed.
 All records use the authenticated owner and `QUANT_RESEARCH_DB`. For a complete
 walkthrough, evidence contract and supported periods see [Thesis Watch](thesis-watch.md).
 
@@ -64,76 +62,47 @@ otherwise status is `incomplete`. Changes include new breaches, recoveries and
 evidence that became unknown. All calculations use the immutable original
 baseline. Show coverage and source warnings alongside status.
 
-## Research jobs
+## Market-specific research operations
 
-These optional tools require `QUANT_RESEARCH_ENABLED=1`, the research dependencies, a signed-in Codex runtime, and the internal calculation server. They consume the selected Codex account's allowance. Start once, poll status, then fetch the finished report; an HTTP request does not stay open for the entire investigation.
+Each row exists with both `nse_` and `us_` prefixes. Resolve a listing before
+using its listing ID for prices or its immutable issuer ID for financials. A
+name search is discovery, not selection; resolve ambiguity explicitly. Issuer IDs
+remain `IN:<legacy key>` or `US:<ten-digit CIK>`; do not rewrite them as tickers.
 
-### `start_research`
+| Suffix | Arguments |
+| --- | --- |
+| `search_companies` | `query=''`, `limit=50`, `offset=0`, `refresh=False` |
+| `resolve_company` | `query`, `exchange=None` |
+| `get_quote` | `listing_id` |
+| `get_history` | `listing_id`, `period='1y'` |
+| `discover_company_filings` | `entity_id` |
+| `sync_company_filings` | `entity_id`, `as_of=None`, `max_filings=8` |
+| `get_company_financials` | `entity_id`, `as_of`, `basis='consolidated'`, `currency=None` |
+| `get_readiness` | `entity_id`, `operation`, `metrics`, `as_of`, `period='annual'`, `basis='consolidated'`, `currency=None` |
+| `compare_peers` | `entity_ids`, `metrics`, `as_of`, `period='annual'`, `basis='consolidated'`, `currency=None` |
 
-| Param | Type | Notes |
-|---|---|---|
-| `question` | `string` **required** | Nonblank, at most 12,000 characters |
-| `tickers` | `string[]` **required** | 1–5 NSE stock symbols; trimmed, uppercased, deduplicated, with `.NS` appended if absent |
-| `depth` | `"quick"` \| `"standard"` \| `"deep"` | Default `standard` |
+Readiness operations are `company_review`, `peer_comparison`, and
+`earnings_changes`; metrics must be explicit and nonempty. Discovery uses an
+owner-configured feed and may return `configuration_required`. Listing coverage
+does not establish filing or financial coverage. Search, resolution, discovery,
+sync, financials, readiness and peer comparisons may persist cache or facts and
+are blocked in read-only mode; quote and history are network reads. See the
+[shared research skill](../../skills/quant-brain-research/SKILL.md) for workflows.
 
-Symbols such as `TCS` and `RELIANCE.NS` are accepted. Other exchange suffixes are rejected. Before a job is created, every symbol is also checked against the market-data provider to confirm it is a real NSE listing (a bare `AAPL` would otherwise become `AAPL.NS`). An unknown symbol rejects the whole request with `{"error": "Unknown NSE symbol(s): ...", "code": "unsupported_symbol"}`. If the provider cannot be reached or rate-limits the check, the request fails closed with `"code": "symbol_check_unavailable"` and no job is started; retry shortly. Neither failure creates a job or uses model allowance. The `code` key is additive; clients that read only `error` are unaffected. Bare symbols are interpreted as NSE symbols, so confirm the company identity in the findings.
+## Historical research jobs
 
-| Depth | Workflow | Maximum role invocations |
-|---|---|---|
-| `quick` | Company + quant in parallel → auditor → synthesizer | 4 |
-| `standard` | Lead → company + quant in parallel → skeptic → auditor → up to one correction/re-audit → synthesizer | 8 |
-| `deep` | Standard with up to two correction/re-audit rounds | 10 |
-
-Returns the status object described below, including `id`. A fast worker may already have changed the initial `queued` status to `running` when this response arrives.
-
-### `get_research_status`
-
-| Param | Type | Notes |
-|---|---|---|
-| `job_id` | `string` **required** | The `id` returned by `start_research` |
-
-Returns `id`, `status`, `stage`, `created`, `updated`, `tickers`, `depth`, and nullable `error`. Status is `queued`, `running`, `completed`, `failed`, or `cancelled`. `stage` identifies the latest workflow activity (for example `quant`, `auditor`, or `correction_1`); it is not a percentage, and parallel roles can overlap.
-
-### `get_research_report`
-
-| Param | Type | Notes |
-|---|---|---|
-| `job_id` | `string` **required** | The `id` returned by `start_research` |
-
-A completed response contains `id`, `status: "completed"`, `report`, and chronological `events`. Other known jobs return `status`, `stage`, `error`, and `report: null`.
-
-The report contains:
-
-- Request context: `question`, `tickers`, `market: "NSE"`, `currency: "INR"`, `market_timezone: "Asia/Kolkata"`, `created_at`, and `depth`.
-- Conclusions: `summary`, `outcome` (`supported`, `mixed`, or `insufficient_evidence`), `confidence` (`low`, `moderate`, or `high`), `assumptions`, `warnings`, and `disagreements`.
-- Traceable findings: `claims` with evidence IDs, claim kind, assumptions, and a calculation method where applicable; `evidence` with URL/tool URI, title, publication date when known, retrieval date, source type, and excerpt.
-- Review details: `verified_claim_ids`, `verification_basis: "model_review"`, `agent_findings`, `invocation_count`, and `execution_trace`.
-
-`execution_trace` records SDK-observed web searches and allowed MCP tool-call names/statuses, without raw tool arguments, results, or URLs. It does **not** prove that each cited source supports its claim or that a calculation is correct. A `urn:tool:quant_internal:<tool_name>` citation identifies a tool; it is not itself execution proof. Check the claims, sources, warnings, and actual observation dates before relying on the summary. A completed job can correctly return `insufficient_evidence`.
-
-### `cancel_research`
-
-| Param | Type | Notes |
-|---|---|---|
-| `job_id` | `string` **required** | The `id` returned by `start_research` |
-
-Requests cancellation of queued or running work and returns the status object. Completed, failed, and cancelled jobs remain terminal; cancellation does not delete a report or restart a job.
-
-### Limits and errors
-
-The queue accepts at most four active jobs globally and two per authenticated owner, counting both queued and running jobs. One job runs at a time; its company and quant roles run in parallel. The current job execution budget is 900 seconds after a worker starts it, excluding queue time. Each role defaults to 120 seconds, configurable with `QUANT_CODEX_ROLE_TIMEOUT` from 1–600 seconds. These are wall-clock and invocation limits, not a fixed token or cost budget.
-
-Use one outer server worker per research SQLite database. Interrupted work becomes `failed` with stage `interrupted` after recovery; jobs are not automatically resumed. Results survive restarts. There is currently no report-deletion MCP tool or automatic retention policy.
-
-Tool-level failures return an `error` object for disabled research, invalid input, queue capacity, or an unknown/inaccessible job. Another owner's job returns the same `Research job not found` error as a nonexistent ID. Failures after job creation appear in job status with a safe error message; failed jobs have no report. A timeout suggests quick mode or fewer companies. Do not repeatedly resubmit a failed job without checking its error.
-
-Transport failures are separate: missing/invalid bearer credentials return HTTP 401, missing server authentication configuration returns 503, and rate/concurrency limits return 429 with `Retry-After`. The HTTP middleware defaults to 60 requests per minute per owner and four concurrent requests per process; poll with a delay rather than a tight loop.
-
----
+`start_research` and `cancel_research` retain their signatures as retired
+compatibility stubs returning `legacy_runtime_retired`; they do not start or
+cancel a worker. Cancellation checks ownership and does not claim a completed job
+was cancelled. `get_research_status` and `get_research_report` remain owner-scoped
+historical reads and do not initialize or recover a worker. Existing reports retain
+their original provenance and historical verification basis. Before migration,
+unfinished jobs can still display their stored state with an execution-retired
+limitation; they do not resume. Migration details are in the release contracts.
 
 ## Fact tools
 
-Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. Enable `QUANT_THESIS_ENABLED=1` for facts and deterministic filing/thesis workflows, or use the existing `QUANT_RESEARCH_ENABLED=1` research setup. Both require bearer authentication and use the research database (`QUANT_RESEARCH_DB`). These tools are not available to the internal Codex agents. Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](../engineering/fact-contract.md) for the objects and check order.
+Five tools store typed financial facts and run deterministic arithmetic over them; the model requests a calculation by fact ID and the engine computes it or refuses with a typed error. Facts and deterministic filing/thesis workflows are enabled by default; set `QUANT_THESIS_ENABLED=0` to opt out. HTTP requires bearer authentication. These tools use the research database (`QUANT_RESEARCH_DB`). Facts, snapshots and calculations are scoped to the authenticated owner: another owner's fact or job returns the same `insufficient_evidence` error as an unknown ID. See the [fact contract](../engineering/fact-contract.md) for the objects and check order.
 
 | Tool | Params | Returns |
 |---|---|---|
@@ -387,7 +356,7 @@ All three take `tickers` (`string[]`, **required**), `amount` (default `10000`),
 
 ## Company research tools
 
-These fourteen tools require `QUANT_THESIS_ENABLED=1` and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
+These fourteen tools are enabled by default (set `QUANT_THESIS_ENABLED=0` to opt out) and operate on the authenticated owner's data. Use timezone-aware, nonfuture ISO timestamps for `as_of`; source facts remain unverified. See [Research Desk](research-desk.md) for setup, period and provider limits.
 
 | Tool | Parameters and behavior |
 | --- | --- |
@@ -417,3 +386,32 @@ the engine. The dashboard's scale controls convert displayed amounts to these
 API units before calling the tool. Enterprise value, equity value and per-share
 outputs are results of the caller's scenarios, not observed fair values, price
 targets or forecasts.
+
+
+## Local-first provider policy
+
+`register_listings(listings)` adds 1–100 owned **user-supplied, unverified** listings
+without a directory download. Each item supplies `exchange` (NSE/NYSE/NASDAQ),
+`symbol`, `entity_id` (IN:key or US:ten-digit-CIK), and `security_type="EQUITY"`.
+Optional fields: `name`, `currency`, `source_url`, `security_id`, `share_class`.
+Registration cannot overwrite a provider-confirmed identity or remap an existing
+issuer/security. It is an atomic owner-scoped write and is denied in read-only mode.
+
+`nse_search_companies` searches this local catalog by default. `refresh=True`
+requests bounded Yahoo discovery only when the optional provider is installed and
+`QUANT_YFINANCE_ENABLED=1`. Candidates are not automatically registered.
+`nse_resolve_company(query, exchange=None, refresh=False)` returns local identity
+without external verification. With explicit Yahoo opt-in, an unknown exact symbol
+can be corroborated; `refresh=True` rechecks an existing listing. Names, exchanges
+and securities are never guessed or retried through another market. Provider
+metadata is labeled Yahoo-reported, never official NSE verification.
+
+Local financial/readiness/peer tools work with declared listings and owned imported
+facts. Price/history tools require provider-confirmed, sufficiently recent identity
+and an enabled Yahoo provider. Missing observations stay unavailable. US resolution
+also supports local registered listings when Yahoo is disabled; SEC directory
+search is optional and requires contact configuration (or explicit refresh).
+
+See [local setup](../clients/local-research.md). The compatibility tool
+`lookup_listed_companies` still provides explicitly requested official directory
+access subject to source permission; it is not part of the default local workflow.

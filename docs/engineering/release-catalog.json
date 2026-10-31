@@ -1,0 +1,1291 @@
+{
+  "schema_version": "1.0",
+  "baseline_commit": "989e56d66b06a0804d128fd4a17560089c3fd466",
+  "status": "implementation_contract_not_runtime_evidence",
+  "baseline": [
+    {
+      "name": "generate_optimized_verdict",
+      "baseline_signature": "generate_optimized_verdict(tickers: list[str], amount: float=10000, optimize_type: OptimizeType='mvo', period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback",
+        "aligned_portfolio_series"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_company_profile",
+      "baseline_signature": "get_company_profile(ticker: str)",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_quote",
+      "baseline_signature": "get_quote(tickers: list[str])",
+      "disposition": "preserved_strict_market",
+      "successors": [
+        "nse_get_quote",
+        "us_get_quote"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "build_trade_plan",
+      "baseline_signature": "build_trade_plan(ticker: str, equity: float, risk_pct: float=1.0, direction: Literal['long', 'short']='long', period: Period='1y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "scan_watchlist",
+      "baseline_signature": "scan_watchlist(tickers: list[str], period: Period='1y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "price_alert",
+      "baseline_signature": "price_alert(action: Literal['set', 'list', 'delete', 'check'], ticker: str | None=None, level: float | None=None, direction: Literal['above', 'below'] | None=None, alert_id: int | None=None, note: str | None=None)",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback",
+        "quote_eligibility_before_trigger"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": true
+      }
+    },
+    {
+      "name": "get_news",
+      "baseline_signature": "get_news(ticker: str, limit: int=8)",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "find_sector_stock_pipeline_tool",
+      "baseline_signature": "find_sector_stock_pipeline_tool(market: str='india', top_n_sectors: int=3, top_n_stocks: int=3)",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_sector_intelligence_tool",
+      "baseline_signature": "analyze_sector_intelligence_tool(market: str='india', timeframe: str='1y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_macd_momentum",
+      "baseline_signature": "backtest_macd_momentum(ticker: str, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_macd_trend_follower",
+      "baseline_signature": "backtest_macd_trend_follower(ticker: str, fast: int=12, slow: int=26, signal: int=9, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_mean_reversion_rsi_bb",
+      "baseline_signature": "backtest_mean_reversion_rsi_bb(ticker: str, rsi_lower: int=30, rsi_upper: int=70, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_rsi_mean_reversion",
+      "baseline_signature": "backtest_rsi_mean_reversion(ticker: str, length: int=14, lower: int=30, upper: int=70, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_sma_crossover",
+      "baseline_signature": "backtest_sma_crossover(ticker: str, fast: int=50, slow: int=200, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_trend_crossover",
+      "baseline_signature": "backtest_trend_crossover(ticker: str, fast: int=50, slow: int=200, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "backtest_volatility_breakout",
+      "baseline_signature": "backtest_volatility_breakout(ticker: str, length: int=20, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "generate_chart_pack",
+      "baseline_signature": "generate_chart_pack(tickers: list[str], amount: float=10000, market: str='us', company_ticker: str='', timeframe: str='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "generate_charts",
+      "baseline_signature": "generate_charts(tickers: list[str], amount: float=10000, market: str='us', company_ticker: str='', timeframe: str='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "plot_charts",
+      "baseline_signature": "plot_charts(tickers: list[str], amount: float=10000, market: str='us', company_ticker: str='', timeframe: str='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_momentum",
+      "baseline_signature": "analyze_momentum(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_technical_levels",
+      "baseline_signature": "analyze_technical_levels(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_trend",
+      "baseline_signature": "analyze_trend(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_volatility",
+      "baseline_signature": "analyze_volatility(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_volume",
+      "baseline_signature": "analyze_volume(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_statistics",
+      "baseline_signature": "analyze_statistics(ticker: str, indicators: list[str] | None=None, period: Period='2y')",
+      "disposition": "preserved_strict_market",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "start_research",
+      "baseline_signature": "start_research(question: str, tickers: list[str], depth: Literal['quick', 'standard', 'deep']='standard')",
+      "disposition": "retired_stub",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "no_model_runtime"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_research_status",
+      "baseline_signature": "get_research_status(job_id: str)",
+      "disposition": "historical_read",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "no_model_runtime"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_research_report",
+      "baseline_signature": "get_research_report(job_id: str)",
+      "disposition": "historical_read",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "no_model_runtime"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "cancel_research",
+      "baseline_signature": "cancel_research(job_id: str)",
+      "disposition": "retired_stub",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "no_model_runtime"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "record_fact",
+      "baseline_signature": "record_fact(fact: dict, snapshot: dict | None=None, job_id: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_fact",
+      "baseline_signature": "get_fact(fact_id: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "compare_periods",
+      "baseline_signature": "compare_periods(old_fact_id: str, new_fact_id: str, as_of: str | None=None, fx_rates: dict[str, str] | None=None, fx_rate_source: str | None=None, fx_rate_as_of: str | None=None, job_id: str | None=None, save: bool=True)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "calculate_metric",
+      "baseline_signature": "calculate_metric(operation: Literal['ratio', 'difference', 'pct_change'], fact_ids: list[str], as_of: str | None=None, fx_rates: dict[str, str] | None=None, fx_rate_source: str | None=None, fx_rate_as_of: str | None=None, job_id: str | None=None, save: bool=True)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_run_evidence",
+      "baseline_signature": "get_run_evidence(job_id: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "inspect_filing",
+      "baseline_signature": "inspect_filing(document: dict, comparisons: list[dict] | None=None, as_of: str | None=None, question: str='Inspect supplied annual filing')",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "analyze_filings",
+      "baseline_signature": "analyze_filings(documents: list[dict], comparisons: list[dict] | None=None, as_of: str | None=None, question: str='Compare the supplied annual financial statements')",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "review_filing_earnings",
+      "baseline_signature": "review_filing_earnings(document: dict, company_type: str, as_of: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "create_thesis",
+      "baseline_signature": "create_thesis(entity_id: str, title: str, hypothesis: str, assumptions: list[dict], as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "evaluate_thesis",
+      "baseline_signature": "evaluate_thesis(thesis_id: str, observations: list[dict], as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_thesis",
+      "baseline_signature": "get_thesis(thesis_id: str, history_limit: int=3)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "list_theses",
+      "baseline_signature": "list_theses(limit: int=20)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_company_financials",
+      "baseline_signature": "get_company_financials(entity_id: str, as_of: str, basis: str='consolidated', currency: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [
+        "nse_get_company_financials",
+        "us_get_company_financials"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "ingest_company_filings",
+      "baseline_signature": "ingest_company_filings(documents: list[dict], as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "sync_company_filings",
+      "baseline_signature": "sync_company_filings(entity_id: str, as_of: str | None=None, max_filings: int=8, allow_cached: bool=False, max_cache_age_hours: int=24)",
+      "disposition": "preserved_shared",
+      "successors": [
+        "nse_sync_company_filings",
+        "us_sync_company_filings"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "configure_filing_sources",
+      "baseline_signature": "configure_filing_sources(entity_id: str, documents: list[dict])",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "get_filing_source_status",
+      "baseline_signature": "get_filing_source_status(entity_id: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_filing_original",
+      "baseline_signature": "get_filing_original(entity_id: str, archive_id: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "watch_company_filings",
+      "baseline_signature": "watch_company_filings(entity_id: str, thesis_id: str, interval_minutes: int=60)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "poll_filing_watches",
+      "baseline_signature": "poll_filing_watches(as_of: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "configure_filing_feed",
+      "baseline_signature": "configure_filing_feed(entity_id: str, entity_name: str, market: str, feed_url: str, basis: str | None=None, currency_hint: str | None=None, feed_timezone: str | None=None, enabled: bool=True)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "list_filing_feeds",
+      "baseline_signature": "list_filing_feeds(entity_id: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "discover_company_filings",
+      "baseline_signature": "discover_company_filings(entity_id: str)",
+      "disposition": "preserved_shared",
+      "successors": [
+        "nse_discover_company_filings",
+        "us_discover_company_filings"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "register_companies",
+      "baseline_signature": "register_companies(companies: list[dict])",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "search_companies",
+      "baseline_signature": "search_companies(query: str='', limit: int=50, offset: int=0, as_of: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "lookup_listed_companies",
+      "baseline_signature": "lookup_listed_companies(market: str, query: str='', limit: int=50, offset: int=0, refresh: bool=False)",
+      "disposition": "preserved_strict_market",
+      "successors": [
+        "nse_search_companies",
+        "us_search_companies"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy",
+        "strict_symbol_no_cross_market_fallback"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": true
+      }
+    },
+    {
+      "name": "screen_universe",
+      "baseline_signature": "screen_universe(rules: list[dict], as_of: str, query: str='', limit: int=25, offset: int=0)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "preprocess_filing",
+      "baseline_signature": "preprocess_filing(entity_id: str, content_base64: str | None=None, repair: bool=False, ocr: bool=False, pages: list[int] | None=None, source_url: str | None=None, archive_id: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_preprocessed_filing",
+      "baseline_signature": "get_preprocessed_filing(processing_id: str, page: int | None=None, offset: int=0, limit: int=5000)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "ingest_preprocessed_filing",
+      "baseline_signature": "ingest_preprocessed_filing(processing_id: str, document: dict, as_of: str, reviewed: bool=False)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_system_status",
+      "baseline_signature": "get_system_status()",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "list_filing_watches",
+      "baseline_signature": "list_filing_watches()",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "screen_companies",
+      "baseline_signature": "screen_companies(entity_ids: list[str], rules: list[dict], as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "compare_peers",
+      "baseline_signature": "compare_peers(entity_ids: list[str], metrics: list[str], as_of: str, period: str='annual', basis: str='consolidated', currency: str | None=None)",
+      "disposition": "preserved_shared",
+      "successors": [
+        "nse_compare_peers",
+        "us_compare_peers"
+      ],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "valuation_scenarios",
+      "baseline_signature": "valuation_scenarios(entity_id: str, base_fact_id: str, shares_outstanding: str, net_debt: str, scenarios: list[dict], as_of: str, cash_flow_basis: str, market_cap: str | None=None, ocf_proxy: bool=False)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "record_guidance",
+      "baseline_signature": "record_guidance(entity_id: str, metric: str, period_start: str, period_end: str, lower: str, upper: str, kind: str, scale: str, currency: str | None, basis: str, source: dict, statement: str, as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "review_guidance",
+      "baseline_signature": "review_guidance(entity_id: str, as_of: str)",
+      "disposition": "preserved_shared",
+      "successors": [],
+      "requirements": [
+        "owner_isolation",
+        "explicit_policy"
+      ],
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    }
+  ],
+  "additions": [
+    {
+      "name": "nse_search_companies",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_resolve_company",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_get_quote",
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_get_history",
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_discover_company_filings",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_sync_company_filings",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_get_company_financials",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_get_readiness",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_compare_peers",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_search_companies",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_resolve_company",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_get_quote",
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_get_history",
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_discover_company_filings",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_sync_company_filings",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_get_company_financials",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_get_readiness",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "us_compare_peers",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "register_listings",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    }
+  ],
+  "expected_catalog": [
+    "analyze_filings",
+    "analyze_momentum",
+    "analyze_sector_intelligence_tool",
+    "analyze_statistics",
+    "analyze_technical_levels",
+    "analyze_trend",
+    "analyze_volatility",
+    "analyze_volume",
+    "backtest_macd_momentum",
+    "backtest_macd_trend_follower",
+    "backtest_mean_reversion_rsi_bb",
+    "backtest_rsi_mean_reversion",
+    "backtest_sma_crossover",
+    "backtest_trend_crossover",
+    "backtest_volatility_breakout",
+    "build_trade_plan",
+    "calculate_metric",
+    "cancel_research",
+    "compare_peers",
+    "compare_periods",
+    "configure_filing_feed",
+    "configure_filing_sources",
+    "create_thesis",
+    "discover_company_filings",
+    "evaluate_thesis",
+    "find_sector_stock_pipeline_tool",
+    "generate_chart_pack",
+    "generate_charts",
+    "generate_optimized_verdict",
+    "get_company_financials",
+    "get_company_profile",
+    "get_fact",
+    "get_filing_original",
+    "get_filing_source_status",
+    "get_news",
+    "get_preprocessed_filing",
+    "get_quote",
+    "get_research_report",
+    "get_research_status",
+    "get_run_evidence",
+    "get_system_status",
+    "get_thesis",
+    "ingest_company_filings",
+    "ingest_preprocessed_filing",
+    "inspect_filing",
+    "list_filing_feeds",
+    "list_filing_watches",
+    "list_theses",
+    "lookup_listed_companies",
+    "nse_compare_peers",
+    "nse_discover_company_filings",
+    "nse_get_company_financials",
+    "nse_get_history",
+    "nse_get_quote",
+    "nse_get_readiness",
+    "nse_resolve_company",
+    "nse_search_companies",
+    "nse_sync_company_filings",
+    "plot_charts",
+    "poll_filing_watches",
+    "preprocess_filing",
+    "price_alert",
+    "record_fact",
+    "record_guidance",
+    "register_companies",
+    "register_listings",
+    "review_filing_earnings",
+    "review_guidance",
+    "scan_watchlist",
+    "screen_companies",
+    "screen_universe",
+    "search_companies",
+    "start_research",
+    "sync_company_filings",
+    "us_compare_peers",
+    "us_discover_company_filings",
+    "us_get_company_financials",
+    "us_get_history",
+    "us_get_quote",
+    "us_get_readiness",
+    "us_resolve_company",
+    "us_search_companies",
+    "us_sync_company_filings",
+    "valuation_scenarios",
+    "watch_company_filings"
+  ],
+  "unknown_policy": "reject_registration_and_dispatch",
+  "compatibility_until": "next_major_release_with_reviewed_migration",
+  "local_first_revision": "Default local catalog; optional Yahoo provider; nse_resolve_company adds refresh=False"
+}

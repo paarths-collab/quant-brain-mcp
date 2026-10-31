@@ -26,7 +26,7 @@ def fetch_yahoo(symbol: str, period: str) -> pd.DataFrame:
     from quant_brain.core.symbols import require_equity_symbols
     require_equity_symbols(symbol)
     try:
-        import yfinance as yf
+        from quant_brain.core.optional_yahoo import yf
     except ImportError as exc:
         raise ValueError("Live history needs the optional provider: python -m pip install yfinance==1.7.0") from exc
     frame = yf.Ticker(symbol).history(period=period, interval="1d", auto_adjust=True, timeout=15, raise_errors=True)

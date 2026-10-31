@@ -88,6 +88,8 @@ def _yahoo_probe(symbol: str, timeout: float) -> Mapping | None:
     codes, missing metadata) raises, which the resolver maps to UNAVAILABLE.
     """
     from urllib.parse import quote
+    from quant_brain.core.optional_yahoo import require_enabled
+    require_enabled()
     from yfinance.const import _BASE_URL_
     from quant_brain.core import data_loader
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import math
 
-import yfinance as yf
+from quant_brain.core.optional_yahoo import yf
 
 _FIELDS = (
     "lastPrice",

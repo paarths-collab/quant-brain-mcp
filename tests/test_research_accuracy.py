@@ -113,3 +113,11 @@ def test_large_finite_equity_does_not_overflow_intermediate_risk_product():
     assert "error" not in result
     assert np.isfinite(result["risk_budget"])
     json.dumps(result, allow_nan=False)
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")

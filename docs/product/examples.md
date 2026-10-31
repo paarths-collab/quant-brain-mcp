@@ -1,65 +1,45 @@
-# Example Prompts
+# Example research requests
 
-Use these prompts after connecting your client with the [research runtime guide](../ops/research-runtime.md). The [tool reference](tools.md) lists exact arguments; [Architecture](../engineering/architecture.md) explains how the agents and calculation server work.
+Connect an installed MCP using the [client guide](../clients/mcp-clients.md).
+Quant Brain uses deterministic tools; interpretation stays with the caller's assistant.
+The [research skill](../../skills/quant-brain-research/SKILL.md) describes the three first-release journeys.
 
-Research prompts below require the optional Codex runtime. Direct analysis prompts work without it.
+## Company review
 
+> Review this NSE company's annual revenue, net income and operating cash flow. Show
+> comparable prior-year results, sources and missing inputs.
 
-## Agent research in Claude
+Use `nse_search_companies` and `nse_resolve_company` to establish the exact listing and
+issuer, then `nse_get_readiness` with `operation="company_review"` and explicit raw
+financial metrics, reporting period, basis and cutoff. Obtain permitted missing sources
+only within the user's request. Read `nse_get_company_financials`; report unsupported
+comparisons as gaps. A directory entry is not financial coverage.
 
-> "Use Quant Brain to research TCS.NS in standard mode. Examine its latest available results, business risks, and valuation. Poll the job until it finishes, show its sources and observation dates, preserve disagreements, then give your own conditional judgment."
+## Peer comparison
 
-> "Run quick research comparing TCS.NS and INFY.NS. Separate facts from interpretations. If fresh data is missing, say what is missing instead of guessing."
+> Compare these supported US companies' revenue growth and net margins. Keep reporting
+> periods explicit and do not compare incompatible definitions or currencies.
 
-> "Run deep research on RELIANCE.NS. Ask the skeptic to challenge the strongest argument and show which claims the auditor accepted or rejected. Explain what would change the conclusion."
+Resolve each listing with `us_resolve_company`, check `us_get_readiness` using
+`operation="peer_comparison"`, then call `us_compare_peers` with the resolved issuer IDs
+and requested metrics. Preserve unknown peers and compatibility warnings. Ratios such
+as `net_margin` use the existing peer engine; company-review changes currently require
+raw annual or quarterly duration metrics with comparable prior-year facts.
 
-> "Check the status of the research job you just started."
+## Earnings changes
 
-> "Cancel the research job you just started."
+> What changed in this company's latest comparable reported quarter versus last year?
 
-### The calls behind a research prompt
+Use the appropriate market's `get_readiness` operation `earnings_changes` with
+`period="quarterly"`. The result includes calculation inputs and prior-year comparison
+when supported. Use `get_company_financials` for the wider history, including separately
+labeled QoQ/YoY and supported TTM results. YTD is never silently substituted for a quarter.
 
-These are illustrative tool arguments, not fabricated research results. Pass the actual returned `id` into later calls; `<returned-id>` is a placeholder.
+## Historical reports
 
-1. Call `start_research`:
-
-   ```json
-   {
-     "question": "Assess TCS business quality and the risks in its latest available results. Show reporting dates and missing evidence.",
-     "tickers": ["TCS.NS"],
-     "depth": "standard"
-   }
-   ```
-
-2. Call `get_research_status` with `{"job_id": "<returned-id>"}` periodically, for example every 5–10 seconds. Keep the same ID instead of submitting duplicate jobs. Honor HTTP `Retry-After` when rate-limited.
-3. When status is `completed`, call `get_research_report` with the same argument. When it is `failed` or `cancelled`, explain the status and any error; there is no finished report to summarize.
-4. If cancellation is requested, call `cancel_research` with the same argument.
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant C as Claude
-    participant M as Quant Brain MCP
-    participant R as Codex research workflow
-    U->>C: Research an NSE company
-    C->>M: start_research(question, tickers, depth)
-    M-->>C: Job ID and status
-    M->>R: Run queued work
-    loop While queued or running
-        C->>M: get_research_status(job_id)
-        M-->>C: Status and latest stage
-    end
-    alt Completed
-        R-->>M: Report and review findings
-        C->>M: get_research_report(job_id)
-        M-->>C: Sources, claims, warnings, trace
-        C-->>U: Judgment with uncertainties
-    else Failed or cancelled
-        C-->>U: Status and error, without invented findings
-    end
-```
-
-A completed job does not imply a positive investment conclusion. `insufficient_evidence` is a valid result. Auditor checks are model reviews; execution records establish tool activity, not independent fact verification. Ask Claude to inspect cited sources and flag unknown quote freshness.
+`get_research_status` and `get_research_report` read previously stored reports without
+starting a worker. Preserve their original verification labels. `start_research` and
+`cancel_research` are retired compatibility controls, not new research workflows.
 
 ## The daily loop
 

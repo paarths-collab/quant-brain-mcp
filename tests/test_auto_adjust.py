@@ -127,3 +127,11 @@ def test_multi_prices_keep_missing_bars_missing_and_reject_infinity():
     with patch("yfinance.download",return_value=pd.concat({"Close":frame},axis=1)):
         result = fetch_multi_data(["KO","PEP"])
     assert pd.isna(result["KO"].iloc[1]) and result["KO"].iloc[0] == 100
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")

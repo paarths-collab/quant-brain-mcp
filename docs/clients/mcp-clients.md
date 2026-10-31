@@ -1,82 +1,54 @@
 # Connecting an MCP client
 
-Install the selected requirements profile, then install the application with
-`python -m pip install --no-deps -e .` before using the commands below. See the
-[installation and migration guide](../repository-layout.md#install-and-run).
+Quant Brain's release contract describes 85 tools: the 66 retained baseline
+names, 18 market-specific operations and local listing registration. The server performs deterministic work;
+the client's assistant interprets results. The optional
+[shared research skill](../../skills/quant-brain-research/SKILL.md) guides three
+journeys and does not change the MCP server or install itself.
 
-Quant Brain's canonical server exposes 66 tools through MCP. A model and an MCP
-client are different: the model reasons over results, while the client starts or
-connects to the server and makes tool calls. Claude, GPT, Gemini and local models
-can use the same server **when the chosen client supports the relevant MCP
-transport**. The core server does not require an inference SDK or model account;
-provider credentials are not bundled. The separate Codex background research
-workflow is optional and requires its own setup and model access.
+See [the local-first setup and optional provider guide](local-research.md).
 
-## Local stdio
+## Local setup
 
-Install Python 3.12 and the project dependencies, then create the private desk
-configuration from the project directory:
+Use Python 3.12 and the [installation guide](../repository-layout.md#install-and-run).
+`requirements/research.txt` is a compatibility profile for deterministic research;
+the base runtime does not require graph or model packages. Facts and thesis tools
+are enabled by default; set `QUANT_THESIS_ENABLED=0` to opt out. The installed
+stdio entry point remains `quant-brain-stdio`. Protect the private configuration
+directory and credentials. The process's authenticated owner controls access;
+`QUANT_STDIO_OWNER` selects the local stdio owner scope.
 
-```bash
-python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements/base.txt
-.venv/bin/python -m pip install --require-hashes -r requirements/desk.lock
-.venv/bin/python scripts/ops/setup_research_desk.py
-```
+For a client that supports local stdio, configure its command to the installed
+`quant-brain-stdio` entry point and consult that client's own documentation for
+its current configuration syntax. Do not share private configuration, tokens,
+SEC contact details or local paths. See [self-host operations](../ops/selfhost-operations.md)
+for operator setup and backups and the [tool reference](../product/tools.md) for
+capabilities and limitations.
 
-In a client that accepts the standard `mcpServers` JSON format, substitute your
-absolute project and Python paths:
+## HTTP
 
-```json
-{
-  "mcpServers": {
-    "quant-brain": {
-      "command": "/path/to/project/.venv/bin/python",
-      "args": [
-        "-m", "quant_brain.mcp.stdio",
-        "--config-directory",
-        "/path/to/project/.quant-brain"
-      ]
-    }
-  }
-}
-```
+The existing Streamable HTTP server uses bearer authentication, mapping token
+hashes to owners. The default local endpoint is `http://127.0.0.1:8000/mcp`;
+localhost is not reachable from a hosted client. OAuth is not implemented.
+Integrations needing new hosted authentication are deferred. No public endpoint,
+new hosting or plugin publication is included in this release plan.
 
-Use the equivalent absolute `python.exe` path on Windows. Client configuration
-locations and supported syntax vary. The launcher reads the generated private
-`research-desk.env` and optional `research-sec.env` itself; a client does not
-need to source a shell file. The OS user running the local process controls access;
-`QUANT_STDIO_OWNER` selects its owner scope (default `local-research`). Keep the
-configuration directory private. For optional SEC discovery, each self-hosted
-installation supplies its own public contact with
-`python scripts/ops/setup_research_desk.py --configure-sec`. No contact is bundled.
+## Client verification status
 
-The legacy `python -m quant_brain.mcp.legacy` and `scripts/ops/start_mcp.bat` entry points forward to the same
-canonical tool surface. The project tests protocol behavior using the MCP SDK;
-that is not a claim that every product supports the same configuration or
-one-click authentication. Consult the client documentation for its transport
-and installation requirements.
+The Codex CLI stored-data entry below passed; other client entries remain **not run**.
+Versions, transport and authentication are unverified for pending clients; an SDK protocol
+simulation does not establish client support. Each tested entry must record the
+artifact/commit, client version, OS/runtime, transport, authentication, market,
+inputs, tool calls, outcome, timestamp and limitations without credentials.
 
-## HTTP and remote access
+| Client | Version | Transport | Authentication | Actual journey |
+| --- | --- | --- | --- | --- |
+| Codex CLI | 0.166.0-alpha.5.1 | Local stdio | Local owner scope; existing ChatGPT client login | Passed synthetic stored-data journeys for NSE and US, local registration/resolution and disabled-provider refusal; live sources and desktop UI not tested |
+| Claude Code | Pending | Pending | Pending | Not run |
+| Claude Desktop (local) | Pending | Pending | Pending | Not run |
+| Hermes Agent | Pending | Pending | Pending | Not run |
+| Hosted ChatGPT | Pending | Pending | Pending | Not run; new hosted authentication deferred |
 
-For local HTTP, source the generated configuration in the server process and run:
-
-```bash
-source .quant-brain/research-desk.env
-# Also source .quant-brain/research-sec.env if SEC access was configured.
-python -m quant_brain.mcp.http
-```
-
-The local endpoint is `http://127.0.0.1:8000/mcp` by default. An HTTP client must
-send `Authorization: Bearer <QUANT_CLIENT_TOKEN>`; the configured server stores
-token hashes and maps each token to an owner. Protect the token and avoid
-embedding it in shared config or logs. For remote access, use a reachable HTTPS
-endpoint with TLS and a bearer token; localhost is not reachable from a hosted
-client. OAuth is not implemented by this server. Some hosted clients require
-OAuth or another authentication scheme, in which case an appropriately secured
-gateway is needed. Check the actual client's HTTP and header support before
-choosing this route.
-
-See [self-host operations](../ops/selfhost-operations.md) for worker and backup
-procedures, [MCP-only deployment](../ops/deploy-mcp.md) for Linux hosting,
-and [the tool reference](../product/tools.md) for the catalog.
+The tested local workflow is recorded in [the candidate verification evidence](../engineering/local-first-verification.json). Live source-backed or other-client claims require their own checks. Live-source and
+installed-package protocol checks are separate evidence, and pending checks must
+not be reported as verified integrations.

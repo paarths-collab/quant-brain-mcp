@@ -50,3 +50,11 @@ def test_non_us_market_cap_not_assumed_usd():
     with patch("yfinance.Ticker", return_value=ticker):
         result = get_company_info("EXAMPLE.L")
     assert result["deep_fundamentals"]["Market_Cap"] == "1.00 B GBP"
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")

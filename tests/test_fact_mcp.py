@@ -65,7 +65,8 @@ def metric_pair(owner="alice", **second):
 
 # -- gating and ownership -------------------------------------------------------------------
 
-def test_tools_are_disabled_without_the_research_flag(monkeypatch):
+def test_tools_are_disabled_by_explicit_thesis_flag(monkeypatch):
+    monkeypatch.setenv("QUANT_THESIS_ENABLED", "0")
     monkeypatch.delenv("QUANT_RESEARCH_ENABLED", raising=False)
     monkeypatch.setattr(fact_runtime, "_service", None)
     calls = {

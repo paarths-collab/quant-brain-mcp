@@ -1,104 +1,68 @@
+"""Authenticated public compatibility and fail-closed retired internal bridge."""
 import asyncio
 
+import httpx
+import pytest
+
 from quant_brain.core.http_security import authenticated_owner
+from quant_brain.core.research_service import ResearchService
+from quant_brain.core.research_store import ResearchStore
+from tests.research_report_fixtures import historical_report
 
 
-def test_internal_surface_excludes_research_and_mutations():
+def test_internal_surface_has_no_executable_tools():
     from quant_brain.mcp.internal import internal_mcp
     from quant_brain.core.research_tools import ALLOWED_TOOLS
-    tools = asyncio.run(internal_mcp.list_tools())
-    names = {t.name for t in tools}
-    assert all(t.annotations.readOnlyHint is True for t in tools)
-    assert all(t.annotations.destructiveHint is False for t in tools)
-    assert names == set(ALLOWED_TOOLS)
-    assert 'start_research' not in names
-    assert 'price_alert' not in names
+    assert asyncio.run(internal_mcp.list_tools()) == []
+    assert ALLOWED_TOOLS == ()
 
 
-def test_research_requires_authenticated_owner():
+def test_internal_http_is_retired_even_with_credentials():
+    from quant_brain.mcp.internal import app
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url='http://test') as client:
+            for headers in ({}, {'Authorization': 'Bearer synthetic-token'}):
+                response = await client.post('/mcp', headers=headers, json={'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'get_quote', 'arguments': {}}})
+                assert response.status_code == 410
+                assert response.json() == {'error': 'legacy_runtime_retired'}
+    asyncio.run(run())
+
+
+def test_public_research_compatibility_requires_authenticated_owner():
     import quant_brain.mcp.server as server
-    assert 'error' in server.start_research('Analyze', ['TCS.NS'])
-    assert 'error' in server.get_research_report('not-a-job')
+    for method, kwargs in [('start', {'question': 'Synthetic', 'tickers': ['EXAMPLE.NS']}), ('status', {'job_id': 'j'}), ('report', {'job_id': 'j'}), ('cancel', {'job_id': 'j'})]:
+        assert 'error' in server._research_call(method, **kwargs)
 
 
-def test_mcp_research_passes_trusted_identity(monkeypatch):
+def test_public_controls_return_retirement_without_runtime_or_symbol_resolution(tmp_path, monkeypatch):
     import quant_brain.mcp.server as server
     from quant_brain.core import research_service
-    captured = {}
-    class Service:
-        def start(self, owner, **kwargs):
-            captured.update(owner=owner, **kwargs)
-            return {'id': 'example', 'status': 'queued'}
-    monkeypatch.setattr(research_service, 'get_research_service', lambda: Service())
-    async def run():
-        token = authenticated_owner.set('test-owner')
+    service = ResearchService(ResearchStore(tmp_path / 'history.sqlite3'), runtime_factory=lambda: pytest.fail('runtime invoked'))
+    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
+    token = authenticated_owner.set('alice')
+    try:
+        for method, kwargs in [('start', {'question': 'Synthetic', 'tickers': ['AAPL'], 'depth': 'quick'})]:
+            assert server._research_call(method, **kwargs)['code'] == 'legacy_runtime_retired'
+        assert server._research_call('cancel', job_id='missing') == {'error': 'Research job not found'}
+        result = asyncio.run(server.mcp.call_tool('start_research', {'question': 'Synthetic', 'tickers': ['AAPL']}))
+        assert 'legacy_runtime_retired' in str(result)
+    finally:
+        authenticated_owner.reset(token)
+    assert not service.store.path.exists()
+
+
+def test_public_historical_report_is_owner_scoped_and_preserves_provenance(tmp_path, monkeypatch):
+    import quant_brain.mcp.server as server
+    from quant_brain.core import research_service
+    service = ResearchService(ResearchStore(tmp_path / 'history.sqlite3'))
+    job = service.store.create('alice', 'Synthetic', ['EXAMPLE.NS'], 'quick')
+    report = historical_report()
+    service.store.update('alice', job['id'], status='completed', report=report)
+    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
+    for owner in ('alice', 'bob'):
+        token = authenticated_owner.set(owner)
         try:
-            await server.mcp.call_tool('start_research', {'question': 'Analyze TCS', 'tickers': ['TCS.NS']})
+            result = server._research_call('report', job_id=job['id'])
         finally:
             authenticated_owner.reset(token)
-    asyncio.run(run())
-    assert captured['owner'] == 'test-owner'
-    assert captured['tickers'] == ['TCS.NS']
-
-
-def test_research_not_enabled_by_default(monkeypatch):
-    from quant_brain.core.research_service import get_research_service
-    import pytest
-    monkeypatch.delenv('QUANT_RESEARCH_ENABLED', raising=False)
-    with pytest.raises(ValueError, match='disabled'):
-        get_research_service()
-
-
-def _unknown_symbol_service(tmp_path, resolver):
-    from quant_brain.core.research_service import ResearchService
-    from quant_brain.core.research_store import ResearchStore
-    built = []
-    return ResearchService(ResearchStore(tmp_path / 'jobs.sqlite3'), lambda: built.append(1), instrument_resolver=resolver), built
-
-
-def test_mcp_start_research_reports_unsupported_symbol_code(tmp_path, monkeypatch):
-    import quant_brain.mcp.server as server
-    from quant_brain.core import research_service
-    from quant_brain.core.instrument_resolver import StaticInstrumentResolver
-    service, built = _unknown_symbol_service(tmp_path, StaticInstrumentResolver(['TCS']))
-    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
-    token = authenticated_owner.set('test-owner')
-    try:
-        result = server._research_call('start', question='Analyze Apple', tickers=['AAPL'], depth='quick')
-        through_mcp = asyncio.run(server.mcp.call_tool('start_research', {'question': 'Analyze Apple', 'tickers': ['AAPL']}))
-    finally:
-        authenticated_owner.reset(token)
-    assert result['code'] == 'unsupported_symbol'
-    assert 'AAPL.NS' in result['error']
-    assert set(result) == {'error', 'code'}
-    assert 'unsupported_symbol' in str(through_mcp)
-    assert built == [] and service._executor is None
-
-
-def test_mcp_start_research_reports_unavailable_check_code(tmp_path, monkeypatch):
-    import quant_brain.mcp.server as server
-    from quant_brain.core import research_service
-    from quant_brain.core.instrument_resolver import UNAVAILABLE, InstrumentCheck
-    class Down:
-        def check(self, symbol):
-            return InstrumentCheck(symbol, UNAVAILABLE)
-    service, built = _unknown_symbol_service(tmp_path, Down())
-    monkeypatch.setattr(research_service, 'get_research_service', lambda: service)
-    token = authenticated_owner.set('test-owner')
-    try:
-        result = server._research_call('start', question='Analyze TCS', tickers=['TCS'], depth='quick')
-    finally:
-        authenticated_owner.reset(token)
-    assert result['code'] == 'symbol_check_unavailable'
-    assert 'no research job was started' in result['error']
-    assert built == []
-
-
-def test_other_validation_errors_have_no_code(monkeypatch):
-    import quant_brain.mcp.server as server
-    token = authenticated_owner.set('test-owner')
-    try:
-        result = server._research_call('start', question='x', tickers=[], depth='quick')
-    finally:
-        authenticated_owner.reset(token)
-    assert set(result) == {'error'}
+        assert result == ({'id': job['id'], 'status': 'completed', 'report': report, 'events': []} if owner == 'alice' else {'error': 'Research job not found'})
