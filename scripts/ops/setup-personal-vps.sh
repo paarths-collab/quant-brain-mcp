@@ -18,8 +18,8 @@ for unit in quant-brain-internal.service quant-brain.service; do
     exit 1
   fi
 done
-if ss -H -ltn 'sport = :8000 or sport = :8001' | grep -q .; then
-  echo 'Port 8000 or 8001 is occupied. Stop and choose other ports.'
+if ss -H -ltn 'sport = :8000' | grep -q .; then
+  echo 'Port 8000 is occupied. Stop and choose other ports.'
   exit 1
 fi
 
@@ -38,8 +38,8 @@ python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements/research.txt
 .venv/bin/python -m pip install --no-deps .
 .venv/bin/python -m pip check
-mkdir -p /home/quant/.config/quant-brain /home/quant/.quant-brain/codex /home/quant/.local/share/quant-brain
-chmod 700 /home/quant/.config/quant-brain /home/quant/.quant-brain /home/quant/.quant-brain/codex /home/quant/.local/share/quant-brain
+mkdir -p /home/quant/.config/quant-brain /home/quant/.local/share/quant-brain
+chmod 700 /home/quant/.config/quant-brain /home/quant/.local/share/quant-brain
 .venv/bin/python - <<'CONFIG'
 import hashlib, json, os, secrets, shlex
 from pathlib import Path
@@ -47,13 +47,7 @@ base = Path('/home/quant/.config/quant-brain')
 client = secrets.token_urlsafe(32)
 values = {
     'MCP_API_KEYS': json.dumps({'personal-research': hashlib.sha256(client.encode()).hexdigest()}),
-    'QUANT_INTERNAL_TOKEN': secrets.token_urlsafe(32),
-    'QUANT_RESEARCH_ENABLED': 'true',
-    'QUANT_INTERNAL_MCP_URL': 'http://127.0.0.1:8001/mcp',
-    'QUANT_CODEX_HOME': '/home/quant/.quant-brain/codex',
     'QUANT_RESEARCH_DB': '/home/quant/.local/share/quant-brain/research.sqlite3',
-    'QUANT_CODEX_MODEL': '',
-    'QUANT_CODEX_ROLE_TIMEOUT': '120',
     'HOST': '127.0.0.1',
     'PORT': '8000',
     'MCP_ALLOWED_ORIGINS': '',
@@ -72,25 +66,11 @@ print('Private configuration generated. No secrets printed.')
 CONFIG
 APP
 
-for component in internal outer; do
-  if [[ $component == internal ]]; then
-    unit=quant-brain-internal
-    application=quant_brain.mcp.internal:app
-    port=8001
-    after='network-online.target'
-    wants='network-online.target'
-  else
-    unit=quant-brain
-    application=quant_brain.mcp.http:app
-    port=8000
-    after='network-online.target quant-brain-internal.service'
-    wants='network-online.target quant-brain-internal.service'
-  fi
-  cat > "/etc/systemd/system/$unit.service" <<UNIT
+cat > /etc/systemd/system/quant-brain.service <<'UNIT'
 [Unit]
-Description=Quant Brain $component MCP
-After=$after
-Wants=$wants
+Description=Quant Brain authenticated MCP
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=simple
@@ -98,7 +78,7 @@ User=quant
 Group=quant
 Environment=HOME=/home/quant
 WorkingDirectory=/home/quant/quant-brain-mcp
-ExecStart=/bin/bash -c 'source /home/quant/.config/quant-brain/runtime.env; exec /home/quant/quant-brain-mcp/.venv/bin/python -m uvicorn $application --host 127.0.0.1 --port $port --workers 1'
+ExecStart=/bin/bash -e -c 'source /home/quant/.config/quant-brain/runtime.env; exec /home/quant/quant-brain-mcp/.venv/bin/python -m uvicorn quant_brain.mcp.http:app --host 127.0.0.1 --port 8000 --workers 1'
 Restart=on-failure
 RestartSec=5
 UMask=0077
@@ -108,10 +88,9 @@ TimeoutStopSec=90
 [Install]
 WantedBy=multi-user.target
 UNIT
-  chmod 644 "/etc/systemd/system/$unit.service"
-done
+chmod 644 /etc/systemd/system/quant-brain.service
 systemctl daemon-reload
-echo 'Installation finished. Services are not started yet.'
-echo 'Next: sign in as quant using research_cli.py login --device-auth, then check authentication and enable both services.'
+echo 'Installation finished. The HTTP service is not started or enabled.'
+echo 'Next: review private runtime.env, test authenticated HTTP, then explicitly enable quant-brain.service. No model login is required.'
 echo 'Traefik, DNS, firewall rules and existing application configuration were not changed.'
 echo 'Chrome/chart export and PostgreSQL/alerts require separate setup.'

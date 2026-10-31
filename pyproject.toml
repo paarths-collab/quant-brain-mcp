@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "quant-brain-mcp"
-version = "1.0.0"
+version = "1.1.0"
 description = "Company and market research through MCP"
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
@@ -20,13 +20,14 @@ quant-brain-stdio = "quant_brain.mcp.stdio:main"
 quant-brain-research = "quant_brain.cli.research:main"
 quant-brain-filing-worker = "quant_brain.cli.filing_worker:main"
 quant-brain-workbench = "quant_brain.cli.workbench:main"
+quant-brain-migrate = "quant_brain.cli.migrate:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["quant_brain*"]
 
 [tool.setuptools.package-data]
-"quant_brain.resources" = ["*.md"]
+"quant_brain.resources" = ["*.md", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

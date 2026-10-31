@@ -2,6 +2,10 @@
 
 **Company and market research through an MCP-compatible AI assistant.**
 
+Quant Brain supports local NSE and US research using deterministic tools.
+Use your own listing catalog and imported evidence; no paid data feed or hosted
+service is required. Yahoo/yfinance market data is optional and disabled by default. The caller’s
+assistant interprets the evidence; the server does not require a model account.
 Quant Brain helps users review company disclosures, compare financial results,
 explore valuation assumptions, and track changes in an investment thesis. Research
 results include available sources and limitations so users can assess the evidence.

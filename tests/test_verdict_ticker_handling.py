@@ -1,15 +1,4 @@
-"""Tests for run_generate_optimized_verdict's ticker handling.
-
-Covers three bugs rooted in the same cause (raw ticker strings used as
-dict keys instead of the resolved symbol that actually fetched data):
-
-  C4 - "RELIANCE" (no suffix) was benchmarked against ^GSPC instead of
-       ^NSEI, because the raw string never carried the ".NS" suffix that
-       fetch_data resolved internally.
-  H1 - a ticker that failed to fetch vanished from the result with no trace.
-  H5 - "aapl" and "AAPL" became two separate portfolio assets instead of
-       one, because dict keys were case-sensitive raw input.
-"""
+"""Tests for explicit symbols, unavailable legacy risk and optimizer ticker handling."""
 
 from unittest.mock import patch
 
@@ -45,15 +34,16 @@ def _fake_fetch_data(seed_by_resolved):
     return _stub
 
 
-def test_unsuffixed_indian_ticker_gets_correct_benchmark():
-    """RELIANCE (no .NS) must be benchmarked against ^NSEI, not ^GSPC."""
-    stub = _fake_fetch_data({"RELIANCE.NS": 1, "AAPL": 2, "^NSEI": 3, "^GSPC": 4})
-    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub):
-        result = run_generate_optimized_verdict(["RELIANCE"], 10000, "mvo")
-
+def test_explicit_nse_symbol_does_not_infer_benchmark_or_risk():
+    stub = _fake_fetch_data({"RELIANCE.NS": 1})
+    with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=stub) as fetch:
+        result = run_generate_optimized_verdict(["reliance.ns"], 10000, "mvo")
     assert "error" not in result
-    assert result["intelligence_ticker"] == "RELIANCE.NS"
-    assert result["benchmark_ticker"] == "^NSEI"
+    assert result["included_tickers"] == ["RELIANCE.NS"]
+    assert result["benchmark_ticker"] is None
+    assert result["risk_assessment"]["status"] == "unavailable"
+    assert result["risk_assessment"]["one_day_var_95_amount"] is None
+    assert [call.args[0] for call in fetch.call_args_list] == ["RELIANCE.NS"]
 
 
 def test_case_variants_collapse_to_one_asset():

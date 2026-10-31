@@ -207,7 +207,7 @@ class FactService:
         }
         if job["status"] == "completed" and job["report"] is not None:
             from quant_brain.core.research_evaluation import evaluate_report
-            from quant_brain.core.research_workflow import ResearchReport
+            from quant_brain.core.report_models import ResearchReport
 
             try:
                 report = ResearchReport.model_validate(job["report"])

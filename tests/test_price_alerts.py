@@ -6,6 +6,7 @@ semantics, and graceful degradation when no database is configured.
 """
 
 from unittest.mock import patch
+from datetime import datetime, timezone
 
 import pytest
 
@@ -19,7 +20,12 @@ def manage(*args, **kwargs):
 
 @pytest.fixture(autouse=True)
 def _fake_store(monkeypatch):
-    """Replace the SQL layer with an in-memory store."""
+    """Replace SQL and freeze evaluation time; timestamps are synthetic fixtures."""
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 8, 16, 12, tzinfo=timezone.utc)
+    monkeypatch.setattr(alerts, "datetime", FrozenDatetime)
     rows: list[dict] = []
     counter = {"id": 0}
 
@@ -35,6 +41,7 @@ def _fake_store(monkeypatch):
             "active": True,
             "triggered_at": None,
             "triggered_price": None,
+            "trigger_evidence": None,
         }
         rows.append(row)
         return counter["id"]
@@ -42,13 +49,14 @@ def _fake_store(monkeypatch):
     def fake_fetch(owner_id, active_only=True):
         return [dict(r) for r in rows if r["owner_id"] == owner_id and (r["active"] or not active_only)]
 
-    def fake_deactivate(owner_id, alert_id, triggered_price=None):
+    def fake_deactivate(owner_id, alert_id, triggered_price=None, trigger_evidence=None):
         for r in rows:
             if r["id"] == alert_id and r["owner_id"] == owner_id and r["active"]:
                 r["active"] = False
                 if triggered_price is not None:
                     r["triggered_at"] = "2026-08-16T12:00:00Z"
                     r["triggered_price"] = triggered_price
+                    r["trigger_evidence"] = trigger_evidence
                 return True
         return False
 
@@ -63,10 +71,14 @@ def _quote_stub(prices: dict):
     def fake(tickers):
         return {
             "quotes": {
-                t: ({"last_price": prices[t]} if t in prices else {"error": "no data"})
+                t: ({"last_price": prices[t], "market_timestamp": "2026-08-16T11:59:00+00:00", "freshness_status": "fresh", "currency": "USD", "exchange_timezone": "America/New_York"} if t in prices else {"error": "no data"})
                 for t in tickers
             },
             "as_of": "2026-08-16T12:00:00+00:00",
+            "fetched_at": "2026-08-16T12:00:00+00:00",
+            "market_timestamp": "2026-08-16T11:59:00+00:00",
+            "freshness_status": "fresh",
+            "provider": "synthetic-test-source", "currency": "USD", "exchange_timezone": "America/New_York",
         }
 
     return fake
@@ -234,3 +246,67 @@ def test_storage_errors_do_not_leak_credentials(monkeypatch):
 @pytest.mark.parametrize("alert_id", [True, 1.9, -1, 0, float("inf"), None])
 def test_delete_rejects_invalid_ids(alert_id):
     assert "error" in manage("delete", alert_id=alert_id)
+
+
+@pytest.mark.parametrize("field,value,reason", [
+    ("market_timestamp", None, "invalid_or_missing_observation_time"),
+    ("market_timestamp", "not-a-time", "invalid_or_missing_observation_time"),
+    ("market_timestamp", "2026-08-16T11:59:00", "invalid_or_missing_observation_time"),
+    ("market_timestamp", "2026-08-16T12:00:01Z", "future_timestamp"),
+    ("fetched_at", None, "invalid_or_missing_retrieval_time"),
+    ("fetched_at", "2026-08-16T12:00:01Z", "future_timestamp"),
+    ("fetched_at", "2026-08-16T11:58:00Z", "observation_after_retrieval"),
+    ("market_timestamp", "2026-08-16T11:54:59Z", "stale_observation"),
+    ("freshness_status", "unknown", "freshness_not_eligible"),
+    ("freshness_status", "stale", "freshness_not_eligible"),
+    ("freshness_status", "delayed", "freshness_not_eligible"),
+    ("provider", None, "invalid_or_missing_provider"),
+    ("currency", "", "invalid_or_missing_currency"),
+    ("exchange_timezone", " ", "invalid_or_missing_exchange_timezone"),
+])
+def test_ineligible_observation_remains_active_and_explicitly_unevaluated(field, value, reason):
+    manage("set", ticker="AAPL", level=100, direction="above")
+    batch = _quote_stub({"AAPL": 110})(["AAPL"])
+    # Per-quote unknown/invalid metadata must override even fresh batch metadata.
+    batch["quotes"]["AAPL"][field] = value
+    with patch.object(alerts, "get_quotes", return_value=batch):
+        result = manage("check")
+    assert result["triggered"] == []
+    assert result["still_watching"] == 1
+    assert result["unevaluated"][0]["reason"] == reason
+    assert manage("list")["alerts"][0]["active"] is True
+
+
+def test_freshness_boundary_and_evidence_are_retained(_fake_store):
+    manage("set", ticker="AAPL", level=100, direction="above")
+    batch = _quote_stub({"AAPL": 100})(["AAPL"])
+    batch["quotes"]["AAPL"]["market_timestamp"] = "2026-08-16T07:55:00-04:00"  # exactly 300 seconds
+    with patch.object(alerts, "get_quotes", return_value=batch):
+        result = manage("check")
+    evidence = result["triggered"][0]["trigger_evidence"]
+    assert evidence["last_price"] == 100
+    assert evidence["market_timestamp"] == "2026-08-16T07:55:00-04:00"
+    assert evidence["fetched_at"] == batch["fetched_at"]
+    assert evidence["provider"] == "synthetic-test-source"
+    assert evidence["currency"] == "USD"
+    assert _fake_store[0]["trigger_evidence"] == evidence
+    assert result["observation_policy"]["max_observation_age_seconds"] == 300
+
+
+def test_current_fast_info_unknown_contract_never_consumes_alert():
+    manage("set", ticker="AAPL", level=100, direction="above")
+    batch = _quote_stub({"AAPL": 110})(["AAPL"])
+    batch["quotes"]["AAPL"].update(market_timestamp=None, freshness_status="unknown")
+    with patch.object(alerts, "get_quotes", return_value=batch):
+        assert manage("check")["unevaluated"][0]["reason"] == "invalid_or_missing_observation_time"
+        assert len(manage("list")["alerts"]) == 1
+
+
+def test_batch_observation_does_not_attest_individual_quote():
+    manage("set", ticker="AAPL", level=100, direction="above")
+    batch = _quote_stub({"AAPL": 110})(["AAPL"])
+    batch["quotes"]["AAPL"] = {"last_price": 110}
+    with patch.object(alerts, "get_quotes", return_value=batch):
+        result = manage("check")
+    assert not result["triggered"] and result["still_watching"] == 1
+    assert result["unevaluated"][0]["reason"] == "invalid_or_missing_observation_time"

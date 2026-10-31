@@ -80,3 +80,11 @@ def test_missing_dividend_is_not_mislabeled_zero():
         result = get_company_info("TSLA")
     assert result["fundamentals"]["Dividend_Yield"] is None
     assert result["deep_fundamentals"]["Dividend_Yield"] is None
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")

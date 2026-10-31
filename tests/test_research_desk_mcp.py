@@ -60,7 +60,7 @@ def enabled(tmp_path,monkeypatch):
 
 
 def test_auth_gate_flag_registry_and_payload_bounds(tmp_path,monkeypatch):
-    monkeypatch.delenv('QUANT_THESIS_ENABLED',raising=False)
+    monkeypatch.setenv('QUANT_THESIS_ENABLED','0')
     monkeypatch.delenv('QUANT_RESEARCH_ENABLED',raising=False)
     monkeypatch.setenv('QUANT_RESEARCH_DB',str(tmp_path/'absent.sqlite3'))
     monkeypatch.setattr(thesis_runtime,'_service',None)
@@ -72,7 +72,7 @@ def test_auth_gate_flag_registry_and_payload_bounds(tmp_path,monkeypatch):
     assert not TOOLS.intersection(ALLOWED_TOOLS)
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
     assert TOOLS <= names
-    assert len(names)==66
+    assert names == set(__import__("json").loads(__import__("importlib.resources", fromlist=["files"]).files("quant_brain.resources").joinpath("tool-catalog.json").read_text())["tools"])
 
 
 def journey(tool):

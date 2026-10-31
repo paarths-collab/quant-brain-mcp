@@ -10,7 +10,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from quant_brain.core.research_workflow import ResearchReport
+from quant_brain.core.report_models import ResearchReport
 
 
 class BenchmarkLabels(BaseModel):

@@ -1,0 +1,53 @@
+{
+  "date": "2026-10-31",
+  "candidate_revision": "333b38d71b7aa02336f1c17844f34d6a5a676e53",
+  "version": "1.1.0",
+  "artifacts": [
+    {
+      "name": "quant_brain_mcp-1.1.0-py3-none-any.whl",
+      "sha256": "a2614b7fab9cbd302e23b8379ee56a1ea0caa7f1eef73bd61aad5473c68a63c5"
+    },
+    {
+      "name": "quant_brain_mcp-1.1.0.tar.gz",
+      "sha256": "b73547d3fe4f813b8562173f42675bc34919d46757e889388ae42150ea752af1"
+    }
+  ],
+  "runtime": "Python 3.12.14 on macOS arm64",
+  "tests": {
+    "full_suite": {
+      "passed": 1726,
+      "skipped": 22
+    },
+    "without_yfinance": {
+      "passed": 83
+    },
+    "wheel_and_sdist_protocol": "passed",
+    "real_png_export": "passed"
+  },
+  "client": {
+    "name": "Codex CLI",
+    "version": "0.166.0-alpha.5.1",
+    "transport": "stdio",
+    "mcp_calls": 17,
+    "fixtures": "synthetic stored financial facts; listings registered through the real MCP client",
+    "yfinance_installed": false,
+    "yahoo_enabled": false,
+    "exchange_fetch_enabled": false,
+    "journeys": {
+      "NSE": [
+        "company_review",
+        "peer_comparison",
+        "earnings_changes"
+      ],
+      "US": [
+        "company_review",
+        "peer_comparison",
+        "earnings_changes"
+      ]
+    },
+    "identity": "user_supplied_unverified",
+    "live_sources": "not_tested",
+    "desktop_ui": "not_tested"
+  },
+  "delivery": "Local candidate only; no remote CI run, push, publication or deployment for this amendment."
+}

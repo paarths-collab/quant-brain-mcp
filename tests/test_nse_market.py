@@ -1,0 +1,150 @@
+"""Local-first NSE resolution; provider fixtures never contact an exchange."""
+from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
+import pytest
+from quant_brain.markets.nse import NSEAdapter
+from quant_brain.core.market_identity import ListingStore
+from quant_brain.core.optional_yahoo import YahooUnavailable
+
+
+@pytest.fixture
+def adapter(tmp_path, monkeypatch):
+    monkeypatch.delenv('QUANT_YFINANCE_ENABLED', raising=False)
+    monkeypatch.setattr('quant_brain.core.company_universe.CompanyUniverse.lookup_listed_companies',
+                        lambda *a, **k: pytest.fail('Mandatory NSE directory download'))
+    monkeypatch.setattr('quant_brain.core.filing_fetch.fetch_filing_result',
+                        lambda *a, **k: pytest.fail('Unexpected filing network request'))
+    return NSEAdapter(tmp_path / 'local.sqlite')
+
+
+def local(adapter, owner='alice', **extra):
+    return adapter.listings.register_local(owner, [dict(exchange='NSE', symbol='SYNTH',
+        entity_id='IN:STABLE', security_type='EQUITY', name='Synthetic Company', currency='INR', **extra)])['listings'][0]
+
+
+def metadata(**extra):
+    return dict(symbol='SYNTH.NS', exchange='NSI', quoteType='EQUITY', currency='INR', **extra)
+
+
+def enable(monkeypatch, data=None):
+    monkeypatch.setenv('QUANT_YFINANCE_ENABLED', '1')
+    calls=[]
+    def lookup(symbol):
+        calls.append(symbol)
+        return metadata() if data is None else data
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata', lookup)
+    return calls
+
+
+@pytest.mark.parametrize('query,code', [('AAPL.BO','wrong_market'), ('BSE:SYNTH','wrong_market'),
+    ('NASDAQ:AAPL','wrong_market'), ('US:0000000101','wrong_market'), ('VOD.L','wrong_market'),
+    ('^NSEI','unsupported_asset_class'), ('BTC-USD','unsupported_asset_class')])
+def test_wrong_market_never_fetches(adapter, monkeypatch, query, code):
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata',lambda *a: pytest.fail('Wrong market reached Yahoo'))
+    assert adapter.search('alice',query)['error']['code']==code
+    assert adapter.resolve('alice',query,refresh=True)['error']['code']==code
+
+
+def test_empty_local_catalog_needs_no_provider(adapter):
+    assert adapter.search('alice')['result']['listings']==[]
+    assert adapter.resolve('alice','SYNTH')['error']['code']=='unresolved_identity'
+    assert adapter.search('alice','SYNTH',refresh=True)['error']['code']=='provider_disabled'
+
+
+def test_local_search_resolution_and_owner_isolation(adapter):
+    item=local(adapter)
+    assert item['provider_symbols']=={}
+    assert item['verification_status']=='unverified'
+    assert adapter.search('bob')['result']['listings']==[]
+    for q in ['SYNTH','SYNTH.NS','NSE:SYNTH','IN:STABLE']:
+        result=adapter.resolve('alice',q)
+        assert result['result']['listing']['entity_id']=='IN:STABLE'
+        assert result['result']['network_used'] is False
+        assert result['status']=='partial'
+    assert adapter.search('alice','Synthetic')['result']['total_matches']==1
+    assert adapter.readiness('alice','IN:STABLE','company_review',['revenue'],'2025-06-01T00:00:00Z')['result']['ready'] is False
+
+
+def test_manual_identity_cannot_be_used_for_market_prices(adapter, monkeypatch):
+    local(adapter)
+    enable(monkeypatch)
+    for method in ['quote','history']:
+        with pytest.raises(ValueError,match='unverified'):
+            getattr(adapter,method)('alice','NSE:SYNTH')
+
+
+def test_opted_in_exact_symbol_refresh_preserves_stable_issuer(adapter,monkeypatch):
+    local(adapter)
+    calls=enable(monkeypatch)
+    assert adapter.resolve('alice','SYNTH')['result']['network_used'] is False
+    assert calls==[]
+    result=adapter.resolve('alice','SYNTH.NS',refresh=True)
+    item=result['result']['listing']
+    assert calls==['SYNTH.NS']
+    assert item['entity_id']=='IN:STABLE'
+    assert item['identity_basis']=='yahoo_metadata'
+    assert item['verification_status']=='provider_reported'
+    assert item['currency']=='INR' and item['security_id'] is None
+    assert result['evidence'][0]['provider']=='yahoo'
+
+
+@pytest.mark.parametrize('field,value,code',[('symbol','SYNTH.BO','unresolved_identity'),
+    ('exchange','NYQ','wrong_market'),('quoteType','ETF','unsupported_asset_class'),
+    ('quoteType',None,'unsupported_asset_class')])
+def test_provider_mismatch_never_creates_identity(adapter,monkeypatch,field,value,code):
+    data=metadata();data[field]=value
+    calls=enable(monkeypatch,data)
+    assert adapter.resolve('alice','SYNTH',refresh=True)['error']['code']==code
+    assert calls==['SYNTH.NS']
+    assert adapter.listings.get('alice','NSE:SYNTH') is None
+
+
+def test_provider_failure_does_not_upgrade_user_assertion(adapter,monkeypatch):
+    prior=local(adapter)
+    enable(monkeypatch)
+    def fail(*a): raise TimeoutError('synthetic failure')
+    monkeypatch.setattr('quant_brain.markets.nse._yahoo_metadata',fail)
+    assert adapter.resolve('alice','SYNTH',refresh=True)['status']=='unavailable'
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
+
+
+def test_search_is_bounded_candidates_not_registered_identities(adapter,monkeypatch):
+    enable(monkeypatch)
+    rows=[{'symbol':'SYNTH.NS','exchange':'NSI','quoteType':'EQUITY','shortname':'Synthetic'},
+          {'symbol':'OTHER.BO','exchange':'BSE','quoteType':'EQUITY'},
+          {'symbol':'FUND.NS','exchange':'NSI','quoteType':'ETF'}]
+    monkeypatch.setattr('quant_brain.markets.nse.yf.Search',lambda *a,**k: SimpleNamespace(quotes=rows))
+    result=adapter.search('alice','Synthetic',refresh=True)
+    assert [x['listing_id'] for x in result['result']['listings']]==['NSE:SYNTH']
+    assert result['result']['coverage']=='bounded_yahoo_search_candidates'
+    assert adapter.listings.get('alice','NSE:SYNTH') is None
+
+
+def test_unknown_currency_is_not_inferred_from_exchange(adapter,monkeypatch):
+    data=metadata();data.pop('currency');enable(monkeypatch,data)
+    assert adapter.resolve('alice','SYNTH')['result']['listing']['currency'] is None
+
+
+def test_local_batch_is_atomic_and_cannot_forge_provider_verification(adapter):
+    first=dict(exchange='NSE',symbol='ONE',entity_id='IN:ONE',security_type='EQUITY')
+    with pytest.raises(ValueError):
+        adapter.listings.register_local('alice',[first,{**first,'symbol':'TWO','identity_basis':'yahoo_metadata'}])
+    assert adapter.listings.search('alice','NSE')['listings']==[]
+    prior=local(adapter)
+    with pytest.raises(ValueError):
+        adapter.listings.register_local('alice',[first,dict(exchange='NSE',symbol='SYNTH',entity_id='IN:OTHER',security_type='EQUITY')])
+    assert adapter.listings.get('alice','NSE:ONE') is None
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
+
+
+def test_local_registration_cannot_downgrade_provider_identity(adapter,monkeypatch):
+    enable(monkeypatch)
+    prior=adapter.resolve('alice','SYNTH')['result']['listing']
+    with pytest.raises(ValueError,match='overwrite'):
+        local(adapter)
+    assert adapter.listings.get('alice','NSE:SYNTH')==prior
+
+
+@pytest.mark.parametrize('kwargs',[{'limit':True},{'limit':101},{'offset':-1},{'refresh':1}])
+def test_invalid_search_bounds(adapter,kwargs):
+    assert adapter.search('alice',**kwargs)['error']['code']=='invalid_input'

@@ -25,7 +25,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from quant_brain.core import quant_settings  # noqa: F401  (252-day annualization, applied on import)
 from quant_brain.core import telemetry
 from quant_brain.core.symbols import equity_scope_error
-from quant_brain.core.tool_policy import annotations_for, WRITE_TOOLS
+from quant_brain.core.tool_policy import annotations_for, WRITE_TOOLS, require_policy
 from quant_brain.core.data_loader import fetch_data
 from quant_brain.core.indicator_registry import run_group
 from quant_brain.mcp.legacy import run_generate_optimized_verdict, serialize_output
@@ -134,8 +134,10 @@ def tracked_tool(category: str):
     """
 
     def decorator(fn):
+        require_policy(fn.__name__)
         @functools.wraps(fn)
         def guarded(*args, **kwargs):
+            require_policy(fn.__name__)
             if fn.__name__ in WRITE_TOOLS and os.getenv("QUANT_READ_ONLY", "").lower() in {"1", "true", "yes"}:
                 return {"error": "This server is configured for read-only research; the tool can change stored state.", "code": "read_only_mode"}
             bound = inspect.signature(fn).bind(*args, **kwargs)
@@ -702,7 +704,7 @@ def _research_call(method: str, **kwargs) -> dict:
         return getattr(get_research_service(), method)(owner, **kwargs)
     except (ValueError, ImportError) as exc:
         # These are local validation/configuration errors, not provider output.
-        result = {"error": str(exc) if isinstance(exc, ValueError) else "Install requirements/research.txt to enable research agents"}
+        result = {"error": str(exc) if isinstance(exc, ValueError) else "Historical research storage is unavailable"}
         if getattr(exc, "code", None):
             # Additive machine-readable code (e.g. unsupported_symbol); `error` is unchanged.
             result["code"] = exc.code
@@ -711,21 +713,13 @@ def _research_call(method: str, **kwargs) -> dict:
 
 @tracked_tool("research")
 def start_research(question: str, tickers: list[str], depth: Literal["quick", "standard", "deep"] = "standard") -> dict:
-    """Start private NSE equity research with internal Codex agents; returns a job ID.
-
-    Use 1–5 NSE symbols (e.g. RELIANCE.NS); each is checked against NSE before any
-    job starts (error code unsupported_symbol, or symbol_check_unavailable if the
-    check could not be completed; retry). Quick uses four model calls;
-    standard uses up to eight, deep up to ten. Jobs consume the configured
-    Codex account allowance. Poll get_research_status, then retrieve the report.
-    Prices may be delayed. No orders are placed. Research is not a guarantee.
-    """
+    """Retired model-job interface. Returns legacy_runtime_retired; use deterministic tools."""
     return _research_call("start", question=question, tickers=tickers, depth=depth)
 
 
 @tracked_tool("research")
 def get_research_status(job_id: str) -> dict:
-    """Read the owner's research job state/stage. Poll no more often than every 5 seconds."""
+    """Read historical owned job state without starting or recovering a worker."""
     return _research_call("status", job_id=job_id)
 
 
@@ -741,7 +735,7 @@ def get_research_report(job_id: str) -> dict:
 
 @tracked_tool("research")
 def cancel_research(job_id: str) -> dict:
-    """Cancel the owner's queued/running research. Already spent model usage is not refunded."""
+    """Retired model-job control. No worker is started; migrate unfinished historical jobs explicitly."""
     return _research_call("cancel", job_id=job_id)
 
 
@@ -1376,6 +1370,23 @@ def discover_company_filings(entity_id: str) -> dict:
 
 
 @tracked_tool('company_research')
+def register_listings(listings: list[dict]) -> dict:
+    """Register 1–100 owned local listing assertions without downloading a directory.
+
+    Each item requires exchange (NSE/NYSE/NASDAQ), symbol, entity_id (IN:key or
+    US:ten-digit-CIK) and security_type=EQUITY. Optional name, currency, source_url,
+    security_id and share_class. No provider permission or verification is implied.
+    Local facts and imported filings work independently of optional market data.
+    """
+    from quant_brain.core.market_identity import ListingStore
+    from quant_brain.core.thesis_runtime import get_thesis_service
+    try:
+        return ListingStore(get_thesis_service().store.path).register_local(authenticated_owner.get(), listings)
+    except ValueError as exc:
+        return {"error": str(exc), "code": "invalid_input"}
+
+
+@tracked_tool('company_research')
 def register_companies(companies: list[dict]) -> dict:
     """Atomically register 1-100 {entity_id,entity_name,market} issuers in the owner's catalog.
 
@@ -1542,6 +1553,11 @@ def review_guidance(entity_id: str, as_of: str) -> dict:
     """
     return _desk_call("analytics", "review_guidance", entity_id=entity_id, as_of=as_of)
 
+
+
+# Market wrappers use the same guard and explicit policy as compatibility tools.
+from quant_brain.mcp.market_tools import register_market_tools
+globals().update(register_market_tools(tracked_tool))
 
 if __name__ == "__main__":
     import uvicorn

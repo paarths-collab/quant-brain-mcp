@@ -8,7 +8,7 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import vectorbt as vbt
-import yfinance as yf
+from quant_brain.core.optional_yahoo import yf
 
 from quant_brain.core.data_loader import fetch_data
 from quant_brain.core.sector_data import INDIAN_SECTORS, US_SECTORS

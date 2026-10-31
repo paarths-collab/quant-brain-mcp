@@ -1,0 +1,3 @@
+# Optional Yahoo provider; installation does not enable network access.
+-r base.in
+yfinance==1.7.0

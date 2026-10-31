@@ -1,5 +1,9 @@
 # Agents and tools
 
+> Historical pre-1.1 design. Embedded model execution is retired. The current
+> [release contracts](release-contracts.md) and [NSE/US plan](model-free-nse-us-release-plan.md)
+> supersede runtime instructions and scope below; BSE and hosted OAuth are deferred.
+
 This map separates the six implemented Codex roles and their actual tool catalog
 from the proposed global research team. Agent roles interpret evidence; Python
 tools retrieve data and perform calculations. An agent name is not an MCP tool.

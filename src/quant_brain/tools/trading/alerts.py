@@ -32,9 +32,11 @@ CREATE TABLE IF NOT EXISTS price_alerts (
     note            TEXT,
     active          BOOLEAN NOT NULL DEFAULT TRUE,
     triggered_at    TIMESTAMPTZ,
-    triggered_price DOUBLE PRECISION
+    triggered_price DOUBLE PRECISION,
+    trigger_evidence JSONB
 );
 ALTER TABLE price_alerts ADD COLUMN IF NOT EXISTS owner_id TEXT;
+ALTER TABLE price_alerts ADD COLUMN IF NOT EXISTS trigger_evidence JSONB;
 CREATE INDEX IF NOT EXISTS idx_price_alerts_owner_active ON price_alerts (owner_id, active);
 """
 
@@ -76,7 +78,7 @@ def _fetch_alerts(owner_id: str, active_only: bool = True) -> list[dict]:
     try:
         with conn.cursor() as cur:
             query = (
-                "SELECT id, ticker, direction, level, note, active, triggered_at, triggered_price "
+                "SELECT id, ticker, direction, level, note, active, triggered_at, triggered_price, trigger_evidence "
                 "FROM price_alerts WHERE owner_id = %s"
             )
             if active_only:
@@ -96,20 +98,27 @@ def _fetch_alerts(owner_id: str, active_only: bool = True) -> list[dict]:
             "active": r[5],
             "triggered_at": r[6].isoformat() if r[6] else None,
             "triggered_price": r[7],
+            "trigger_evidence": r[8],
         }
         for r in rows
     ]
 
 
-def _deactivate_alert(owner_id: str, alert_id: int, triggered_price: float | None = None) -> bool:
+def _deactivate_alert(
+    owner_id: str, alert_id: int, triggered_price: float | None = None,
+    trigger_evidence: dict | None = None,
+) -> bool:
+    from psycopg2.extras import Json
+
     conn = _connect()
     try:
         with conn.cursor() as cur:
             if triggered_price is not None:
                 cur.execute(
                     "UPDATE price_alerts SET active = FALSE, triggered_at = now(), "
-                    "triggered_price = %s WHERE id = %s AND owner_id = %s AND active",
-                    (triggered_price, alert_id, owner_id),
+                    "triggered_price = %s, trigger_evidence = %s "
+                    "WHERE id = %s AND owner_id = %s AND active",
+                    (triggered_price, Json(trigger_evidence) if trigger_evidence is not None else None, alert_id, owner_id),
                 )
             else:
                 cur.execute(
@@ -198,61 +207,126 @@ def _do_delete(owner_id, alert_id) -> dict:
     return {"error": f"No active alert with id {alert_id}."}
 
 
+# A strict consumer policy, not a claim that the current provider is live.
+# Both timestamps must be aware, ordered, and no more than five minutes old.
+# Delayed observations are intentionally ineligible even inside that age bound.
+# No exchange calendar/session inference is made: a recent, source-timestamped
+# observation may be evaluated in any session; previous-session carry is not used.
+ALERT_MAX_AGE_SECONDS = 300
+ALERT_OBSERVATION_POLICY = {
+    "version": "timestamped_fresh_v1",
+    "max_observation_age_seconds": ALERT_MAX_AGE_SECONDS,
+    "max_retrieval_age_seconds": ALERT_MAX_AGE_SECONDS,
+    "accepted_freshness_statuses": ["fresh"],
+    "required_source_fields": ["provider", "currency", "exchange_timezone"],
+    "delayed_observations": "unevaluated",
+    "unknown_observation_or_retrieval_time": "unevaluated",
+    "future_timestamps": "unevaluated",
+    "session_policy": "No session inference or previous-session carry; only recent source-timestamped observations.",
+}
+
+
+def _timestamp(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
+
+
+def _quote_eligibility(quote: dict, batch: dict, now: datetime) -> tuple[str | None, dict]:
+    # Observation identity/freshness must belong to this quote, never another batch member.
+    evidence = {key: quote.get(key, batch.get(key)) for key in (
+        "market_timestamp", "fetched_at", "freshness_status", "provider",
+        "source", "exchange", "exchange_timezone", "currency", "market",
+        "session", "data_delay_note", "error",
+    )}
+    for key in ("market_timestamp", "freshness_status", "currency", "exchange_timezone"):
+        evidence[key] = quote.get(key)
+    evidence["evaluated_at"] = now.isoformat()
+    evidence["policy_version"] = ALERT_OBSERVATION_POLICY["version"]
+    try:
+        price = float(quote.get("last_price"))
+    except (TypeError, ValueError, OverflowError):
+        price = float("nan")
+    if isinstance(quote.get("last_price"), bool) or not math.isfinite(price) or price <= 0:
+        return "invalid_or_missing_price", evidence
+    evidence["last_price"] = price
+    observed = _timestamp(evidence["market_timestamp"])
+    retrieved = _timestamp(evidence["fetched_at"])
+    if observed is None:
+        return "invalid_or_missing_observation_time", evidence
+    if retrieved is None:
+        return "invalid_or_missing_retrieval_time", evidence
+    if observed > now or retrieved > now:
+        return "future_timestamp", evidence
+    if observed > retrieved:
+        return "observation_after_retrieval", evidence
+    if (now - observed).total_seconds() > ALERT_MAX_AGE_SECONDS:
+        return "stale_observation", evidence
+    if (now - retrieved).total_seconds() > ALERT_MAX_AGE_SECONDS:
+        return "stale_retrieval", evidence
+    if evidence["freshness_status"] != "fresh":
+        return "freshness_not_eligible", evidence
+    for field in ALERT_OBSERVATION_POLICY["required_source_fields"]:
+        if not isinstance(evidence[field], str) or not evidence[field].strip():
+            return "invalid_or_missing_" + field, evidence
+    return None, evidence
+
+
 def _do_check(owner_id) -> dict:
     active = _fetch_alerts(owner_id, active_only=True)
+    now = datetime.now(timezone.utc)
+    result = {
+        "triggered": [], "still_watching": 0, "unsupported": [],
+        "unevaluated": [], "as_of": now.isoformat(),
+        "observation_policy": dict(ALERT_OBSERVATION_POLICY),
+    }
     if not active:
-        return {
-            "triggered": [],
-            "still_watching": 0,
-            "as_of": datetime.now(timezone.utc).isoformat(),
-        }
+        return result
 
-    # Alerts saved before the equity-only guard existed are reported, not fetched.
+    # Unsupported historical records remain active, but are never fetched.
     unsupported = [a for a in active if is_crypto_symbol(a["ticker"])]
     active = [a for a in active if not is_crypto_symbol(a["ticker"])]
-    unsupported_out = [{"alert_id": a["id"], "ticker": a["ticker"], "code": UNSUPPORTED_ASSET_CLASS} for a in unsupported]
+    result["unsupported"] = [
+        {"alert_id": a["id"], "ticker": a["ticker"], "code": UNSUPPORTED_ASSET_CLASS}
+        for a in unsupported
+    ]
+    result["still_watching"] = len(unsupported)
     if not active:
-        return {"triggered": [], "still_watching": 0, "unsupported": unsupported_out,
-                "as_of": datetime.now(timezone.utc).isoformat()}
-    tickers = sorted({a["ticker"] for a in active})
-    quote_result = get_quotes(tickers)
+        return result
+    quote_result = get_quotes(sorted({a["ticker"] for a in active}))
+    # Evaluate age after retrieval completes, not before a potentially slow fetch.
+    now = datetime.now(timezone.utc)
+    result["as_of"] = now.isoformat()
     quotes = quote_result.get("quotes", {})
-
-    triggered = []
-    still_watching = 0
     for alert in active:
         quote = quotes.get(alert["ticker"], {})
-        price = quote.get("last_price")
-        try:
-            price = float(price)
-        except (TypeError, ValueError):
-            price = float("nan")
-        if not math.isfinite(price) or price <= 0:
-            still_watching += 1  # unfetchable now; keep watching, never drop silently
+        reason, evidence = _quote_eligibility(quote, quote_result, now)
+        if reason:
+            result["still_watching"] += 1
+            result["unevaluated"].append({
+                "alert_id": alert["id"], "ticker": alert["ticker"],
+                "reason": reason, "observation": evidence,
+            })
             continue
-
+        price = evidence["last_price"]
         fired = (alert["direction"] == "below" and price <= alert["level"]) or (
             alert["direction"] == "above" and price >= alert["level"]
         )
         if fired:
-            if not _deactivate_alert(owner_id, alert["id"], triggered_price=price):
-                continue  # another poll or deletion claimed this alert first
-            triggered.append(
-                {
-                    "alert_id": alert["id"],
-                    "ticker": alert["ticker"],
-                    "direction": alert["direction"],
-                    "level": alert["level"],
-                    "current_price": price,
-                    "note": alert["note"],
-                }
-            )
+            if not _deactivate_alert(owner_id, alert["id"], triggered_price=price, trigger_evidence=evidence):
+                continue  # Another poll or deletion claimed this alert first.
+            result["triggered"].append({
+                "alert_id": alert["id"], "ticker": alert["ticker"],
+                "direction": alert["direction"], "level": alert["level"],
+                "current_price": price, "note": alert["note"],
+                "trigger_evidence": evidence,
+            })
         else:
-            still_watching += 1
-
-    return {
-        "triggered": triggered,
-        "still_watching": still_watching,
-        "unsupported": unsupported_out,
-        "as_of": quote_result.get("as_of"),
-    }
+            result["still_watching"] += 1
+    return result

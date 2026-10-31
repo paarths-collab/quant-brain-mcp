@@ -251,3 +251,11 @@ def test_truncated_search_without_matches_does_not_claim_complete_coverage():
         result=get_ticker_news('MSFT')
     assert result['status']=='unavailable' and result['articles']==[]
     assert any('truncated' in warning for warning in result['warnings'])
+
+
+# These cases exercise an explicitly opted-in provider through mocked responses.
+import pytest
+
+@pytest.fixture(autouse=True)
+def enable_mocked_yahoo_provider(monkeypatch):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")

@@ -1,101 +1,99 @@
 # Deployment and release checks
 
-This revision requires authenticated HTTP access. It does not change an existing hosted deployment until deployed. Use an MCP client that can set an `Authorization: Bearer ...` header. The server uses operator-provisioned API tokens; it does not implement an OAuth login or account signup flow.
+Quant Brain supports local stdio and authenticated Streamable HTTP. Retrieval,
+calculations and stored research run without an embedded model or model account.
+The caller's assistant interprets results. HTTP uses operator-provisioned bearer
+tokens; the server does not provide OAuth or account signup.
 
 ## Choose a deployment mode
 
-Start with the [MCP-only deployment guide](deploy-mcp.md) for a local client,
-single-process Linux service. It covers private token setup, persistent
-SQLite, HTTPS and post-deploy checks without a dashboard or agent runtime.
+Use the [HTTP deployment guide](deploy-mcp.md) for a Linux service or the
+[VPS guide](vps-deployment.md) for the optional Ubuntu first installer. Local
+stdio uses `quant-brain-stdio`; see [client configuration](../clients/mcp-clients.md).
+All use the same deterministic application. A dashboard is optional. Recurring
+filing polling requires a separately configured `quant-brain-filing-worker`.
+Existing agent deployments require the explicit
+[stopped-service migration](research-runtime.md#upgrade-an-old-agent-installation-explicitly),
+not a Git pull and restart.
 
-For personal research on Hostinger or another persistent Linux host, use the
-[VPS deployment design](vps-deployment.md): supervised outer/internal services,
-on-host Codex sign-in, durable storage, and HTTPS ingress. This is separate from
-the [proposed global architecture](../engineering/architecture.md#target-global-research-architecture);
-deploying the current code does not enable browser workers or broker feeds.
-
-| Mode | Processes and dependencies | Intended use |
-|---|---|---|
-| Market tools only | Outer HTTP server, base Python dependencies; PostgreSQL for alerts/telemetry | Authenticated quotes, calculations, charts, and backtests |
-| Deterministic company research | Same outer server, filing dependencies, `QUANT_THESIS_ENABLED=1`, persistent SQLite | Financials, filings, saved theses, screening, valuation and guidance; no model SDK |
-| Optional agent research | Outer server + private internal server + Codex runtime + persistent SQLite | Delegated NSE research with separately configured model access |
-
-Use [research setup](research-runtime.md) for the optional agent runtime. Its worker
-uses POSIX file locking; a native Windows agent worker is not validated. The
-deterministic desk has separate Linux and Windows CI checks.
-
-The diagram below describes the optional agent topology:
-
-```mermaid
-flowchart LR
-    Local["Claude Code on same computer"] -->|"HTTP + bearer token"| Outer["Outer MCP /mcp"]
-    Cloud["Claude Desktop/web remote connector"] -->|"HTTPS + bearer token"| TLS["Public HTTPS ingress"]
-    TLS --> Outer
-    Outer --> Jobs["Research worker + SQLite"]
-    Jobs -->|"Internal bearer token"| Inner["Private internal MCP"]
-    Jobs --> Codex["Codex sign-in + live search"]
-```
-
-Only the outer endpoint belongs behind public ingress. Keep the internal endpoint
-private; default bind is loopback. Configure persistent storage for research jobs
-before using a host with an ephemeral filesystem. Do not share a research database
-between multiple outer workers: the service deliberately holds an exclusive lock.
+Use persistent private SQLite for facts, filings, theses and historical reports.
+PostgreSQL serves separate durable alerts and optional telemetry; `DATABASE_URL`
+does not move SQLite state there. Start with one HTTP worker and one optional
+filing worker per database. No internal MCP service or model worker is supported.
 
 ## Configuration
 
-The complete environment reference is [config/.env.example](../../config/.env.example). It contains
-no real secrets and is not loaded automatically. The [VPS installer](../../scripts/ops/setup-personal-vps.sh)
-generates private exported server/client configuration files outside the checkout;
-optional settings can be edited there before restarting the services.
+Use Python 3.12 and install a selected [dependency profile](../../requirements/README.md)
+followed by `python -m pip install --no-deps .`. The complete environment reference
+is [config/.env.example](../../config/.env.example); it has no working secrets and
+is not loaded automatically. Keep actual configuration outside the checkout.
 
-- Python 3.12; install the tested `requirements/base.lock` and provision Chrome for Kaleido image export (see README).
-- `MCP_API_KEYS`: JSON mapping stable, non-personal owner IDs to lowercase SHA-256 digests of random bearer tokens. Generate at least 32 random bytes per token with a secure secrets generator. Supply the raw token only to its intended client through a secret manager, and store its digest in the server configuration. Never commit either value. Rotate a token by replacing its digest while retaining the owner ID, then restart workers.
-- `DATABASE_URL`: PostgreSQL connection URL, required for durable alerts. Use TLS for remote databases and a dedicated database role. The application creates its tables/indexes on first use; run the first connection under controlled deployment conditions. Existing alerts with no owner remain inaccessible; assign ownership only after an operator verifies it.
-- `METRICS_TOKEN`: separate random credential for the metrics endpoint.
-- `MCP_ALLOWED_ORIGINS`: optional comma-separated exact browser origins. Browser requests are rejected by default. Native clients without an Origin header are supported.
-- `HOST`, `PORT`: bind configuration. Use TLS at the ingress; do not expose plaintext HTTP publicly.
+- `MCP_API_KEYS`: JSON mapping stable owner IDs to lowercase SHA-256 digests of
+  securely generated random bearer tokens. Give each raw token only to its
+  intended client. Preserve owner IDs when rotating tokens so saved records stay
+  accessible. Restart HTTP after changing the digest map.
+- `QUANT_RESEARCH_DB`: persistent SQLite location; default
+  `~/.local/share/quant-brain/research.sqlite3`. Protect the database and retained
+  filing bytes as private data.
+- `QUANT_THESIS_ENABLED`: enabled by default; `0` disables fact/thesis operations.
+- `DATABASE_URL`: PostgreSQL URL for durable alerts/telemetry. Use a dedicated
+  role and TLS for remote databases. Existing ownerless alerts require verified
+  operator assignment before they are accessible.
+- `METRICS_TOKEN`: a separate random credential for metrics access.
+- `MCP_ALLOWED_ORIGINS`: exact browser origins, comma-separated. Browser-origin
+  requests are rejected by default; native clients without an Origin are supported.
+- `MCP_ALLOWED_HOSTS`: permitted public hostname when using a reverse proxy.
+- `HOST`, `PORT`: local bind settings. Terminate TLS at ingress and keep plaintext
+  HTTP private.
 
-Start with `uvicorn quant_brain.mcp.http:app --host 0.0.0.0 --port "$PORT"`. Running `python -m quant_brain.mcp.http` uses the same protected application. Missing API-key configuration returns HTTP 503 on `/mcp`; missing/invalid credentials return HTTP 401. `/health` is liveness only and remains public; it does not certify database or Yahoo availability.
+Start the reviewed package with:
 
-Each worker permits 4 concurrent authenticated MCP requests and 60 requests per minute per owner. The public entry point caps HTTP bodies at 8 MiB; generic/internal middleware defaults remain 1 MiB, with a 15-second read timeout. Calculation calls have a separate four-slot limit retained even if a client disconnects. Research has its own queue: at most four queued/running jobs globally, two per owner, and one job executes at a time. Research accepts 1–5 NSE symbols; many market tools accept up to 25 tickers or indicators per call. These are per-process safeguards: configure shared rate limiting, request-size limits, and timeouts at your production ingress when running multiple workers. Blocking analysis runs in threads so health checks remain responsive. Upstream data availability and numerical job duration are not guaranteed.
+```sh
+python -m uvicorn quant_brain.mcp.http:app --host 127.0.0.1 --port 8000 --workers 1
+```
+
+`quant-brain` and `python -m quant_brain.mcp.http` start the same protected
+application. Missing API-key configuration returns HTTP 503 on `/mcp`;
+missing/invalid credentials return HTTP 401. `/health` is public liveness only.
+
+The authenticated HTTP boundary and owner isolation apply to every supported
+tool. Read-only mode restricts persistence separately from authentication. Each
+process bounds request concurrency, request size and per-owner rate; configure
+shared ingress controls if scaling beyond one process. Source permissions,
+provider availability and calculation duration need independent verification.
+`QUANT_RESEARCH_ENABLED` and retired model/internal settings cannot restore
+embedded execution. Historical report/status reads do not migrate or recover
+jobs; see [runtime compatibility](research-runtime.md).
 
 ## Verification
 
-Run the unit/regression suite, the offline smoke test (including PNG export), and the opt-in database integration tests described in their test module. Run representative authenticated live quote, indicator, portfolio, and chart requests in staging. Verify that a second identity cannot list, delete, or trigger the first identity's alerts. Check missing/wrong-token behavior before enabling public ingress.
+Run the relevant regression suite and installed-package checks. Verify missing
+and wrong credentials, exact discovery against the packaged approved catalog,
+deterministic calls, read-only behavior, and isolation between two owners. Test
+representative permitted source requests and inspect source dates, units and
+provenance; an unavailable provider remains a failed check.
 
-A successful test suite is not a load, penetration, or investment-model certification. Portfolio results are historical research estimates; inspect the returned holdout methodology and limitations. Real database durability, ingress controls, and alert-polling credentials must be configured and tested for each deployment.
-
-## Research configuration
-
-| Variable | Default / meaning |
-|---|---|
-| `QUANT_RESEARCH_ENABLED` | Off; set `true` or `1` to enable research jobs |
-| `QUANT_INTERNAL_TOKEN` | Required shared secret, at least 32 characters; distinct from client tokens |
-| `QUANT_INTERNAL_MCP_URL` | `http://127.0.0.1:8001/mcp`; remote addresses require HTTPS |
-| `QUANT_CODEX_HOME` | `~/.quant-brain/codex`; explicitly select an existing signed-in profile to reuse it |
-| `QUANT_CODEX_MODEL` | Unset; the Codex runtime selects its default |
-| `QUANT_CODEX_ROLE_TIMEOUT` | 120 seconds per role; allowed range 1–600 |
-| `QUANT_RESEARCH_DB` | `~/.local/share/quant-brain/research.sqlite3` |
-
-The complete running job has a 900-second budget; queue wait is separate. There is
-no automatic resume after restart: abandoned queued/running jobs become failed
-with stage `interrupted`. Completed reports remain readable. Poll using the same
-owner's bearer token; knowing a job ID is not authorization.
+Verify saved facts, theses, filings and historical reports after a restart.
+Configure and test PostgreSQL ownership/durability separately if used. Provision
+Chrome for chart export and run the chart smoke check if advertising that feature.
+Test filing worker configuration and polling separately; configuring a watch does
+not start a scheduler. A successful local test is not a live-client, live-systemd,
+load or investment-accuracy certification.
 
 ## Operational checks
 
 | Symptom | Check |
-|---|---|
-| HTTP 503 on `/mcp` | Valid `MCP_API_KEYS` are required; `/health` alone is insufficient |
-| HTTP 401 | Client bearer token must match a configured SHA-256 digest |
-| HTTP 429 / queue full | Reduce concurrent work, wait, or cancel an owned job |
-| Research disabled | Set the opt-in flag and install `requirements/research.txt` |
-| Codex not signed in | Run the documented account check with the same selected profile |
-| Research worker already active | Use one outer worker per SQLite database |
-| Job failed after restart | Read its error; explicitly submit a new job if still needed |
-| Chart image unavailable | Provision Chrome for Kaleido and run `python scripts/dev/smoke_test.py` |
+| --- | --- |
+| HTTP 503 on `/mcp` | Valid `MCP_API_KEYS` must be configured |
+| HTTP 401 | Client token must match its owner's configured digest |
+| HTTP 429 | Reduce concurrent requests and retry with bounded backoff |
+| Fact/thesis operations disabled | Inspect `QUANT_THESIS_ENABLED`; default is enabled |
+| Historical job still queued/running | Stop writers and run the explicit backed-up migration; reads leave it unchanged |
+| `start_research` retired | Use deterministic tool calls through the caller's assistant |
+| Chart image unavailable | Provision Chrome/Chromium and run the chart smoke check |
 
-Back up PostgreSQL and SQLite according to their database tooling; protect backups
-as private data. Research stores questions, selected symbols, model findings,
-reports, and execution metadata. Optional telemetry stores call metadata and
-errors. Set your own retention policy; there is no built-in report purge tool.
+Back up SQLite, retained source bytes, configuration and any PostgreSQL state.
+Protect archives and set an operator retention policy; there is no report purge
+workflow. See [backup/restore](selfhost-operations.md#backup-and-restore) and
+[rollback limits](research-runtime.md#rollback). No live deployment is implied by
+these instructions.

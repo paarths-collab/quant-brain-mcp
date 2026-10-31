@@ -90,7 +90,7 @@ Verified against `src/quant_brain/core/fact_provider.py`, `src/quant_brain/core/
 
 - **Bounded filing extraction is implemented.** [Filing workflow](../product/filing-workflow.md) parses supported Indian annual-statement PDFs and US SEC companyfacts JSON/inline XBRL, including original source locations. It does not support every layout, OCR or custom taxonomy. Extracted facts remain unverified; no independent source audit is claimed.
 - **The generic FactProvider seam still has no live adapter.** The filing workflow ingests explicit documents/official URLs rather than configuring an automatic fundamentals provider in `src/quant_brain/core/fact_runtime.py`. `record_fact` remains caller-supplied and unverified.
-- **Research roles can inspect filings.** `inspect_filing` is on the internal allowlist and performs source-bound extraction plus guarded arithmetic read-only. The five stored fact tools remain external-only; `analyze_filings` persists a separate owner-scoped run. Legacy `start_research` remains NSE-only.
+- **Historical role bridge retired.** `inspect_filing` remains a deterministic external tool; `analyze_filings` preserves owner-scoped report/evidence provenance. No model worker is initialized by historical reads.
 - **No FX rate source.** Only explicit rates in `ConversionPolicy` are used, with the
   `fx_rate_source` and `fx_rate_as_of` the caller supplies. Without one, cross-currency
   operands raise `fx_required`. Inverse rates are not derived.
