@@ -10,6 +10,8 @@ Use Python 3.12. Paths following `-r` inside these files are relative to this di
 | `demo.txt` | Lightweight local workbench |
 | `desk.txt`, `desk.lock` | Workbench plus deterministic company research |
 | `pdf.txt`, `pdf.lock` | Optional native repair and OCR dependencies |
+| `build.txt` | Pinned distribution build backend |
+| `dev.txt` | Test runner plus build tooling |
 | `mcp.txt` | Compatibility alias for the canonical base profile |
 
 After installing the desired profile, install the application with

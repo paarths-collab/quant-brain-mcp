@@ -58,3 +58,6 @@ codex-cli.exe
 
 # Local Python tooling
 .ruff_cache/
+
+# Personal AI tooling belongs outside the product source
+/.agents/skills/frontend-design/

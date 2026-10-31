@@ -1,4 +1,6 @@
 include README.md LICENSE pyproject.toml
+recursive-include requirements *.in *.txt *.lock
+exclude AGENTS.md
 recursive-include src/quant_brain *.py *.md
 prune tests
 prune scripts

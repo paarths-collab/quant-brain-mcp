@@ -1,0 +1,2 @@
+# Distribution build backend; no application or model dependencies.
+setuptools==84.0.0

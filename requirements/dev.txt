@@ -1,0 +1,3 @@
+# Runtime profiles are installed separately.
+-r build.txt
+pytest==9.1.1

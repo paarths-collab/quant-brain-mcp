@@ -2338,6 +2338,29 @@
     },
     {
       "declared_in": [
+        "requirements/dev.txt"
+      ],
+      "license": "MIT",
+      "license_files": [
+        {
+          "path": "third-party/pytest-9.1.1/wheel/pytest-9.1.1.dist-info/licenses/LICENSE",
+          "sha256": "ca836a5f9ecca3b2f350230faa20a48fb8b145653b5568d784862df864706b9b"
+        }
+      ],
+      "name": "pytest",
+      "project_urls": [
+        "Changelog, https://docs.pytest.org/en/stable/changelog.html",
+        "Contact, https://docs.pytest.org/en/stable/contact.html",
+        "Funding, https://docs.pytest.org/en/stable/sponsor.html",
+        "Homepage, https://docs.pytest.org/en/latest/",
+        "Source, https://github.com/pytest-dev/pytest",
+        "Tracker, https://github.com/pytest-dev/pytest/issues"
+      ],
+      "review": "notice-review-required",
+      "version": "9.1.1"
+    },
+    {
+      "declared_in": [
         "requirements/base.lock",
         "requirements/desk.lock"
       ],
@@ -2694,7 +2717,8 @@
     },
     {
       "declared_in": [
-        "requirements/base.lock"
+        "requirements/base.lock",
+        "requirements/build.txt"
       ],
       "license": "MIT",
       "license_files": [

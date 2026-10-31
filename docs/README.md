@@ -2,7 +2,7 @@
 
 Start with the [project README](../README.md) for the product overview and the
 [repository map](repository-layout.md#install-and-run) for installation, migration
-and file ownership. The Next.js dashboard is deferred.
+and file ownership.
 
 | Task | Guide |
 | --- | --- |
@@ -18,10 +18,9 @@ and file ownership. The Next.js dashboard is deferred.
 | Configure hosting | [MCP without a dashboard](ops/deploy-mcp.md) · [Deployment reference](ops/deployment.md) · [Optional agent VPS](ops/vps-deployment.md) |
 | Use the optional agent research runtime | [Runtime setup](ops/research-runtime.md) · [Roles and tools](engineering/agents-and-tools.md) |
 | Review verification and remaining limits | [Review resolution](validation/review-resolution.md) · [Original MCP checks](validation/original-mcp-validation.md) · [Research desk checks](validation/research-desk-validation.md) |
+| Check and deliver builds | [CI and private delivery](ops/ci-cd.md) |
 | Maintain the dependencies | [Dependency maintenance](ops/dependency-maintenance.md) |
 | Understand design and planned scope | [Architecture](engineering/architecture.md) · [Roadmap](engineering/global-research-roadmap.md) |
 
 Validation documents record particular test runs and supported inputs. They do
 not guarantee live availability or coverage of every issuer and filing layout.
-The dated design notes under `archive/superpowers/` describe historical planning, rather
-than the current public tool contract.

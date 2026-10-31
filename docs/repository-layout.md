@@ -5,6 +5,8 @@ implementation details and this documentation inside authorized repositories.
 
 ```text
 quant-brain-mcp/
+├── AGENTS.md             Project-specific development instructions
+├── .github/              CI and verified artifact delivery
 ├── src/quant_brain/       Installable Python application
 │   ├── mcp/              Authenticated HTTP, local stdio and internal transports
 │   ├── cli/              Research, workbench and filing-worker commands
@@ -24,7 +26,7 @@ quant-brain-mcp/
 ├── tests/                Unit, integration and regression coverage
 ├── examples/             Small examples and synthetic inputs
 ├── legal/                License review and retained dependency notices
-├── docs/                 Product, operations, engineering, validation and archive guides
+├── docs/                 Product, operations, engineering and validation guides
 └── pyproject.toml        Package metadata, CLI entry points and test configuration
 ```
 
