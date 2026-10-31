@@ -35,7 +35,8 @@ Install the selected runtime profile and the development tools, then install
 this package for development:
 
 ```bash
-python -m pip install -r requirements/research.txt -r requirements/dev.txt
+python -m pip install --require-hashes -r requirements/research.txt
+python -m pip install -r requirements/dev.txt
 # Optional workbench/native OCR profiles:
 # python -m pip install --require-hashes -r requirements/desk.lock -r requirements/pdf.lock
 python -m pip install --no-deps -e .

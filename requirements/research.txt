@@ -2,6 +2,4 @@
 -r base.txt
 
 # Bounded official filing text extraction.
-pypdf==6.21.0
-pdfplumber==0.11.10
-pypdfium2==5.14.0
+-r filing.lock
