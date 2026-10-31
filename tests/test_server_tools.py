@@ -5,56 +5,6 @@ import importlib
 
 import pytest
 
-EXPECTED_TOOLS = {
-    'configure_filing_feed','list_filing_feeds','discover_company_filings',
-    'register_companies','search_companies','screen_universe',
-    'lookup_listed_companies',
-    'preprocess_filing','get_preprocessed_filing','ingest_preprocessed_filing','get_system_status',
-    "configure_filing_sources", "get_filing_source_status", "get_filing_original",
-    "get_company_financials", "ingest_company_filings", "sync_company_filings",
-    "watch_company_filings", "poll_filing_watches", "list_filing_watches",
-    "screen_companies", "compare_peers", "valuation_scenarios", "record_guidance", "review_guidance",
-    "create_thesis", "evaluate_thesis", "get_thesis", "list_theses",
-    "review_filing_earnings",
-    "inspect_filing", "analyze_filings",
-    "start_research", "get_research_status", "get_research_report", "cancel_research",
-    # financial facts
-    "record_fact", "get_fact", "compare_periods", "calculate_metric", "get_run_evidence",
-    # grouped indicators
-    "analyze_momentum",
-    "analyze_technical_levels",
-    "analyze_trend",
-    "analyze_volatility",
-    "analyze_volume",
-    "analyze_statistics",
-    # optimization (7 optimize_* variants removed: each was byte-for-byte
-    # identical to generate_optimized_verdict(optimize_type=...), which
-    # already documents and accepts all 7 methods via one parameter)
-    "generate_optimized_verdict",
-    # backtests
-    "backtest_macd_momentum",
-    "backtest_macd_trend_follower",
-    "backtest_mean_reversion_rsi_bb",
-    "backtest_rsi_mean_reversion",
-    "backtest_sma_crossover",
-    "backtest_trend_crossover",
-    "backtest_volatility_breakout",
-    # charts
-    "generate_chart_pack",
-    "generate_charts",
-    "plot_charts",
-    # trader tools
-    "get_quote",
-    "get_news",
-    "build_trade_plan",
-    "scan_watchlist",
-    "price_alert",
-    # intelligence
-    "get_company_profile",
-    "find_sector_stock_pipeline_tool",
-    "analyze_sector_intelligence_tool",
-}
-
 
 @pytest.fixture(scope="module")
 def server():
@@ -67,8 +17,7 @@ def _list_tools(server):
 
 def test_tool_surface_is_exactly_the_curated_set(server):
     names = {tool.name for tool in _list_tools(server)}
-    assert names == EXPECTED_TOOLS
-    assert len(names) == 66
+    assert set(names) == set(__import__("json").loads(__import__("importlib.resources", fromlist=["files"]).files("quant_brain.resources").joinpath("tool-catalog.json").read_text())["tools"])
 
 
 def test_no_individual_indicator_tools_exposed(server):

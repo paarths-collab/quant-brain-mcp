@@ -37,14 +37,13 @@ mean every transitive dependency or bundled native library is permissively licen
 
 ## Inventory scope and gaps
 
-[dependency-inventory.json](dependency-inventory.json) covers all 151 unique exact
+[dependency-inventory.json](dependency-inventory.json) covers all 127 unique exact
 package/version pins found across the current requirements profiles. Installed
-artifacts provide retained notices for 146. Two pins (`pywin32` and `watchdog`)
+artifacts provide retained notices for 124. Two pins (`pywin32` and `watchdog`)
 were not installed at the pinned version in the review environment. Three installed
 packages did not ship separate notice files detected by this inventory and require
 further license evidence. Every row retains an explicit review status; none is
-marked commercially cleared. Missing notice files affect `openai-codex`,
-`openai-codex-cli-bin` and `streamlit`; metadata alone is not a substitute for full license notices.
+marked commercially cleared. Missing notice files affect `streamlit`; metadata alone is not a substitute for full license notices.
 
 Full retained notice texts are under `third-party/`; their SHA-256 hashes and
 source project URLs are recorded in the inventory. License text extraction is

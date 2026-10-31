@@ -16,7 +16,8 @@ MAX_SECONDS = 120
 REQUIRED = {'facts', 'fact_snapshots', 'fact_calculations', 'fact_job_links'}
 TRACKED = ('facts', 'fact_snapshots', 'thesis_definitions', 'thesis_checkpoints',
            'desk_imports', 'desk_watches', 'filing_originals_v2', 'filing_source_config',
-           'filing_source_checks', 'filing_source_pins')
+           'filing_source_checks', 'filing_source_pins', 'research_jobs', 'research_events',
+           'market_listings', 'release_migrations', 'legacy_job_retirements', 'unresolved_legacy_listings')
 
 
 class BackupLimitError(ValueError):
@@ -53,9 +54,11 @@ def _inspect(path):
         if db.execute("SELECT 1 FROM sqlite_master WHERE type IN ('trigger','view') LIMIT 1").fetchone():
             raise ValueError('Unsupported database schema')
         tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if not REQUIRED.issubset(tables):
+        if not REQUIRED.issubset(tables) and not {'research_jobs', 'research_events'}.issubset(tables):
             raise ValueError('Not a research database or unsupported schema')
-        expected = {'facts': {'owner', 'id', 'payload', 'entity_id', 'metric'},
+        expected = {'research_jobs': {'owner', 'id', 'status', 'stage', 'report', 'tickers', 'question', 'depth', 'created', 'updated', 'error'},
+                    'research_events': {'job_id', 'role', 'payload', 'created'},
+                    'facts': {'owner', 'id', 'payload', 'entity_id', 'metric'},
                     'fact_snapshots': {'owner', 'id', 'payload'},
                     'fact_calculations': {'owner', 'id', 'payload'},
                     'fact_job_links': {'owner', 'job_id', 'kind', 'id'},

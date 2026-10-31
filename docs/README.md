@@ -16,11 +16,12 @@ and file ownership.
 | Configure sources and updates | [Filing reliability](ops/filing-reliability.md) · [Free data sources](product/free-data-sources.md) |
 | Back up and operate a self-host | [Operations](ops/selfhost-operations.md) · [Worker service](../deploy/selfhost/README.md) |
 | Configure hosting | [MCP without a dashboard](ops/deploy-mcp.md) · [Deployment reference](ops/deployment.md) · [Optional agent VPS](ops/vps-deployment.md) |
-| Use the optional agent research runtime | [Runtime setup](ops/research-runtime.md) · [Roles and tools](engineering/agents-and-tools.md) |
+| Migrate historical research | [Runtime retirement](ops/research-runtime.md) · [Release contracts](engineering/release-contracts.md) |
 | Review verification and remaining limits | [Review resolution](validation/review-resolution.md) · [Original MCP checks](validation/original-mcp-validation.md) · [Research desk checks](validation/research-desk-validation.md) |
 | Check and deliver builds | [CI and private delivery](ops/ci-cd.md) |
 | Maintain the dependencies | [Dependency maintenance](ops/dependency-maintenance.md) |
 | Understand design and planned scope | [Architecture](engineering/architecture.md) · [Roadmap](engineering/global-research-roadmap.md) |
+| Review the next release tasks | [Model-free NSE and US release plan](engineering/model-free-nse-us-release-plan.md) |
 
 Validation documents record particular test runs and supported inputs. They do
 not guarantee live availability or coverage of every issuer and filing layout.

@@ -1,17 +1,4 @@
-"""Tests for ticker resolution (core/data_loader.resolve_ticker).
-
-Root cause fix for three bugs found in the audit:
-  C4 - unsuffixed Indian tickers ("RELIANCE") kept their raw string as the
-       dict key, so _infer_benchmark_ticker saw no ".NS"/".BO" suffix and
-       benchmarked Indian data against the S&P 500.
-  H1 - failed tickers were silently dropped with no trace in the response.
-  H5 - "aapl" and "AAPL" were used as separate dict keys, splitting one
-       stock into two "different" portfolio assets.
-
-fetch_data's existing 2-tuple contract is unchanged (11 call sites depend on
-it). resolve_ticker is a new function that performs the same probing and
-additionally returns which symbol actually resolved.
-"""
+"""Tests for explicit ticker resolution and normalized symbols."""
 
 from unittest.mock import patch
 
@@ -36,22 +23,15 @@ def test_already_suffixed_ticker_resolves_to_itself():
     mock.assert_called_once()
 
 
-def test_unsuffixed_indian_ticker_resolves_to_ns_suffix():
-    """The bug: RELIANCE (no suffix) must resolve to RELIANCE.NS, not stay bare."""
+def test_unsuffixed_missing_ticker_does_not_retry_another_market():
     calls = []
-
     def fake_fetch(ticker, period="2y", interval="1d"):
         calls.append(ticker)
-        if ticker == "RELIANCE":
-            return {"error": "No data found for ticker 'RELIANCE'."}
-        return _df()
-
+        return {"error": "primary missing", "error_type": "no_data"}
     with patch("quant_brain.core.data_loader.fetch_stock_data", side_effect=fake_fetch):
-        df, err, resolved = resolve_ticker("RELIANCE")
-
-    assert err is None
-    assert resolved == "RELIANCE.NS", "must resolve to the suffixed symbol that actually worked"
-    assert calls == ["RELIANCE", "RELIANCE.NS"]
+        df, err, resolved = resolve_ticker(" reliance ")
+    assert df is None and str(err) == "primary missing" and err.error_type == "no_data"
+    assert resolved == "RELIANCE" and calls == ["RELIANCE"]
 
 
 def test_us_ticker_resolves_to_itself_without_ns_retry():
@@ -111,4 +91,4 @@ def test_fetch_data_and_resolve_ticker_agree():
 
     assert err_a == err_b
     assert (df_a is None) == (df_b is None)
-    assert resolved == "RELIANCE.NS"
+    assert resolved == "RELIANCE"

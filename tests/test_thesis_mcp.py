@@ -64,17 +64,26 @@ def seed(tool=call):
         assert result.get("recorded"), result
 
 
-def test_thesis_flag_enables_facts_without_starting_research_agents(enabled):
+def test_thesis_enabled_and_model_jobs_retired(enabled):
     seed()
     thesis = call("create_thesis", definition())
     assert thesis["thesis"]["id"]
-    from quant_brain.core.research_service import get_research_service
-    with pytest.raises(ValueError, match="disabled"):
-        get_research_service()
+    result = call("start_research", {"question": "example", "tickers": ["AAPL"]})
+    assert result["code"] == "legacy_runtime_retired"
 
 
-def test_thesis_tools_need_auth_and_opt_in_before_writing(tmp_path, monkeypatch):
+def test_default_enabled_ignores_retired_research_flag(tmp_path, monkeypatch):
     monkeypatch.delenv("QUANT_THESIS_ENABLED", raising=False)
+    monkeypatch.setenv("QUANT_RESEARCH_ENABLED", "0")
+    monkeypatch.setenv("QUANT_RESEARCH_DB", str(tmp_path / "state.sqlite3"))
+    monkeypatch.setattr(fact_runtime, "_service", None)
+    monkeypatch.setattr(thesis_runtime, "_service", None)
+    seed()
+    assert call("create_thesis", definition())["thesis"]["id"]
+
+
+def test_thesis_tools_need_auth_and_honor_explicit_disable(tmp_path, monkeypatch):
+    monkeypatch.setenv("QUANT_THESIS_ENABLED", "0")
     monkeypatch.setenv("QUANT_RESEARCH_DB", str(tmp_path / "absent.sqlite3"))
     monkeypatch.setattr(thesis_runtime, "_service", None)
     args = {"create_thesis": definition(), "get_thesis": {"thesis_id": "x"},

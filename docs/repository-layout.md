@@ -8,8 +8,8 @@ quant-brain-mcp/
 ├── AGENTS.md             Project-specific development instructions
 ├── .github/              CI and verified artifact delivery
 ├── src/quant_brain/       Installable Python application
-│   ├── mcp/              Authenticated HTTP, local stdio and internal transports
-│   ├── cli/              Research, workbench and filing-worker commands
+│   ├── mcp/              Authenticated HTTP and local stdio transports
+│   ├── cli/              Migration, workbench and filing-worker commands
 │   ├── core/             Financial facts, filings, research and persistence
 │   ├── tools/            Indicators, strategies, market and portfolio calculations
 │   ├── knowledge/        Indicator, strategy and optimizer metadata
@@ -40,7 +40,7 @@ python -m pip install --require-hashes -r requirements/filing.lock
 python -m pip install --no-deps -e .
 ```
 
-For the optional research runtime use `requirements/research.txt`. The standalone
+For the model-free base plus PDF compatibility profile use `requirements/research.txt`. The standalone
 workbench profile is `requirements/desk.lock`. Optional native PDF dependencies are
 in `requirements/pdf.lock`. Profiles describe development/runtime dependencies;
 [dependency and data-rights review](../legal/README.md) is a separate requirement.
@@ -49,8 +49,7 @@ in `requirements/pdf.lock`. Profiles describe development/runtime dependencies;
 | --- | --- |
 | Authenticated HTTP | `quant-brain` or `python -m quant_brain.mcp.http` |
 | Local stdio | `quant-brain-stdio` or `python -m quant_brain.mcp.stdio` |
-| Restricted internal HTTP | `python -m uvicorn quant_brain.mcp.internal:app --host 127.0.0.1 --port 8001` |
-| Research account and diagnostics | `quant-brain-research` |
+| Explicit backed-up release migration | `quant-brain-migrate --database PATH --backup NEWARCHIVE` |
 | Offline workbench CLI | `quant-brain-workbench` |
 | Workbench stdio | `python -m quant_brain.mcp.workbench` |
 | Recurring filing worker | `quant-brain-filing-worker` |
@@ -65,9 +64,12 @@ demos, private documents, secrets, databases and build outputs out of runtime wh
 Root Python launchers have moved into the package. Replace direct file commands
 with the module or CLI entry points above. Update existing service units as well as
 their virtual environments: install the package before restarting, and replace old
-ASGI application paths with `quant_brain.mcp.http:app` and `quant_brain.mcp.internal:app`.
-The service templates and first-install script use these new paths; existing hosts
-need their unit files migrated explicitly. Do not restart an unmigrated host using
+ASGI application paths with `quant_brain.mcp.http:app`. Retire the internal
+service and model-auth startup hooks; model login is no longer supported.
+Existing history requires an explicit stopped-service, backed-up
+[release migration](ops/research-runtime.md#upgrade-an-old-agent-installation-explicitly);
+reading old reports does not migrate or recover jobs. The templates and first
+installer use one HTTP service; existing hosts need their units migrated explicitly. Do not restart an unmigrated host using
 only a Git pull. Keep private credentials and state outside the checkout.
 
 Add domain logic to the appropriate application package, maintenance commands to

@@ -1,5 +1,9 @@
 # Current and target architecture
 
+> Historical pre-1.1 design. Embedded model execution is retired. The current
+> [release contracts](release-contracts.md) and [NSE/US plan](model-free-nse-us-release-plan.md)
+> supersede runtime instructions and scope below; BSE and hosted OAuth are deferred.
+
 Quant Brain is a Python MCP server for market data, calculations and personal Indian-equity research. A client such as Claude can call individual tools or request a background investigation. The research service runs bounded Codex specialist turns, stores a report, and returns it to the client for interpretation. It does not place orders.
 
 For installation, authentication and Claude connection commands, see the [research runtime guide](../ops/research-runtime.md). For hosted HTTP configuration, see [deployment](../ops/deployment.md) and the [VPS deployment design](../ops/vps-deployment.md).

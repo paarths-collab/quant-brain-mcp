@@ -186,21 +186,23 @@ def test_invalid_period_is_invalid_input_and_never_calls_the_provider(yahoo, mon
     assert result["error_type"] == "invalid_input" and calls == [] and yahoo.calls == []
 
 
-# --- fetch_data / .NS fallback --------------------------------------------------------------------------
+# --- fetch_data / explicit market symbols --------------------------------------------------------------------------
 
-def test_fallback_provider_failure_is_not_masked_by_first_symbol_no_data(yahoo):
+def test_missing_primary_does_not_probe_another_market(yahoo):
     yahoo.outcomes["RELIANCE.NS"] = ConnectionError("provider down")  # RELIANCE: genuine not-found
     df, err, resolved = data_loader.resolve_ticker("RELIANCE")
-    assert df is None and err.error_type == "provider_error" and resolved == "RELIANCE"
+    assert df is None and err.error_type == "no_data" and resolved == "RELIANCE"
+    assert [symbol for symbol, _ in yahoo.calls] == ["RELIANCE"]
 
 
-def test_fallback_not_found_after_primary_provider_failure_stays_provider_error(yahoo):
+def test_primary_provider_failure_is_preserved(yahoo):
     yahoo.outcomes["RELIANCE"] = TimeoutError("read timed out")
     _df, err = data_loader.fetch_data("RELIANCE")
     assert err.error_type == "provider_error"
+    assert [symbol for symbol, _ in yahoo.calls] == ["RELIANCE"]
 
 
-def test_fallback_not_found_on_both_is_no_data(yahoo):
+def test_primary_not_found_is_no_data(yahoo):
     _df, err = data_loader.fetch_data("RELIANCE")
     assert isinstance(err, str) and err.error_type == "no_data"
 
@@ -448,7 +450,7 @@ def test_budget_spent_before_any_probe_gives_an_error_without_error_type(yahoo, 
     assert "error_type" not in single and yahoo.calls == []
 
 
-def test_fallback_shares_one_budget_across_both_candidates(yahoo, monkeypatch):
+def test_single_market_probe_respects_budget(yahoo, monkeypatch):
     monkeypatch.setattr(data_loader, "_PROBE_BUDGET", 0.3)
     monkeypatch.setattr(data_loader, "_PROBE_HARD_TIMEOUT", 0.2)
     yahoo.outcomes["RELIANCE"] = "hang"
@@ -457,4 +459,4 @@ def test_fallback_shares_one_budget_across_both_candidates(yahoo, monkeypatch):
     _df, err = data_loader.fetch_data("RELIANCE")
     assert time.monotonic() - started < 2
     assert err.error_type == "provider_error"  # the first candidate's transport failure stands
-    assert [symbol for symbol, _ in yahoo.calls] == ["RELIANCE", "RELIANCE.NS"]  # one probe each, budget shared
+    assert [symbol for symbol, _ in yahoo.calls] == ["RELIANCE"]  # no cross-market retry

@@ -5,7 +5,7 @@ Use Python 3.12. Paths following `-r` inside these files are relative to this di
 | Profile | Purpose |
 | --- | --- |
 | `base.in`, `base.lock`, `base.txt` | Canonical market/MCP runtime input, pins and install entry point |
-| `research.txt` | Base runtime plus optional model research and filing libraries |
+| `research.txt` | Model-free compatibility profile: base runtime plus pypdf, pdfplumber and pypdfium2 |
 | `filing.txt`, `filing.lock` | Bounded document extraction |
 | `demo.txt` | Lightweight local workbench |
 | `desk.txt`, `desk.lock` | Workbench plus deterministic company research |
@@ -19,3 +19,8 @@ After installing the desired profile, install the application with
 `python -m pip install --no-deps .` for a deployment. The package does not select
 a runtime profile on your behalf. Read the [dependency and data-rights review](../legal/dependency-review.md)
 before distributing or operating the product commercially.
+
+No supported runtime profile requires a model SDK, LangGraph, a Codex CLI or a
+model account. `research.txt` retains its filename for deterministic filing/PDF
+compatibility. It is not an embedded agent runtime. Basic fact/thesis operations
+are enabled by default; PDF parsing and native repair/OCR remain optional.

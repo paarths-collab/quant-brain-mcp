@@ -201,4 +201,5 @@ def test_alert_check_skips_crypto_alerts_saved_before_the_guard(monkeypatch):
     result = alerts._do_check("owner-a")
     assert fetched == ["AAPL"]
     assert result["unsupported"] == [{"alert_id": 1, "ticker": "BTC-USD", "code": "unsupported_asset_class"}]
-    assert result["still_watching"] == 1 and result["triggered"] == []
+    assert result["still_watching"] == 2 and result["triggered"] == []
+    assert [item["alert_id"] for item in result["unevaluated"]] == [2]

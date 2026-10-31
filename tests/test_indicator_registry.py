@@ -207,10 +207,11 @@ def test_history_loader_records_retrieval_time_and_resolved_symbol():
     from datetime import datetime
     from quant_brain.core.data_loader import resolve_ticker
     df = _fake_df()
-    with patch("quant_brain.core.data_loader.yf.download", side_effect=[pd.DataFrame(), df]) as download:
+    with patch("quant_brain.core.data_loader.yf.download", return_value=df) as download:
         history, error, resolved = resolve_ticker("example", period="6mo")
     assert error is None
-    assert resolved == history.attrs["resolved_ticker"] == "EXAMPLE.NS"
+    assert resolved == history.attrs["resolved_ticker"] == "EXAMPLE"
     assert datetime.fromisoformat(history.attrs["retrieved_at"]).tzinfo is not None
+    download.assert_called_once()
     assert download.call_args.kwargs["auto_adjust"] is True
     assert download.call_args.kwargs["interval"] == "1d"

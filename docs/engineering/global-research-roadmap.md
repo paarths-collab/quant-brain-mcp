@@ -1,5 +1,9 @@
 # Global market research roadmap
 
+> Historical pre-1.1 design. Embedded model execution is retired. The current
+> [release contracts](release-contracts.md) and [NSE/US plan](model-free-nse-us-release-plan.md)
+> supersede runtime instructions and scope below; BSE and hosted OAuth are deferred.
+
 Current delivery update (30 October 2026): the [Research Desk](../product/research-desk.md)
 implements quarterly/TTM facts, bounded filing discovery, a company dashboard,
 screens, peers/valuation scenarios, sourced guidance and optional filing-watch

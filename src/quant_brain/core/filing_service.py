@@ -83,7 +83,7 @@ class FilingRunStore(FactStore):
         self._check_key("job_id",run["id"])
         body=json.dumps(run,sort_keys=True)
         if len(body.encode())>2*1024*1024: raise ValueError("filing report exceeds 2 MiB")
-        from quant_brain.core.research_workflow import ResearchReport
+        from quant_brain.core.report_models import ResearchReport
         ResearchReport.model_validate(run["report"])
         with self._connection() as c:
             c.execute("BEGIN IMMEDIATE")
@@ -112,7 +112,7 @@ class FilingRunStore(FactStore):
             try:
                 run=json.loads(row["payload"])
                 if run["id"]!=run_id or run["status"]!="completed": raise ValueError
-                from quant_brain.core.research_workflow import ResearchReport
+                from quant_brain.core.report_models import ResearchReport
                 ResearchReport.model_validate(run["report"])
                 return run
             except (ValueError,KeyError,TypeError) as exc:
@@ -296,7 +296,7 @@ def inspect_filings(documents: list[dict], comparisons: list[dict] | None = None
     warnings.extend(question_plan.get("warnings",[]))
     warnings.extend(f"Document {i}: {e['code']}: {e['reason']}" for i,e in document_errors.items())
     if excluded: warnings.append(f"{len(excluded)} figures excluded: availability unknown or after as_of; excluded values are not returned or stored")
-    from quant_brain.core.research_workflow import ResearchReport, Evidence, Claim, ClaimState
+    from quant_brain.core.report_models import ResearchReport, Evidence, Claim, ClaimState
     source_excerpts={s:"\n".join(d.excerpts[f.id] for f in admitted if f.source_id==s) for s,d in sources.items()}
     evidence=[Evidence(id=s,url=d.snapshot.url or "urn:tool:quant_internal:inspect_filing",title=f"{d.entity_name}: {d.parser}",
         retrieved_at=d.snapshot.retrieved_at,published_at=d.snapshot.published_at,source_type="filing",

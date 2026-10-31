@@ -316,15 +316,7 @@ def _assemble_multi(requested: list[str], period: str):
 
 
 def _fetch_with_resolution(ticker: str, period: str = "2y", interval: str = "1d"):
-	"""Try `ticker` as-is, then `<ticker>.NS` for unsuffixed Indian tickers.
-
-	Returns (dataframe_or_none, error_or_none, resolved_ticker). resolved_ticker
-	is the symbol that actually returned data (e.g. "RELIANCE" -> "RELIANCE.NS"),
-	or the normalized input symbol if nothing resolved. The error, when present,
-	is a FetchError whose error_type reflects the attempts: a provider failure on
-	the fallback symbol is never masked by a "no_data" from the first symbol. Both
-	attempts share one probe budget.
-	"""
+	"""Fetch the explicitly supplied provider symbol, never retry another market."""
 	if not isinstance(ticker, str):
 		return None, FetchError("Ticker must be a string.", INVALID_INPUT), ticker
 	refusal = equity_scope_error(ticker)
@@ -336,13 +328,7 @@ def _fetch_with_resolution(ticker: str, period: str = "2y", interval: str = "1d"
 		df = fetch_stock_data(ticker, period=period, interval=interval)
 		if isinstance(df, dict) and "error" in df:
 			primary = FetchError(df["error"], df.get("error_type"))
-			if not ticker.endswith((".NS", ".BO")):
-				indian_ticker = f"{ticker}.NS"
-				df2 = fetch_stock_data(indian_ticker, period=period, interval=interval)
-				if not isinstance(df2, dict):
-					return df2, None, indian_ticker
-				if df2.get("error_type") == PROVIDER_ERROR and primary.error_type != PROVIDER_ERROR:
-					return None, FetchError(df2["error"], PROVIDER_ERROR), ticker
+
 			return None, primary, ticker
 		return df, None, ticker
 	except Exception as e:  # nothing escapes the fetch helpers
@@ -352,7 +338,7 @@ def _fetch_with_resolution(ticker: str, period: str = "2y", interval: str = "1d"
 
 
 def fetch_data(ticker: str, period: str = "2y", interval: str = "1d"):
-	"""Fetches data and auto-tries .NS for unsuffixed Indian tickers.
+	"""Fetches the explicit symbol; bare symbols are US and .NS denotes NSE.
 
 	Returns tuple: (dataframe_or_none, error_or_none)
 	"""
@@ -361,15 +347,5 @@ def fetch_data(ticker: str, period: str = "2y", interval: str = "1d"):
 
 
 def resolve_ticker(ticker: str, period: str = "2y", interval: str = "1d"):
-	"""Like fetch_data, but also returns which symbol actually resolved.
-
-	Use this instead of fetch_data whenever the resolved ticker is used as a
-	dict key or fed into logic that depends on the symbol (e.g. inferring a
-	benchmark index from a ".NS"/".BO" suffix). Using fetch_data's raw input
-	ticker for that purpose silently mis-keys unsuffixed Indian tickers
-	("RELIANCE" stays "RELIANCE" even though "RELIANCE.NS" is what resolved)
-	and leaves case variants ("aapl" vs "AAPL") as distinct keys.
-
-	Returns tuple: (dataframe_or_none, error_or_none, resolved_ticker)
-	"""
+	"""Return data, classified error and normalized explicit provider symbol."""
 	return _fetch_with_resolution(ticker, period=period, interval=interval)

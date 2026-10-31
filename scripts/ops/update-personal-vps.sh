@@ -23,17 +23,41 @@ qgit() { quant git -C "$repo" "$@"; }
   echo 'Checkout has local changes; preserve them before updating.'; exit 1;
 }
 [[ -x $repo/.venv/bin/python ]] || { echo 'Existing virtual environment missing.'; exit 1; }
-for unit in quant-brain-internal quant-brain; do
-  systemctl is-active --quiet "$unit" || { echo "$unit must be running before this update."; exit 1; }
-done
-# A prepared package cannot repair service units that still name old root modules.
-# Refuse before touching services; operators must migrate the units explicitly.
-for unit in quant-brain-internal quant-brain; do
-  if systemctl cat "$unit" | grep -Eq '(render_app|internal_app):app'; then
-    echo 'Migrate existing unit application paths to quant_brain.mcp.http:app and quant_brain.mcp.internal:app before updating.'
-    exit 1
-  fi
-done
+[[ -x $repo/.venv/bin/quant-brain-migrate ]] || {
+  echo 'Existing environment predates model-free migration. Perform the explicit stopped-service upgrade in docs/ops/research-runtime.md first.'; exit 1;
+}
+# This updater handles the model-free single-service installation only. Refuse
+# before fetching, installing, stopping, or restarting an obsolete agent runtime.
+if systemctl cat quant-brain-internal.service >/dev/null 2>&1; then
+  echo 'Retired internal service found. Stop and disable it, migrate with a verified backup, remove its unit, and migrate the HTTP unit explicitly. See docs/ops/research-runtime.md.'
+  exit 1
+fi
+unit_text=$(systemctl cat quant-brain.service)
+if [[ $unit_text != *quant_brain.mcp.http:app* ]] || \
+   grep -Eq '(render_app|internal_app|quant_brain[.]mcp[.]internal):app|quant-brain-internal|research_cli[.]py|quant_brain[.]cli[.]research|QUANT_CODEX_' <<< "$unit_text"; then
+  echo 'Migrate existing unit to the model-free quant_brain.mcp.http:app service explicitly before updating. See docs/ops/research-runtime.md.'
+  exit 1
+fi
+systemctl is-active --quiet quant-brain || { echo 'quant-brain must be running before this update.'; exit 1; }
+# Read historical state without constructing a store or recovering an old worker.
+# The config is the same trusted operator-owned shell file used by the service.
+quant bash -e -c 'source /home/quant/.config/quant-brain/runtime.env; exec "$1" -' _ "$repo/.venv/bin/python" <<'PREFLIGHT'
+import os
+from pathlib import Path
+import sqlite3
+
+path = Path(os.environ.get("QUANT_RESEARCH_DB", "/home/quant/.local/share/quant-brain/research.sqlite3"))
+if path.exists():
+    with sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True) as db:
+        tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        history = "research_jobs" in tables and db.execute("SELECT 1 FROM research_jobs LIMIT 1").fetchone()
+        migrated = "release_migrations" in tables and db.execute(
+            "SELECT 1 FROM release_migrations WHERE version='model-free-1'").fetchone()
+        unfinished = "research_jobs" in tables and db.execute(
+            "SELECT 1 FROM research_jobs WHERE status IN ('queued','running') LIMIT 1").fetchone()
+        if unfinished or (history and not migrated):
+            raise SystemExit("Legacy research needs explicit migration: stop all old servers/workers and run quant-brain-migrate --database PATH --backup NEWARCHIVE from a reviewed model-free environment. Services untouched.")
+PREFLIGHT
 old_revision=$(qgit rev-parse HEAD)
 qgit fetch --no-tags origin main
 [[ $(qgit rev-parse "$revision^{commit}") == "$revision" ]] || exit 1
@@ -71,7 +95,6 @@ rollback() {
   if [[ $stopped == 1 ]]; then
     echo 'Update failed. Attempting to restore the previous code and environment.'
     systemctl stop quant-brain
-    systemctl stop quant-brain-internal
     # --keep plus cleanliness checks never discard intervening tracked edits.
     if [[ -z $(qgit status --porcelain --untracked-files=normal) ]] && qgit reset --keep "$old_revision"; then
       if [[ $venv_moved == 1 ]]; then
@@ -86,7 +109,7 @@ rollback() {
           exit "$result"
         fi
       fi
-      systemctl start quant-brain-internal && systemctl start quant-brain
+      systemctl start quant-brain
       echo 'Previous code/environment restored; check service health before use.'
     else
       echo 'Checkout changed; automatic rollback stopped to preserve local edits.'
@@ -98,21 +121,20 @@ rollback() {
 trap rollback ERR
 trap 'rollback 130' INT
 trap 'rollback 143' TERM
-# Running research is interrupted by service restart. Wait for jobs beforehand.
+# Pause filing work and finish in-flight client requests before this restart.
 stopped=1
 systemctl stop quant-brain
-systemctl stop quant-brain-internal
 qgit merge --ff-only "$revision"
 quant mv "$repo/.venv" "$release/previous-venv"
 venv_moved=1
 quant ln -s "$venv" "$repo/.venv"
-systemctl start quant-brain-internal
 systemctl start quant-brain
 # Authenticated handshake and discovery test, without displaying credentials.
 quant "$venv/bin/python" - <<'PY'
 import asyncio
+from importlib.resources import files
+import json
 from pathlib import Path
-import subprocess
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
@@ -123,27 +145,21 @@ async def check(url, token):
             result = await client.list_tools()
             if not result.tools:
                 raise RuntimeError("No MCP tools discovered")
-            return len(result.tools)
+            names = [tool.name for tool in result.tools]
+            expected = json.loads(files("quant_brain.resources").joinpath("tool-catalog.json").read_text())["tools"]
+            if len(names) != len(set(names)) or set(names) != set(expected):
+                raise RuntimeError("MCP discovery differs from the installed approved catalog")
+            return len(names)
 
-# Read only the internal token from the operator-owned shell configuration.
-# stdout is captured in memory, never printed or written to the release folder.
-result = subprocess.run(
-    ["/bin/bash", "-c", 'source /home/quant/.config/quant-brain/runtime.env; printf %s "$QUANT_INTERNAL_TOKEN"'],
-    check=True, capture_output=True, text=True,
-)
-internal = result.stdout
-outer = Path("/home/quant/.config/quant-brain/client-token").read_text().strip()
-if not internal or not outer:
-    raise SystemExit("Required private tokens are missing.")
+token = Path("/home/quant/.config/quant-brain/client-token").read_text().strip()
+if not token:
+    raise SystemExit("Required private client token is missing.")
 async def main():
     for attempt in range(10):
         try:
             async with asyncio.timeout(15):
-                inside = await check("http://127.0.0.1:8001/mcp", internal)
-                outside = await check("http://127.0.0.1:8000/mcp", outer)
-            if (inside, outside) != (22, 66):
-                raise RuntimeError("Unexpected MCP tool count")
-            print(f"Authenticated MCP checks passed: internal={inside}, outer={outside} tools.")
+                count = await check("http://127.0.0.1:8000/mcp", token)
+            print(f"Authenticated model-free MCP discovery passed: {count} tools.")
             return
         except Exception:
             if attempt == 9:
@@ -151,9 +167,8 @@ async def main():
             await asyncio.sleep(2)
 asyncio.run(main())
 PY
-systemctl is-active --quiet quant-brain-internal
 systemctl is-active --quiet quant-brain
 trap - ERR INT TERM
 printf 'Updated successfully to %s\nRecovery records: %s\n' "$revision" "$release"
-echo 'Private configuration, Codex sign-in, database, and reverse proxy were preserved.'
-echo 'Now run a quick research job through Claude to verify live model/provider access.'
+echo 'Private configuration, database, and reverse proxy were preserved.'
+echo 'Now verify deterministic tool calls and historical reads with an authenticated client; provider access needs separate checks.'

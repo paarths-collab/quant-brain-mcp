@@ -43,7 +43,7 @@ def test_equity_and_benchmark_forms_remain_supported(symbol):
 def test_every_public_tool_has_explicit_mutation_and_network_hints():
     import quant_brain.mcp.server as server
     tools = {tool.name: tool for tool in asyncio.run(server.mcp.list_tools())}
-    assert len(tools) == 66
+    assert set(tools) == set(__import__("json").loads(__import__("importlib.resources", fromlist=["files"]).files("quant_brain.resources").joinpath("tool-catalog.json").read_text())["tools"])
     assert WRITE_TOOLS <= tools.keys()
     for name, tool in tools.items():
         hints = tool.annotations
