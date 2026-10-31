@@ -22,6 +22,21 @@ Full clean-environment suite: **1,738 passed, 22 skipped**, with two dependency 
 
 A fresh critical review found and corrected stale listing confirmation, conflicting security identity, insufficient 52-week coverage, inherited batch freshness, degraded sync/peer readiness, and chart permission classification. Dedicated regression coverage is included. Existing historical report verification metadata remains unchanged.
 
+## Exact candidate evidence
+
+Local validation used implementation revision `4a6164621e18190c41f11119b83a1d05d762e277`, Python 3.12.14, pytest 9.1.1, and macOS/Darwin 27 on arm64. A fresh environment excluded the retired model packages. The wheel replaced the editable installation before artifact checks. These hashes identify that locally tested candidate, not a later CI rebuild:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| `quant_brain_mcp-1.1.0-py3-none-any.whl` | `2cc54ae6896f4b4eff0f81089de8ccc9a1a73275a4689aeef9405ec00183b478` |
+| `quant_brain_mcp-1.1.0.tar.gz` | `f5219cea69b7f948e1cca9c37db5e06889e04bfb2f9f720b5ac350ad98828126` |
+
+Both archives passed `verify_distribution.py --installed --source-install --expected-revision <implementation-revision>`: exact catalog, absence of model dependencies, package resources, deterministic stdio and authenticated HTTP calls, owner isolation and read-only enforcement. The source archive was rebuilt and installed offline for its own protocol checks. `pip check` passed. `smoke_test.py` passed registration, HTTP health/lifespan and real PNG export. No live provider was used by these checks. CI generates its own revision/hash manifest and verifies those exact bytes before any eligible private artifact upload.
+
+The candidate is proposed in draft PR [#5](https://github.com/paarths-collab/quant-brain-mcp/pull/5); consult its checks for current hosted CI status. This documentation update does not assert that CI has completed.
+
+Implementation used Astra High for contracts and independent critical review, Sol High for backend/adapters/integration checks, and Terra High for bounded watchlist/guidance work. Separate worktrees were integrated by the lead. Process deviation: numerical regression fixtures and implementation were committed together, rather than making the requested separate pre-change fixture commit. The independently supplied expected values and additional review regressions are retained in the tests.
+
 ## Remaining release gates and limits
 
 - Runtime SEC checks need an explicitly configured application/contact identifier; NSE retrieval needs its configured permission. Neither has been bypassed. Directory-format research is not a runtime integration pass.
