@@ -35,20 +35,20 @@ new hosting or plugin publication is included in this release plan.
 
 ## Client verification status
 
-The entries below are **not run**. Versions, transport and authentication are
-unverified until an actual configured client journey is recorded; an SDK protocol
+The Codex CLI stored-data entry below passed; other client entries remain **not run**.
+Versions, transport and authentication are unverified for pending clients; an SDK protocol
 simulation does not establish client support. Each tested entry must record the
 artifact/commit, client version, OS/runtime, transport, authentication, market,
 inputs, tool calls, outcome, timestamp and limitations without credentials.
 
 | Client | Version | Transport | Authentication | Actual journey |
 | --- | --- | --- | --- | --- |
-| Codex | Pending | Pending | Pending | Not run |
+| Codex CLI | 0.166.0-alpha.5.1 | Local stdio | Local owner scope; existing ChatGPT client login | Passed synthetic stored-data journeys for NSE and US, local registration/resolution and disabled-provider refusal; live sources and desktop UI not tested |
 | Claude Code | Pending | Pending | Pending | Not run |
 | Claude Desktop (local) | Pending | Pending | Pending | Not run |
 | Hermes Agent | Pending | Pending | Pending | Not run |
 | Hosted ChatGPT | Pending | Pending | Pending | Not run; new hosted authentication deferred |
 
-A complete configured-client journey remains a release gate. Live-source and
+The tested local workflow is recorded in [the candidate verification evidence](../engineering/local-first-verification.json). Live source-backed or other-client claims require their own checks. Live-source and
 installed-package protocol checks are separate evidence, and pending checks must
 not be reported as verified integrations.

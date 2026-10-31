@@ -24,7 +24,13 @@ provider-confirmed identity.
 The prior implementation evidence and hashes below refer to the earlier
 84-tool candidate. They do not identify the amended distribution. The amended source suite passed 1,726 tests with 22 optional checks skipped;
 83 focused checks passed in a clean environment without yfinance installed.
-Current artifact checks and Codex client results are recorded separately when run.
+The final wheel and source archive passed installed protocol verification without
+yfinance; real PNG export passed. Codex CLI completed 17 actual MCP calls,
+including local listing registration/resolution, all three stored-data journeys
+for each market and an explicit provider-disabled quote refusal. See the
+[exact revision/hash evidence](local-first-verification.json). No live provider
+request or desktop UI test was performed. This amendment remains local; the
+existing private PR has not been updated or merged.
 
 ## Implementation and evidence
 
@@ -62,7 +68,7 @@ Implementation used Astra High for contracts and independent critical review, So
 ## Remaining release gates and limits
 
 - Optional runtime SEC checks need a configured application/contact identifier. Direct NSE downloads are not needed by the local-first release. Neither provider permissions nor disabled-provider controls have been bypassed; live source checks remain separate from the local candidate.
-- Actual Codex/ChatGPT/other client journeys remain pending an authorized configured client and reachable endpoint. Local stdio/HTTP protocol checks are distinct from those client checks.
+- Actual Codex CLI local stored-data journeys now passed as recorded above. Live-source client journeys, the desktop UI, ChatGPT and other clients remain unverified. Protocol harnesses alone do not establish those integrations.
 - The legacy portfolio endpoint cannot establish all required currency/notional inputs, so affected portfolio-risk fields remain explicitly unavailable. The deterministic internal calculator is tested; this is not a claim that every legacy risk field is now populated.
 - The 52-week scanner uses dated coverage, at least 252 observations and conservative gap limits; it is not an exchange holiday calendar.
 - BSE, new hosted OAuth, deployment and advanced automation remain deferred.
