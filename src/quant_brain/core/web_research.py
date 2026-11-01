@@ -90,7 +90,7 @@ def searxng(query):
     deadline = time.monotonic() + 12
     body = bytearray()
     with httpx.Client(timeout=8, trust_env=False, follow_redirects=False) as client:
-        with client.stream('GET', endpoint.rstrip('/') + '/search', params={'q': query, 'format': 'json', 'safesearch': 1}) as response:
+        with client.stream('GET', endpoint.rstrip('/') + '/search', headers={'X-Real-IP': '127.0.0.1'}, params={'q': query, 'format': 'json', 'safesearch': 1}) as response:
             response.raise_for_status()
             for part in response.iter_bytes():
                 body.extend(part)
@@ -253,8 +253,16 @@ class ResearchWorkspace(FactStore):
                     'attempts': attempts + [{'attempt': attempt + 1, 'status': 'retrieved'}]}
             except Exception as exc:
                 # Configuration, permission, shape and policy failures are not retryable.
-                retryable = isinstance(exc, (TimeoutError, ConnectionError, OSError))
-                attempts.append({'attempt': attempt + 1, 'status': 'failed', 'retryable': retryable})
+                retryable = getattr(exc, 'retryable', isinstance(exc, (TimeoutError, ConnectionError, OSError)))
+                code = getattr(exc, 'code', None)
+                if code is None:
+                    code = ('source_timeout' if isinstance(exc, TimeoutError) else
+                            'source_connection_error' if isinstance(exc, (ConnectionError, OSError)) else
+                            'source_content_or_policy_refused')
+                failure = {'attempt': attempt + 1, 'status': 'failed', 'retryable': retryable, 'code': code}
+                if getattr(exc, 'http_status', None) is not None:
+                    failure['http_status'] = exc.http_status
+                attempts.append(failure)
                 if not retryable:
                     break
             else:
@@ -265,7 +273,7 @@ class ResearchWorkspace(FactStore):
                 return self.event(owner, run_id, 'fetch_web_source', {**cached, 'status': 'cached_only',
                     'stale': True, 'served_at': now(), 'attempts': attempts})
         return self.event(owner, run_id, 'fetch_web_source', {'status': 'unavailable', 'url': url,
-            'attempts': attempts, 'next_actions': ['Open the original source or import a lawfully obtained document'],
+            'attempts': attempts, 'next_actions': ['Search for another original document from the same issuer without bypassing source restrictions', 'Open the original source or import a lawfully obtained document'],
             'text': None, 'warning': 'No replacement source or financial values were generated.'})
 
     def calculation(self, owner, calculation_id):

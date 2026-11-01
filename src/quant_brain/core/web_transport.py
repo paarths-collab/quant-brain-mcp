@@ -12,6 +12,14 @@ from quant_brain.core.source_permissions import check_fetch_permission
 MAX_BYTES = 2 * 1024 * 1024
 
 
+class WebSourceError(ValueError):
+    def __init__(self, code, *, retryable=False, http_status=None):
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+        self.http_status = http_status
+
+
 def public_url(url):
     try:
         u = urlsplit(url)
@@ -61,9 +69,9 @@ def read_public(url):
                 current = urljoin(current, location)
                 continue
             if response.status in {429, 500, 502, 503, 504}:
-                raise ConnectionError('Transient source failure')
+                raise WebSourceError('source_rate_limited' if response.status == 429 else 'source_server_error', retryable=True, http_status=response.status)
             if response.status != 200:
-                raise ValueError(f'Source HTTP {response.status}')
+                raise WebSourceError('source_access_denied' if response.status in {401,403} else 'source_http_error', http_status=response.status)
             if response.getheader('Content-Encoding', 'identity') != 'identity':
                 raise ValueError('Unsupported source encoding')
             length = response.getheader('Content-Length')

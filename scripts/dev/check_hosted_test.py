@@ -35,17 +35,24 @@ async def check(url, tokens):
                 return payload(await session.call_tool(name, kwargs))
             run = await call('create_research_run', question='Disposable hosted test: Apple sources plus separately SYNTHETIC arithmetic')
             run_id = run['run_id']
-            search = await call('search_web',run_id=run_id,query='Apple investor relations annual results',domains=['apple.com'],limit=3)
-            summary['search'] = {k:search.get(k) for k in ('status','provider','coverage','stale','attempts')}
-            assert search.get('results'), 'Live official-domain discovery returned no sources'
-            fetched = None
-            for candidate in search['results'][:2]:
-                fetched = await call('fetch_web_source',run_id=run_id,url=candidate['url'])
-                if fetched.get('status') == 'retrieved' and fetched.get('text'):
-                    break
-            assert fetched and fetched.get('status') == 'retrieved' and fetched.get('text'), 'No original source text retrieved'
+            sources = []
+            # Test both issuers independently: one publisher's cloud refusal must
+            # not prevent the remaining authentication/calculation/owner checks.
+            for query, domain in [('Apple announces results newsroom','apple.com'),
+                                  ('Reliance Industries financial reporting','ril.com')]:
+                search = await call('search_web',run_id=run_id,query=query,domains=[domain],limit=3)
+                result = {'domain':domain, 'search':{k:search.get(k) for k in ('status','provider','coverage','stale','attempts')}}
+                fetched = None
+                for candidate in search.get('results',[])[:2]:
+                    fetched = await call('fetch_web_source',run_id=run_id,url=candidate['url'])
+                    if fetched.get('status') == 'retrieved' and fetched.get('text'):
+                        break
+                result['source'] = {k:fetched.get(k) for k in ('url','status','truncated','published_at','snapshot_id','attempts')} if fetched else {'status':'unavailable'}
+                sources.append(result)
+            summary['sources'] = sources
+            assert any(x['source'].get('status')=='retrieved' for x in sources), 'No original source text retrieved'
             summary['checks']['live_source_retrieval'] = True
-            summary['source'] = {k:fetched.get(k) for k in ('url','status','truncated','published_at','snapshot_id')}
+            summary['coverage'] = 'partial' if any(x['source'].get('status')!='retrieved' for x in sources) else 'both_test_issuers_retrieved'
             for year,value in [(2023,'100'),(2024,'120')]:
                 fid=f'hosted-{run_id}-{year}'
                 result=await call('record_fact',fact={

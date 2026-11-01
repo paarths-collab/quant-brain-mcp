@@ -216,3 +216,17 @@ def test_packaged_search_setup_is_private_pinned_and_non_destructive(tmp_path):
     assert (directory/'.env').stat().st_mode & 0o077 == 0
     with pytest.raises(ValueError): setup(directory)
     assert files('quant_brain.resources').joinpath('search-compose.yml').read_text()==(directory/'compose.yml').read_text()
+
+
+def test_source_http_refusal_and_transient_status_are_visible(workspace, monkeypatch):
+    from quant_brain.core.web_transport import WebSourceError
+    run=workspace.create('alice','Synthetic HTTP classification')['run_id']
+    def denied(url): raise WebSourceError('source_access_denied',http_status=403)
+    monkeypatch.setattr(web,'read_public',denied)
+    denied_result=workspace.fetch('alice',run,'https://example.com/report')
+    assert denied_result['attempts']==[{'attempt':1,'status':'failed','retryable':False,'code':'source_access_denied','http_status':403}]
+    def unavailable(url): raise WebSourceError('source_server_error',retryable=True,http_status=503)
+    monkeypatch.setattr(web,'read_public',unavailable)
+    failed=workspace.fetch('alice',run,'https://example.com/report')
+    assert len(failed['attempts'])==2
+    assert all(x['code']=='source_server_error' and x['retryable'] and x['http_status']==503 for x in failed['attempts'])

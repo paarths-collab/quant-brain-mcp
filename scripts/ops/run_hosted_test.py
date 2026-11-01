@@ -50,7 +50,9 @@ def main():
         # The search process gets no MCP keys, provider credentials or owner state.
         env = {key: os.environ[key] for key in ('PATH','LANG','SSL_CERT_FILE','SSL_CERT_DIR') if key in os.environ}
         env.update(PYTHONPATH=str(source), SEARXNG_SETTINGS_PATH=str(settings), HOME=directory,
-                   SEARXNG_DATA_PATH=str(Path(directory)/'search-data'))
+                   SEARXNG_DATA_PATH=str(Path(directory)/'search-data'),
+                   GITHUB_REPOSITORY='searxng/searxng',
+                   GITHUB_REF_NAME='ffa88e3ba3ade64185d5754c839cdf5a80708c4a')
         command = [str(search_python), '-m', 'granian', '--interface', 'wsgi', '--host', '127.0.0.1',
                    '--port', str(endpoint.port), '--workers', '1', '--blocking-threads', '2',
                    '--runtime-threads', '1', '--runtime-blocking-threads', '2', '--no-access-log', 'searx.webapp:app']
