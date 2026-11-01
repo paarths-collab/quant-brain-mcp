@@ -1,0 +1,70 @@
+{
+  "schema_version": "1.0",
+  "date": "2026-11-01",
+  "artifact_manifest": {
+    "artifacts": [
+      {
+        "name": "quant_brain_mcp-1.1.0-py3-none-any.whl",
+        "sha256": "9f7c04d4399b10b21600edb683d1565952cf1df27d495e55d33140f946b192ec"
+      },
+      {
+        "name": "quant_brain_mcp-1.1.0.tar.gz",
+        "sha256": "5a6afc57a6ef62b32b876b15731ac6a31be7bdcb03b3c69693753698719f234b"
+      }
+    ],
+    "project": "quant-brain-mcp",
+    "python": ">=3.12,<3.13",
+    "revision": "e1802ae21434d6dd3ef9fb284a013dad03e50b56",
+    "version": "1.1.0"
+  },
+  "publication": "local_only_repository_private",
+  "full_suite": {
+    "passed": 1752,
+    "skipped": 22,
+    "warnings": 2
+  },
+  "distribution_checks": {
+    "wheel_installed": true,
+    "source_rebuilt_installed": true,
+    "catalog_entries": 91,
+    "stdio_http": true,
+    "owner_isolation": true,
+    "read_only": true,
+    "packaged_search_setup": true,
+    "pip_check": true,
+    "yfinance_absent": true,
+    "model_sdks_absent": true
+  },
+  "client": {
+    "name": "Codex CLI",
+    "version": "0.166.0-alpha.5.1",
+    "transport": "stdio",
+    "os": "macOS arm64",
+    "server": "installed_final_wheel",
+    "actual_completed_calls": 9,
+    "all_six_workspace_tools_exercised": true,
+    "live_sources": [
+      "Apple investor relations",
+      "Reliance financial reporting"
+    ],
+    "live_financial_fact_ingestion": "not_tested",
+    "calculation_inputs": "separately_labelled_synthetic_100_120",
+    "calculation_output_percent": "20",
+    "source_completeness": "unverified",
+    "recordings_and_databases": "retained_outside_git"
+  },
+  "fallback_checks": {
+    "actual_codex_fault_injection_calls": 4,
+    "live_wikipedia_narrower_fallback": true,
+    "exact_query_owned_stale_cache": true,
+    "engine_failure_categories": "controlled regression; final live search healthy"
+  },
+  "limitations": [
+    "Search may be blocked, rate-limited or incomplete.",
+    "Wikipedia fallback is not whole-web search.",
+    "Source text is unverified; missing publication dates remain unknown.",
+    "Workspace activity does not observe external assistant reasoning.",
+    "No final narrative verification or complete financial statement extraction claimed.",
+    "No new hosted CI run or remote push."
+  ]
+}

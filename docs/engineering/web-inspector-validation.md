@@ -80,3 +80,25 @@ partial coverage due to engine degradation; both official page fetches succeeded
 operations passed. This exposed a diagnostic gap: engine degradation lacked a
 reason. A subsequent bounded engine/reason category field addresses that gap;
 these first-candidate hashes identify the earlier tested bytes, not that change.
+
+
+## Final tested application revision
+
+Revision `e1802ae21434d6dd3ef9fb284a013dad03e50b56` includes the bounded engine
+failure categories. Full suite: **1,752 passed, 22 skipped**, two dependency warnings.
+Both final archives passed installed wheel/source protocol, packaged resources,
+owner isolation, read-only and revision/hash verification. `pip check` passed.
+
+The final installed-wheel Codex run completed **9 actual MCP calls**, exercising
+all six new tools. Both official-domain searches returned results with healthy
+engine diagnostics (`engine_failures=[]`), both source fetches returned hashed
+text, and the inspector exposed the original synthetic 20% calculation and its
+separate source evidence. This run checked Apple investor relations and Reliance
+financial reporting; neither yielded a known publication date. Untruncated text
+still does not establish complete financial coverage. Failure-category cases are
+covered by controlled regressions; the final live search itself was healthy.
+
+The [machine-readable final evidence](web-inspector-verification.json) records
+the exact final artifact hashes and check scope. This evidence-only record does
+not change application code or assert a new hosted CI run. The repository remains
+private; application and evidence commits are local.
