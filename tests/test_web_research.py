@@ -50,6 +50,8 @@ def test_primary_degradation_deduplication_and_domain_filter(workspace, monkeypa
     r = workspace.search('alice', run, 'synthetic', ['example.com'])
     assert len(r['results']) == 1 and r['status'] == 'partial'
     assert r['provider'] == 'searxng' and r['coverage'] == 'web_search'
+    assert r['attempts'][0]['engine_failures'] == [{'engine':'engine','reason':'captcha'}]
+    assert 'SECRET' not in json.dumps(web.engine_failures([['SECRET/path','SECRET bearer=secret']]))
 
 
 def test_frozen_source_retry_and_same_url_stale_fallback(workspace, monkeypatch):

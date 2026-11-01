@@ -47,6 +47,23 @@ def domain_match(url, domains):
     return not domains or any(host == d or host.endswith('.' + d) for d in domains)
 
 
+def engine_failures(items):
+    """Expose bounded categories, never raw provider errors, request URLs or secrets."""
+    failures = []
+    for item in items[:10] if isinstance(items, list) else []:
+        if not isinstance(item, (list, tuple)) or len(item) < 2:
+            continue
+        engine = str(item[0])
+        if not re.fullmatch(r'[A-Za-z0-9_ -]{1,50}', engine):
+            engine = 'unknown'
+        reason = str(item[1]).lower()
+        category = ('captcha' if 'captcha' in reason else 'rate_limited' if '429' in reason or 'rate' in reason
+                    else 'timeout' if 'timeout' in reason else 'access_denied' if '403' in reason
+                    else 'upstream_unavailable')
+        failures.append({'engine': engine, 'reason': category})
+    return failures
+
+
 def clean_results(rows, domains, limit):
     results, seen = [], set()
     for row in rows[:100]:
@@ -185,7 +202,7 @@ class ResearchWorkspace(FactStore):
                 rows, degraded = provider(query)
                 matches = clean_results(rows, domains, limit)
                 attempts.append({'provider': name, 'status': 'results' if matches else 'no_matches',
-                                 'degraded': bool(degraded)})
+                                 'degraded': bool(degraded), 'engine_failures': engine_failures(degraded)})
             except Exception:
                 attempts.append({'provider': name, 'status': 'unavailable', 'retryable': True})
                 continue

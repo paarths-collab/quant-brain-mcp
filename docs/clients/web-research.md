@@ -47,7 +47,8 @@ and deterministic calculations continue without the search service.
 
 1. `create_research_run(question)` returns a private run ID.
 2. `search_web(run_id, query, domains, limit)` returns source leads, provider,
-   coverage, retrieval time and fallback attempts. Domain filtering is checked
+   coverage, retrieval time and fallback attempts, including bounded upstream engine
+   failure categories (for example CAPTCHA or timeout). Domain filtering is checked
    locally against each result URL. Search publication dates remain unknown.
 3. `fetch_web_source(run_id, url)` fetches bounded public HTTPS text/HTML/PDF.
    It records a hash of the retrieved body, final URL, original retrieval time,

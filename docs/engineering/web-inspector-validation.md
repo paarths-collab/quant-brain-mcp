@@ -58,3 +58,25 @@ release/catalog gate suite and 12-test web workspace suite passed separately.
 Skipped optional checks are not represented as verified integrations. Built
 artifact and installed-client results will be recorded after the source snapshot
 is committed and built; no hosted CI or remote publication is asserted here.
+
+
+## First built candidate
+
+Revision `d6eac75843ff41a2e1851b17a616c821c63aa45a` built cleanly. The exact
+wheel and source archive passed installed stdio/HTTP checks, 91-entry catalog,
+model-dependency absence, owner separation, read-only enforcement, packaged
+search setup export, and offline source rebuild/install. `pip check` passed.
+The installed environment excluded yfinance. Artifact hashes:
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Wheel | `47df163e32c113aa7cec9f747ae416bd180c66bf7fdf8985d9c9f16c855b5300` |
+| Source archive | `2fdf53862b8632240843f1d76c44f8ebb09aa1d8e107361ea71382fea23e17cb` |
+
+An additional **13 actual Codex MCP calls** exercised the installed wheel,
+including one refused malformed fact and corrected calls. Live discovery returned
+partial coverage due to engine degradation; both official page fetches succeeded
+(Reliance truncated), and the independent synthetic calculation and all inspector
+operations passed. This exposed a diagnostic gap: engine degradation lacked a
+reason. A subsequent bounded engine/reason category field addresses that gap;
+these first-candidate hashes identify the earlier tested bytes, not that change.
