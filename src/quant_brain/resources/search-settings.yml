@@ -1,0 +1,20 @@
+# Local SearXNG metasearch. No paid engines or API keys.
+use_default_settings:
+  engines:
+    keep_only:
+      - bing
+      - duckduckgo
+      - brave
+      - wikipedia
+server:
+  secret_key: "replace-with-a-local-random-secret-before-starting"
+  limiter: false
+  image_proxy: false
+search:
+  formats:
+    - html
+    - json
+  safe_search: 1
+outgoing:
+  request_timeout: 5.0
+  max_request_timeout: 8.0

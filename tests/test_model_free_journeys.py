@@ -288,3 +288,38 @@ def test_earnings_journey_uses_registered_shared_period_comparison(journey):
     assert {row["fact_id"] for row in result["pct_change"]["inputs"]} == {"old", "new"}
     assert len(j.store.list_calculations("alice")) == 2
     assert j.store.list_calculations("bob") == []
+
+
+def test_cumulative_quarter_growth_shared_by_readiness_and_peers(journey):
+    j = journey
+    for year, q1, h1 in [(2023, "40", "140"), (2024, "80", "200")]:
+        for label, end, value in [("q1", "03-31", q1), ("h1", "06-30", h1)]:
+            record(j, f"{year}-{label}", f"{year}-01-01", f"{year}-{end}", value)
+    earnings = ready(j, operation="earnings_changes", period="quarterly", currency=j.currency)["result"]
+    peers = call(j, "compare_peers", entity_ids=[j.entity], metrics=["revenue_growth_yoy"], as_of=AS_OF,
+                 period="quarterly", currency=j.currency)["result"]
+    assert earnings["ready"]
+    growth = peers["rows"][0]["metrics"][0]
+    assert growth["status"] == "available"
+    assert Decimal(growth["value"]) == 20
+    assert len(growth["source_fact_ids"]) == 4
+
+
+def test_readiness_conflicts_are_scoped_to_requested_metric(journey):
+    j = journey
+    for year, value in [(2023, "100"), (2024, "120")]:
+        record(j, f"revenue-{year}", f"{year}-01-01", f"{year}-12-31", value)
+    for fid, value in [("net-a", "10"), ("net-b", "20")]:
+        record(j, fid, "2024-01-01", "2024-12-31", value, metric="net_income", definition="net income")
+    result = ready(j, metrics=["revenue", "net_income"], currency=j.currency)["result"]
+    assert [x["metric"] for x in result["usable"]] == ["revenue"]
+    assert [x["metric"] for x in result["missing"]] == ["net_income"]
+
+
+@pytest.mark.parametrize("code,retryable", [("no_data", False), ("invalid_input", False), ("provider_error", True)])
+def test_market_history_preserves_loader_error(journey, monkeypatch, code, retryable):
+    monkeypatch.setenv("QUANT_YFINANCE_ENABLED", "1")
+    monkeypatch.setattr("quant_brain.core.data_loader.fetch_stock_data", lambda *a, **k: {"error": "synthetic", "error_type": code})
+    result = call(journey, "get_history", listing_id=f"{journey.exchange}:SYNTH")
+    assert result["error"]["code"] == code
+    assert result["error"]["retryable"] is retryable

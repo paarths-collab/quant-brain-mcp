@@ -52,3 +52,19 @@ Do not invent inputs or describe the result as observed fair value. Only use
 `create_thesis`/`evaluate_thesis` when the user requests tracking, compatible
 baseline/observation fact IDs and thresholds exist, and writes are authorized.
 Explain `holding` as the stored rule status, not an investment recommendation.
+
+## Optional web discovery and inspectors
+
+Create an owned research run before `search_web` and `fetch_web_source`. Treat
+search snippets as leads; check original company documents and exact periods,
+units and basis before recording sourced facts. Wikipedia fallback is narrower
+than web search, and cache fallback is stale. Never convert either label into a
+claim of live verified financial evidence. Do not substitute companies or bypass
+exchange permissions when a source is blocked.
+
+Use `inspect_calculation` to review saved raw/normalized inputs, formula/version,
+checks and source evidence. `attach_research_evidence` freezes existing owned
+facts/calculations into the run but does not prove they came from fetched pages.
+`inspect_research_run` exposes frozen text passages and recorded workspace actions;
+it does not reveal assistant reasoning or guarantee the final narrative. Show
+missing/truncated/unverified source coverage and preserve original retrieval times.

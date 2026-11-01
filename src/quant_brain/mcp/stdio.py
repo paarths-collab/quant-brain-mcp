@@ -18,7 +18,7 @@ def _load_config(directory):
     allowed={'QUANT_CLIENT_TOKEN','MCP_API_KEYS','QUANT_THESIS_ENABLED','QUANT_RESEARCH_DB',
              'HOST','PORT','QUANT_SEC_USER_AGENT','QUANT_STDIO_OWNER','QUANT_EXCHANGE_FETCH_ENABLED',
              'QUANT_YFINANCE_ENABLED','QUANT_PDF_ENABLED','QUANT_READ_ONLY','QUANT_ARCHIVE_MAX_MIB','QUANT_ARCHIVE_MAX_COUNT',
-             'QUANT_BACKUP_MAX_MIB','QUANT_TELEMETRY_ENABLED'}
+             'QUANT_BACKUP_MAX_MIB','QUANT_TELEMETRY_ENABLED','QUANT_WEB_ENABLED','QUANT_SEARXNG_URL'}
     for filename in ('research-desk.env','research-sec.env'):
         path=directory/filename
         if not path.exists():

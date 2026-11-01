@@ -1196,6 +1196,54 @@
         "network": false,
         "destructive": true
       }
+    },
+    {
+      "name": "create_research_run",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "search_web",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "fetch_web_source",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "attach_research_evidence",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "inspect_research_run",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "inspect_calculation",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
     }
   ],
   "expected_catalog": [
@@ -1207,6 +1255,7 @@
     "analyze_trend",
     "analyze_volatility",
     "analyze_volume",
+    "attach_research_evidence",
     "backtest_macd_momentum",
     "backtest_macd_trend_follower",
     "backtest_mean_reversion_rsi_bb",
@@ -1221,9 +1270,11 @@
     "compare_periods",
     "configure_filing_feed",
     "configure_filing_sources",
+    "create_research_run",
     "create_thesis",
     "discover_company_filings",
     "evaluate_thesis",
+    "fetch_web_source",
     "find_sector_stock_pipeline_tool",
     "generate_chart_pack",
     "generate_charts",
@@ -1243,7 +1294,9 @@
     "get_thesis",
     "ingest_company_filings",
     "ingest_preprocessed_filing",
+    "inspect_calculation",
     "inspect_filing",
+    "inspect_research_run",
     "list_filing_feeds",
     "list_filing_watches",
     "list_theses",
@@ -1271,6 +1324,7 @@
     "screen_companies",
     "screen_universe",
     "search_companies",
+    "search_web",
     "start_research",
     "sync_company_filings",
     "us_compare_peers",

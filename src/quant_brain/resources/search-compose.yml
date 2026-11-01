@@ -1,0 +1,11 @@
+services:
+  search:
+    # Official image, pinned to the digest used by local verification.
+    image: searxng/searxng@sha256:f4aa660c54d062dedb268be84e821ea24e39f48c7a496af8dd02cc9eedb93847
+    ports:
+      - "127.0.0.1:8888:8080"
+    environment:
+      SEARXNG_SECRET: "${QUANT_SEARCH_SECRET:?Set a private local QUANT_SEARCH_SECRET}"
+    volumes:
+      - ./settings.yml:/etc/searxng/settings.yml:ro
+    restart: "no"

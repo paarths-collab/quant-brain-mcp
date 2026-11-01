@@ -96,6 +96,11 @@ def main() -> None:
     st.caption("QUANT BRAIN  /  LOCAL RESEARCH WORKBENCH")
     st.title("From prices to a reproducible experiment")
     st.write("Inspect daily data, test a transparent strategy, and keep the evidence. Runs locally with no model, account, or paid API.")
+    view = st.sidebar.radio("Workspace", ["Price experiments", "Evidence & calculations"], key="workspace_view")
+    if view == "Evidence & calculations":
+        from quant_brain.ui.research_inspector import render
+        render()
+        return
     st.sidebar.title("Research setup")
     try:
         prices, symbol = choose_data()

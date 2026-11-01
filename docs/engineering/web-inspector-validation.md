@@ -1,0 +1,60 @@
+# Local web search and inspector verification — 2026-11-01
+
+Scope: optional free local SearXNG discovery, bounded original-source retrieval,
+frozen local research runs, evidence/calculation inspection and explicit failure
+recovery. No paid search API, embedded model, public hosting or repository
+visibility change is included. The earlier five review corrections are included.
+
+## Actual client checks
+
+Codex CLI 0.166.0-alpha.5.1, local stdio, existing client login, owner-scoped
+isolated local SQLite database. The server initially runs from editable source;
+installed-distribution checks are recorded separately. Yahoo, direct exchange
+retrieval and SEC contact configuration are disabled/absent in these web tests.
+
+- Main client journey: **13 actual MCP calls**, including one rejected fact
+  schema followed by corrected calls. Created a run, searched Apple and Reliance
+  official domains, fetched both investor-relations pages, recorded explicitly
+  synthetic fixtures, calculated 20% growth, inspected inputs/formula/source
+  evidence, attached owned references and inspected the complete saved run.
+- Live sources: Apple and Reliance investor-relations pages. Both returned
+  hashed source text and located extracted passages. Apple text was largely
+  navigation; Reliance text was truncated; publication dates were not extracted.
+  These are successful retrievals, not complete financial-statement ingestion.
+- Calculation: independent synthetic revenue 100/120 produces 20% growth.
+  Synthetic fixtures are never attributed to Apple, Reliance or fetched pages.
+- Failure-injection client journey: **4 actual MCP calls** with the search
+  endpoint deliberately pointing to a closed loopback port. The exact Apple
+  domain-filtered query returned owned cached results explicitly stale/partial,
+  preserving original retrieval time. A Reliance query without domain filters
+  used the live Wikipedia API, explicitly partial and `wikipedia_only`. Both
+  fallback actions were present in the saved run's activity.
+- The saved transcripts were independently checked for actual tool completions,
+  snapshot presence, calculated output and fallback/coverage labels. Transcripts,
+  downloaded source text, local database, generated secrets and personal paths
+  remain outside Git and distributions.
+
+## Automated scope
+
+Regression tests cover provider degradation, deduplication/domain filtering,
+exact-query/filter cache matching, owner isolation, transient source retry,
+same-URL stale snapshots, permission/SSRF/redirect refusal, capacity/opt-in limits,
+atomic attachment, calculation input/source references, read-only MCP enforcement,
+read inspection without schema creation, private packaged setup export and the
+Streamlit evidence/calculation/error views. The exact MCP catalog is 91 entries,
+including the two retained retirement controls.
+
+The service image is the official SearXNG image pinned by digest. A live search
+also demonstrated one engine CAPTCHA while remaining engines returned results;
+degraded coverage was labelled partial. No provider availability guarantee is
+made. The inspector records workspace actions, not all external assistant calls
+or private reasoning, and does not certify a final assistant narrative.
+
+See [setup, security boundaries and fallbacks](../clients/web-research.md).
+
+Final editable-source suite: **1,752 passed, 22 skipped**, two dependency warnings.
+Repository syntax/link checks and diff whitespace checks passed. The 42-test
+release/catalog gate suite and 12-test web workspace suite passed separately.
+Skipped optional checks are not represented as verified integrations. Built
+artifact and installed-client results will be recorded after the source snapshot
+is committed and built; no hosted CI or remote publication is asserted here.

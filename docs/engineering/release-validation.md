@@ -1,5 +1,26 @@
 # Model-free release candidate: execution record
 
+## Current merged baseline — 2026-11-01
+
+PR [#5](https://github.com/paarths-collab/quant-brain-mcp/pull/5) is merged at
+`2a3f954d520c407b245858ca20e981940282de48`. The
+[main CI run](https://github.com/paarths-collab/quant-brain-mcp/actions/runs/41224047135)
+passed: 1,729 backend tests passed, 19 skipped; repository checks, Linux/Windows
+workbench checks, installed wheel/source protocol checks, chart export and exact
+artifact verification passed. Private artifact upload also succeeded with 14-day
+retention. The repository remains private. No service deployment or public package
+publication was performed.
+
+The catalog contains **85 registered entries**, including two retired execution
+controls; this count does not mean 85 working research capabilities. Earlier
+84-entry and draft/local-only statements below describe historical candidates.
+The recorded 17-call stored-data Codex run used candidate `333b38d…`, not this
+merged SHA. CI protocol checks and real-client checks have distinct evidence.
+
+The following candidate records are retained as history and are superseded by
+this section for merge/publication status. Live verification and subsequent local
+review corrections are recorded separately; they do not inherit this CI result.
+
 Date: 2026-10-31. Candidate version: 1.1.0. Baseline: `989e56d66b06a0804d128fd4a17560089c3fd466`.
 
 The reviewed [P0–P9 plan](model-free-nse-us-release-plan.md) has been implemented as a private release candidate. This is not a claim that live providers or supported client products have been verified. No existing user database was migrated and no service was deployed.

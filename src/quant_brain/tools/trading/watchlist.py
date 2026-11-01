@@ -20,7 +20,7 @@ GAP_ATR_MULT = 1.0          # open gapped more than 1 ATR from prior close
 def _pct_from(close: float, level: float | None) -> float | None:
     if level is None or not math.isfinite(level) or level == 0:
         return None
-    return round((close / level - 1) * 100, 2)
+    return (close / level - 1) * 100
 
 
 def _last_ma(close: pd.Series, length: int) -> float | None:
@@ -63,7 +63,7 @@ def _atr_pct(df: pd.DataFrame, length: int = 14) -> float | None:
     last = float(close.iloc[-1])
     if not math.isfinite(atr) or last == 0:
         return None
-    return round(atr / last * 100, 2)
+    return atr / last * 100
 
 
 def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
@@ -80,13 +80,13 @@ def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
 
     vol = df["Volume"].astype(float)
     vol_avg_20 = float(vol.tail(21).iloc[:-1].mean()) if len(vol) > 21 else float(vol.mean())
-    vol_ratio = round(float(vol.iloc[-1]) / vol_avg_20, 2) if vol_avg_20 > 0 else None
+    vol_ratio = float(vol.iloc[-1]) / vol_avg_20 if vol_avg_20 > 0 else None
 
     atr_pct = _atr_pct(df)
     open_last = float(df["Open"].iloc[-1])
     gap_pct = round((open_last / prev - 1) * 100, 2) if prev else None
     gap_in_atr = (
-        round(abs(open_last - prev) / (atr_pct / 100 * last), 2)
+        abs(open_last - prev) / (atr_pct / 100 * last)
         if atr_pct and last
         else None
     )
@@ -127,6 +127,9 @@ def _scan_one(ticker: str, df: pd.DataFrame) -> dict:
     if gap_in_atr is not None and gap_in_atr >= GAP_ATR_MULT:
         rules.append("gapped_over_1atr")
 
+    for field in ("pct_from_20dma", "pct_from_50dma", "pct_from_200dma", "pct_from_52w_high", "atr_pct", "volume_vs_20d_avg"):
+        if row[field] is not None:
+            row[field] = round(row[field], 2)
     row["rules_fired"] = rules
     return row
 

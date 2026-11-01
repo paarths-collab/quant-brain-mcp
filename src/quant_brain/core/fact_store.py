@@ -2,7 +2,7 @@
 
 Mirrors core/research_store.py: same database file resolution, a connection per operation,
 WAL, BEGIN IMMEDIATE for writes, private file mode. No filesystem activity occurs on import
-or construction; the database is created on first use. Facts, snapshots and calculations
+or construction; the database is created on first write. Facts, snapshots and calculations
 are immutable: re-adding identical content is a no-op, different content under an existing
 id is refused (revisions need a new id). Reads validate through the pydantic models, and a
 corrupted row raises FactStoreError instead of returning partial data.
@@ -89,6 +89,22 @@ class FactStore:
         except BaseException:
             connection.rollback()
             raise
+        finally:
+            connection.close()
+
+    @contextmanager
+    def _read_connection(self, table):
+        """Read existing storage without initializing schemas or changing pragmas."""
+        try:
+            self.path.stat()
+        except FileNotFoundError:
+            yield None
+            return
+        connection = sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=30)
+        connection.row_factory = sqlite3.Row
+        try:
+            exists = connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
+            yield connection if exists else None
         finally:
             connection.close()
 
@@ -202,7 +218,9 @@ class FactStore:
     def _get(self, kind: str, owner: str, item_id: str):
         table, cls = self._KINDS[kind]
         item_id = self._clean_id(item_id)
-        with self._connection() as connection:
+        with self._read_connection(table) as connection:
+            if connection is None:
+                return None
             row = connection.execute(
                 f"SELECT * FROM {table} WHERE owner=? AND id=?", (owner, item_id)
             ).fetchone()
@@ -221,7 +239,9 @@ class FactStore:
             if value is not None:
                 clauses.append(f"t.{column}=?")
                 params.append(value)
-        with self._connection() as connection:
+        with self._read_connection(table) as connection:
+            if connection is None:
+                return []
             rows = connection.execute(
                 f"SELECT t.* FROM {table} t{join} WHERE {' AND '.join(clauses)} ORDER BY t.rowid", params
             ).fetchall()
@@ -270,7 +290,9 @@ class FactStore:
         """List stored facts that no longer pass validation (for example, saved by an older parser)."""
         self._check_key("owner", owner)
         bad = []
-        with self._connection() as connection:
+        with self._read_connection("facts") as connection:
+            if connection is None:
+                return []
             for row in connection.execute("SELECT * FROM facts WHERE owner=? ORDER BY rowid", (owner,)):
                 try:
                     self._decode(FinancialFact, row, "fact")

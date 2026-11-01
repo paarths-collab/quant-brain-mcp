@@ -174,9 +174,9 @@ class CompanyFinancials:
         if revision_warnings: result['warnings'] = revision_warnings
         return result
 
-    def get_company_financials(self, owner, entity_id, as_of, basis='consolidated', currency=None):
+    def get_company_financials(self, owner, entity_id, as_of, basis='consolidated', currency=None, metric=None):
         warnings=[]
-        items=self._revisions(self._items(owner,entity_id,as_of,basis,currency), warnings); metrics=sorted({f.metric for f,s in items}); rows=[]; comparisons=[]; ttm=[]
+        items=self._revisions([(f,s) for f,s in self._items(owner,entity_id,as_of,basis,currency) if metric is None or f.metric == metric], warnings); metrics=sorted({f.metric for f,s in items}); rows=[]; comparisons=[]; ttm=[]
         for metric in metrics[:100]:
             subset=[(f,s) for f,s in items if f.metric==metric and not (f.fiscal_convention or '').startswith('TTM:')]
             if not subset: continue

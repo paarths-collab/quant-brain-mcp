@@ -43,7 +43,7 @@ inputs, tool calls, outcome, timestamp and limitations without credentials.
 
 | Client | Version | Transport | Authentication | Actual journey |
 | --- | --- | --- | --- | --- |
-| Codex CLI | 0.166.0-alpha.5.1 | Local stdio | Local owner scope; existing ChatGPT client login | Passed synthetic stored-data journeys for NSE and US, local registration/resolution and disabled-provider refusal; live sources and desktop UI not tested |
+| Codex CLI | 0.166.0-alpha.5.1 | Local stdio | Local owner scope; existing ChatGPT client login | Passed synthetic stored-data journeys for NSE and US, local registration/resolution and disabled-provider refusal; live Reliance Yahoo identity/quote/history checked separately; US live path blocked by SEC contact; desktop UI not tested |
 | Claude Code | Pending | Pending | Pending | Not run |
 | Claude Desktop (local) | Pending | Pending | Pending | Not run |
 | Hermes Agent | Pending | Pending | Pending | Not run |
@@ -52,3 +52,5 @@ inputs, tool calls, outcome, timestamp and limitations without credentials.
 The tested local workflow is recorded in [the candidate verification evidence](../engineering/local-first-verification.json). Live source-backed or other-client claims require their own checks. Live-source and
 installed-package protocol checks are separate evidence, and pending checks must
 not be reported as verified integrations.
+
+The [2026-11-01 live and review checks](../engineering/review-live-validation.md) record the later local client run separately from the installed candidate check.

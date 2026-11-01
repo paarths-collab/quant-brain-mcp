@@ -27,7 +27,7 @@ where = ["src"]
 include = ["quant_brain*"]
 
 [tool.setuptools.package-data]
-"quant_brain.resources" = ["*.md", "*.json"]
+"quant_brain.resources" = ["*.md", "*.json", "*.yml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

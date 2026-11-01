@@ -26,7 +26,9 @@ def verify_archive(path: Path) -> None:
             names = set(archive.namelist())
         required = {'quant_brain/mcp/http.py', 'quant_brain/mcp/stdio.py',
                     'quant_brain/cli/filing_worker.py', 'quant_brain/resources/mcp-instructions.md',
-                    'quant_brain/resources/tool-catalog.json'}
+                    'quant_brain/resources/tool-catalog.json', 'quant_brain/core/web_research.py',
+                    'quant_brain/ui/research_inspector.py', 'quant_brain/cli/search_setup.py',
+                    'quant_brain/resources/search-compose.yml', 'quant_brain/resources/search-settings.yml'}
         assert required <= names, 'Wheel is missing application modules or resources'
     elif path.name.endswith('.tar.gz'):
         with tarfile.open(path, 'r:gz') as archive:
@@ -40,6 +42,7 @@ def verify_archive(path: Path) -> None:
                     'src/quant_brain/resources/mcp-instructions.md',
                     'src/quant_brain/resources/tool-catalog.json', 'requirements/base.lock',
                     'requirements/desk.lock', 'requirements/pdf.lock', 'requirements/build.txt',
+                    'src/quant_brain/resources/search-compose.yml', 'src/quant_brain/resources/search-settings.yml',
                     'skills/quant-brain-research/SKILL.md', 'skills/quant-brain-research/references/journeys.md'}
         assert required <= names, 'Source distribution is missing application or dependency files'
     else:
@@ -126,6 +129,10 @@ assert 'model-independent' in instructions
 catalog = json.loads(files('quant_brain.resources').joinpath('tool-catalog.json').read_text())
 expected = catalog['tools']
 assert len(expected) == len(set(expected)), 'Packaged catalogue contains duplicate tool names'
+from quant_brain.cli.search_setup import setup
+setup(Path('private-search-config'))
+assert '127.0.0.1:8888:8080' in Path('private-search-config/compose.yml').read_text()
+assert Path('private-search-config/.env').stat().st_size > 32
 
 def payload(result):
     if isinstance(result, dict):
@@ -169,6 +176,11 @@ async def stdio(owner, mode):
                 assert (await call('get_fact', {'fact_id': 'stdio-a'}))['normalized_value'] == '100000000'
                 result = await call('calculate_metric', {'operation': 'ratio', 'fact_ids': ['stdio-a', 'stdio-b'], 'as_of': '2025-06-01T00:00:00Z'})
                 assert result['value'] == '4', result
+                inspected = await call('inspect_calculation', {'calculation_id': result['id']})
+                assert inspected['calculation']['value'] == '4' and len(inspected['evidence']) == 2
+                run = await call('create_research_run', {'question': 'Synthetic installed workspace check'})
+                await call('attach_research_evidence', {'run_id': run['run_id'], 'fact_ids': ['stdio-a'], 'calculation_ids': [result['id']]})
+                assert len((await call('inspect_research_run', {'run_id': run['run_id']}))['calculations']) == 1
             elif mode == 'foreign':
                 foreign = await call('get_fact', {'fact_id': 'stdio-a'})
                 missing = await call('get_fact', {'fact_id': 'unknown'})
@@ -237,7 +249,12 @@ with TestClient(create_app(), base_url='http://127.0.0.1') as client:
     assert call('record_fact', record('http-a', '7'), 'http-bob')['recorded']
     assert call('get_fact', {'fact_id': 'http-a'}, 'http-bob')['normalized_value'] == '7000000'
     assert call('get_fact', {'fact_id': 'http-a'})['normalized_value'] == '100000000'
+    run = call('create_research_run', {'question': 'Synthetic HTTP workspace check'})
+    assert call('inspect_research_run', {'run_id': run['run_id']}, 'http-bob')['error']['code'] == 'insufficient_evidence'
+    assert call('inspect_research_run', {'run_id': run['run_id']})['run_id'] == run['run_id']
     os.environ['QUANT_READ_ONLY'] = '1'
+    assert call('create_research_run', {'question': 'blocked'})['code'] == 'read_only_mode'
+    assert call('inspect_research_run', {'run_id': run['run_id']})['run_id'] == run['run_id']
     assert call('record_fact', record('http-blocked', '1'))['code'] == 'read_only_mode'
     assert call('get_fact', {'fact_id': 'http-blocked'})['code'] == 'insufficient_evidence'
     assert call('get_fact', {'fact_id': 'http-a'})['normalized_value'] == '100000000'

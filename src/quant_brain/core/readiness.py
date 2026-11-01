@@ -30,7 +30,7 @@ def task_readiness(path, owner, entity_id, operation, metrics, as_of, period="an
                 new = FinancialFact.model_validate(current["fact"])
                 # Select prior-year dates from the engine's reported/derived rows;
                 # this includes quarterly values derived from compatible YTD facts.
-                history = financials.get_company_financials(owner, entity_id, as_of, basis, currency)["rows"]
+                history = financials.get_company_financials(owner, entity_id, as_of, basis, currency, metric=metric)["rows"]
                 candidates = {row["fact"]["period_end"] for row in history
                               if row["fact"]["metric"] == metric
                               and period_class(FinancialFact.model_validate(row["fact"])) == period

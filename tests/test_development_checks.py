@@ -48,7 +48,9 @@ def wheel(tmp_path, extra=()):
     output = tmp_path / 'example-1.0-py3-none-any.whl'
     required = ('quant_brain/mcp/http.py', 'quant_brain/mcp/stdio.py',
                 'quant_brain/cli/filing_worker.py', 'quant_brain/resources/mcp-instructions.md',
-                'quant_brain/resources/tool-catalog.json')
+                'quant_brain/resources/tool-catalog.json', 'quant_brain/core/web_research.py',
+                'quant_brain/ui/research_inspector.py', 'quant_brain/cli/search_setup.py',
+                'quant_brain/resources/search-compose.yml', 'quant_brain/resources/search-settings.yml')
     with zipfile.ZipFile(output, 'w') as archive:
         for name in (*required, *extra):
             archive.writestr(name, 'synthetic archive fixture')
@@ -83,6 +85,7 @@ def source_archive(tmp_path, extra=()):
                 'src/quant_brain/resources/mcp-instructions.md',
                 'src/quant_brain/resources/tool-catalog.json', 'requirements/base.lock',
                 'requirements/desk.lock', 'requirements/pdf.lock', 'requirements/build.txt',
+                'src/quant_brain/resources/search-compose.yml', 'src/quant_brain/resources/search-settings.yml',
                 'skills/quant-brain-research/SKILL.md', 'skills/quant-brain-research/references/journeys.md')
     with tarfile.open(output, 'w:gz') as archive:
         for name in (*required, *extra, 'PKG-INFO'):

@@ -1559,6 +1559,9 @@ def review_guidance(entity_id: str, as_of: str) -> dict:
 from quant_brain.mcp.market_tools import register_market_tools
 globals().update(register_market_tools(tracked_tool))
 
+from quant_brain.mcp.web_tools import register_web_tools
+globals().update(register_web_tools(tracked_tool))
+
 if __name__ == "__main__":
     import uvicorn
 

@@ -139,7 +139,8 @@ class ThesisService:
 
     def get_thesis(self, owner, thesis_id):
         owner = _text(owner, 'owner'); thesis_id = _text(thesis_id, 'thesis_id')
-        with self.store._connection() as db:
+        with self.store._read_connection('thesis_definitions') as db:
+            if db is None: raise InsufficientEvidence('thesis not found')
             row = db.execute('SELECT * FROM thesis_definitions WHERE owner=? AND id=?', (owner,thesis_id)).fetchone()
             if not row: raise InsufficientEvidence('thesis not found')
             thesis = self.store.definition(row)
@@ -155,7 +156,8 @@ class ThesisService:
     def list_theses(self, owner, limit=20):
         owner = _text(owner, 'owner')
         if type(limit) is not int or not 1 <= limit <= 100: raise ValueError('limit must be an integer from 1 to 100')
-        with self.store._connection() as db:
+        with self.store._read_connection('thesis_definitions') as db:
+            if db is None: return {'theses': []}
             rows = db.execute('SELECT * FROM thesis_definitions WHERE owner=? ORDER BY rowid DESC LIMIT ?', (owner,limit)).fetchall()
             theses = [self.store.definition(r) for r in rows]
         return {'theses': [{k: t[k] for k in ('id','entity_id','title','as_of','created_at')} for t in theses]}

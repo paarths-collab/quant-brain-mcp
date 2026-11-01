@@ -183,3 +183,33 @@ def test_weekly_observations_do_not_establish_daily_coverage():
     assert coverage["max_gap_days"] == 7
     full = scan_frames({"DAILY": _closes([100] * 300)})["results"][0]
     assert full["high_52w_coverage"]["available"] is True
+
+
+def test_display_rounding_does_not_change_predicates():
+    from quant_brain.tools.trading.watchlist import _scan_one
+    frame = _frame(n=300, last_volume_mult=1.996)
+    frame.loc[:, "Close"] = 100.0
+    frame.iloc[-1, frame.columns.get_loc("Close")] = 97.996
+    row = _scan_one("SYNTH", frame)
+    assert row["pct_from_52w_high"] == -2.0
+    assert row["volume_vs_20d_avg"] == 2.0
+    assert "near_52w_high" not in row["rules_fired"]
+    assert "volume_spike" not in row["rules_fired"]
+    # Solve the final close for exactly 1.004% above its corresponding 20DMA.
+    frame.loc[:, "Close"] = 100.0
+    frame.iloc[-1, frame.columns.get_loc("Close")] = 1900 * 1.01004 / (20 - 1.01004)
+    row = _scan_one("SYNTH", frame)
+    assert row["pct_from_20dma"] == 1.0
+    assert "at_20dma" not in row["rules_fired"]
+
+
+def test_gap_predicate_uses_unrounded_atr_multiple():
+    from quant_brain.tools.trading.watchlist import _scan_one
+    frame = _frame(n=300)
+    for field, value in [('Close', 100.0), ('High', 100.5), ('Low', 99.5), ('Open', 100.0)]:
+        frame.loc[:, field] = value
+    frame.iloc[-1, frame.columns.get_loc('Open')] = 100.996
+    row = _scan_one('SYNTH', frame)
+    assert 'gapped_over_1atr' not in row['rules_fired']
+    frame.iloc[-1, frame.columns.get_loc('Open')] = 101.004
+    assert 'gapped_over_1atr' in _scan_one('SYNTH', frame)['rules_fired']

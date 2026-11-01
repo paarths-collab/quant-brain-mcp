@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations plus local `register_listings`, for a catalog of 85. The exact catalog and signatures are
+operations plus local `register_listings` and six web research/inspection tools, for a catalog of 91. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -415,3 +415,19 @@ search is optional and requires contact configuration (or explicit refresh).
 See [local setup](../clients/local-research.md). The compatibility tool
 `lookup_listed_companies` still provides explicitly requested official directory
 access subject to source permission; it is not part of the default local workflow.
+
+
+## Local web research and inspectors
+
+| Tool | Purpose | Storage/network |
+| --- | --- | --- |
+| `create_research_run` | Start an owner-scoped local evidence workspace | Writes; no network |
+| `search_web` | SearXNG discovery, narrower fallback and exact-query stale cache | Writes and optional network |
+| `fetch_web_source` | Freeze bounded original-source text/hash/passages | Writes and optional network |
+| `attach_research_evidence` | Freeze existing owned facts/calculations for review | Writes; no network |
+| `inspect_research_run` | Inspect sources, attached calculations and recorded activity | Read only |
+| `inspect_calculation` | Inspect formula/version, inputs, sources and checks | Read only |
+
+See [local web research](../clients/web-research.md) for setup, fallback semantics
+and scope. Registered entries include compatibility/retirement controls; 91 does
+not mean 91 independently verified live capabilities.

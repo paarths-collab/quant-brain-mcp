@@ -32,3 +32,13 @@ configuration, credentials and internal planning private.
 
 Quant Brain source is licensed under [MIT](LICENSE). Dependencies and market data
 retain their own terms; see the [dependency review](legal/dependency-review.md).
+
+
+### Optional local web search and evidence inspector
+
+Use local SearXNG search without a paid API, fetch bounded source snapshots, and
+inspect financial calculations with their input facts. Provider failures,
+narrower discovery fallbacks and stale cache use remain explicit. The workbench
+includes an **Evidence & calculations** view and JSON export.
+See [setup and limitations](docs/clients/web-research.md). Web access is opt-in;
+search snippets never become verified financial facts automatically.

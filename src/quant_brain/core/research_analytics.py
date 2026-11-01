@@ -53,7 +53,8 @@ class ResearchAnalytics:
             cur=self.financials.select(owner,entity,'revenue',as_of,period,basis,currency)
             end=date.fromisoformat(cur['fact']['period_end'])
             candidates=[]
-            for f, _ in self.financials._items(owner,entity,as_of,basis,currency):
+            for row in self.financials.get_company_financials(owner,entity,as_of,basis,currency,metric='revenue')['rows']:
+                f=FinancialFact.model_validate(row['fact'])
                 if f.metric=='revenue' and period_class(f)==period and 350 <= (end-f.period_end).days <= 380: candidates.append(f.period_end.isoformat())
             if len(set(candidates))!=1: raise InsufficientEvidence('prior comparable period unavailable or ambiguous')
             old=self.financials.select(owner,entity,'revenue',as_of,period,basis,currency,period_end=candidates[0])

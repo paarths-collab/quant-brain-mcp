@@ -251,7 +251,9 @@ def test_no_filesystem_work_until_first_use(tmp_path):
     assert not db.parent.exists()
     store = FactStore(db)
     assert not db.parent.exists()
-    assert store.get_fact("alice", "f1") is None  # first use creates the database
+    assert store.get_fact("alice", "f1") is None
+    assert not db.parent.exists()
+    store.add_snapshot("alice", {"id": "s", "provider": "synthetic", "retrieved_at": "2025-01-01T00:00:00Z"})
     assert db.exists()
     assert stat.S_IMODE(db.stat().st_mode) == 0o600
     connection = sqlite3.connect(db)
@@ -268,3 +270,50 @@ def test_default_path_matches_research_store(monkeypatch):
     assert FactStore().path == ResearchStore().path
     monkeypatch.setenv("QUANT_RESEARCH_DB", "/tmp/somewhere/x.sqlite3")
     assert FactStore().path == ResearchStore().path
+
+
+def test_read_only_mcp_fact_lookup_does_not_create_or_change_store(tmp_path, monkeypatch):
+    import asyncio
+    import json
+    from quant_brain.core import fact_runtime
+    from quant_brain.core.fact_service import FactService
+    from quant_brain.core.http_security import authenticated_owner
+    from quant_brain.mcp.server import mcp
+    monkeypatch.setenv('QUANT_READ_ONLY', '1')
+    monkeypatch.setenv('QUANT_TELEMETRY_ENABLED', '0')
+    path = tmp_path / 'missing' / 'facts.sqlite'
+    store = FactStore(path)
+    monkeypatch.setattr(fact_runtime, 'get_fact_service', lambda: FactService(store))
+    token = authenticated_owner.set('alice')
+    try:
+        async def lookup():
+            result = await mcp.call_tool('get_fact', {'fact_id': 'missing'})
+            content = result[0] if isinstance(result, tuple) else result
+            return json.loads(next(x.text for x in content if x.type == 'text'))
+        assert asyncio.run(lookup())['code'] == 'insufficient_evidence'
+        assert not path.parent.exists()
+        path.parent.mkdir()
+        with sqlite3.connect(path) as db:
+            db.execute('CREATE TABLE unrelated (id TEXT)')
+            assert db.execute('PRAGMA journal_mode').fetchone()[0] == 'delete'
+        before = path.read_bytes()
+        assert asyncio.run(lookup())['code'] == 'insufficient_evidence'
+        assert store.list_facts('alice') == []
+        assert store.invalid_facts('alice') == []
+        assert path.read_bytes() == before
+        with sqlite3.connect(path) as db:
+            assert db.execute('PRAGMA journal_mode').fetchone()[0] == 'delete'
+    finally:
+        authenticated_owner.reset(token)
+
+
+def test_thesis_reads_do_not_initialize_absent_store(tmp_path, monkeypatch):
+    from quant_brain.core.thesis_service import ThesisService
+    from quant_brain.core.financial_facts import InsufficientEvidence
+    monkeypatch.setenv('QUANT_READ_ONLY', '1')
+    path = tmp_path / 'absent' / 'thesis.sqlite'
+    service = ThesisService(path)
+    assert service.list_theses('alice') == {'theses': []}
+    with pytest.raises(InsufficientEvidence, match='thesis not found'):
+        service.get_thesis('alice', 'missing')
+    assert not path.parent.exists()

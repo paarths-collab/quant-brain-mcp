@@ -116,7 +116,16 @@ class BaseMarketAdapter:
         listing = self._listing(owner, listing_id)
         symbol = listing["provider_symbols"]["yahoo"]
         frame = fetch_stock_data(symbol, period=period)
-        if isinstance(frame, dict) or frame is None or frame.empty:
+        if isinstance(frame, dict):
+            code = frame.get("error_type")
+            messages = {"invalid_input": "Invalid history request; supply a supported period",
+                        "no_data": "Provider returned no usable bars for this listing and period",
+                        "provider_error": "History provider request failed; retry later"}
+            if code in messages:
+                return self.failure(code, messages[code], retryable=code == "provider_error",
+                                    status="error" if code == "invalid_input" else "unavailable")
+            return self.failure("provider_unavailable", "Price history failure was not classified", retryable=False)
+        if frame is None or frame.empty:
             return self.failure("provider_unavailable", "Price history is unavailable", retryable=True)
         # Daily history carries session dates, not verified live observation timestamps.
         import json
