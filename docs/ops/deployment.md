@@ -10,6 +10,11 @@ tokens; the server does not provide OAuth or account signup.
 Use the [HTTP deployment guide](deploy-mcp.md) for a Linux service or the
 [VPS guide](vps-deployment.md) for the optional Ubuntu first installer. Local
 stdio uses `quant-brain-stdio`; see [client configuration](../clients/mcp-clients.md).
+For a hosted test, `render.yaml` deploys the HTTP server on Render: create a
+Blueprint from the repository, then set `MCP_API_KEYS` and `MCP_ALLOWED_HOSTS`
+(your `*.onrender.com` hostname) in the dashboard. The free plan sleeps when idle
+and loses its database on every restart or deploy; use a paid plan with the
+commented disk block for lasting data. The filing worker is not included.
 All use the same deterministic application. A dashboard is optional. Recurring
 filing polling requires a separately configured `quant-brain-filing-worker`.
 Existing agent deployments require the explicit
