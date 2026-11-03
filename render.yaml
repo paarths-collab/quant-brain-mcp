@@ -1,0 +1,69 @@
+# Render Blueprint for the Quant Brain MCP server.
+#
+# Free plan: the service sleeps after about 15 minutes without traffic and its
+# disk is wiped on every restart or deploy, so saved facts, rules, workflows,
+# theses and watches do not survive. For lasting data, switch `plan` to
+# `starter`, uncomment the `disk` block below and set QUANT_RESEARCH_DB to
+# /var/data/research.sqlite3 (Render disks need a paid plan).
+#
+# After the first deploy, set these in the Render dashboard (Environment tab):
+#   MCP_API_KEYS       {"<owner>":"<sha256 of a random token>"}  (required for /mcp)
+#   MCP_ALLOWED_HOSTS  your service hostname, e.g. quant-brain-mcp.onrender.com
+# Optional, each independent (leave blank to keep a feature off):
+#   QUANT_EXCHANGE_FETCH_ENABLED=1  download official NSE documents (check NSE's terms)
+#   QUANT_YFINANCE_ENABLED=1        Yahoo prices for quotes, charts and technical rules
+#   search keys                     EXA/BRAVE/TAVILY/SERPER/OPENAI/OPENROUTER (see
+#                                   docs/clients/results-history.md)
+# Then connect an MCP client to https://<hostname>/mcp with
+# "Authorization: Bearer <token>". /health is public.
+services:
+  - type: web
+    name: quant-brain-mcp
+    runtime: python
+    plan: free
+    autoDeploy: true
+    buildCommand: pip install --require-hashes -r requirements/research.txt -r requirements/yfinance.lock && pip install --no-deps .
+    startCommand: quant-brain
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.10
+      - key: PYTHONUNBUFFERED
+        value: "1"
+      - key: HOST
+        value: 0.0.0.0
+      - key: QUANT_RESEARCH_DB
+        value: /opt/render/project/src/.data/research.sqlite3
+        # With a paid disk, use /var/data/research.sqlite3 instead.
+      - key: QUANT_THESIS_ENABLED
+        value: "1"
+      # Automated NSE/BSE downloads and Yahoo prices are off unless you set
+      # them to 1 and accept the provider's terms for your deployment.
+      - key: QUANT_EXCHANGE_FETCH_ENABLED
+        sync: false
+      - key: QUANT_YFINANCE_ENABLED
+        sync: false
+      - key: MCP_API_KEYS
+        sync: false
+      - key: MCP_ALLOWED_HOSTS
+        sync: false
+      - key: METRICS_TOKEN
+        sync: false
+      - key: QUANT_SEC_USER_AGENT
+        sync: false
+      - key: EXA_API_KEY
+        sync: false
+      - key: BRAVE_SEARCH_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+      - key: SERPER_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+    # disk:
+    #   name: quant-brain-data
+    #   mountPath: /var/data
+    #   sizeGB: 1

@@ -61,3 +61,4 @@ codex-cli.exe
 
 # Personal AI tooling belongs outside the product source
 /.agents/skills/frontend-design/
+.data/
