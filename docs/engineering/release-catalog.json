@@ -1094,6 +1094,22 @@
       }
     },
     {
+      "name": "nse_load_results_history",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "nse_import_results_pages",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
       "name": "nse_get_company_financials",
       "policy": {
         "writes": true,
@@ -1196,6 +1212,94 @@
         "network": false,
         "destructive": true
       }
+    },
+    {
+      "name": "set_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "add_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "update_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_rules",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "evaluate_with_rules",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "accept_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "reject_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "save_workflow",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_workflows",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "run_workflow",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_workflow_runs",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
     }
   ],
   "expected_catalog": [
@@ -1257,6 +1361,8 @@
     "nse_resolve_company",
     "nse_search_companies",
     "nse_sync_company_filings",
+    "nse_load_results_history",
+    "nse_import_results_pages",
     "plot_charts",
     "poll_filing_watches",
     "preprocess_filing",
@@ -1283,7 +1389,18 @@
     "us_search_companies",
     "us_sync_company_filings",
     "valuation_scenarios",
-    "watch_company_filings"
+    "watch_company_filings",
+    "set_rules",
+    "add_rules",
+    "update_rules",
+    "get_rules",
+    "evaluate_with_rules",
+    "accept_rules",
+    "reject_rules",
+    "save_workflow",
+    "get_workflows",
+    "run_workflow",
+    "get_workflow_runs"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
   "compatibility_until": "next_major_release_with_reviewed_migration",

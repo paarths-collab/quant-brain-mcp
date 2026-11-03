@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations plus local `register_listings`, for a catalog of 85. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the seven user rule tools and four workflow tools, for a catalog of 98. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -88,6 +88,40 @@ does not establish filing or financial coverage. Search, resolution, discovery,
 sync, financials, readiness and peer comparisons may persist cache or facts and
 are blocked in read-only mode; quote and history are network reads. See the
 [shared research skill](../../skills/quant-brain-research/SKILL.md) for workflows.
+
+### `nse_load_results_history` and `nse_import_results_pages` (NSE only)
+
+`nse_load_results_history(entity_id, max_documents=8, as_of=None, providers=None, compare=False)`
+finds an issuer's past NSE Integrated Filing (Ind AS) results documents from the
+recorded NSE feed index and any configured search providers, then imports them.
+`nse_import_results_pages(entity_id, pages, as_of=None)` imports 1–12
+`{url, content_base64?}` pages a client found. Both check the document type,
+company name and NSE symbol before storing revenue, total profit for the period
+and basic/diluted EPS. When fewer than four consolidated quarters are stored, the
+result includes `client_search` guidance. Setup, provider settings and limits:
+[Loading past NSE results](../clients/results-history.md).
+
+### Your evaluation rules
+
+`set_rules`, `add_rules` and `update_rules` create a draft (with `proposed_by` user or
+assistant and an optional reason) that changes nothing until `accept_rules(draft_id)`;
+`reject_rules(draft_id)` discards it. Clients that support MCP elicitation get a
+yes/no dialog from the server instead. `get_rules(name=None, version=None)` lists sets,
+versions, history and pending drafts. `evaluate_with_rules(entity_ids, as_of,
+name="default", version=None)` applies the latest accepted version; rules support
+`all_of`/`any_of` groups and `must`/`nice` tiers. `screen_companies` without `rules`
+uses the saved `default` set. Rules may also use technical indicators (`rsi`,
+`price_vs_sma`, `macd_histogram` and others) on the listing's confirmed price feed.
+See [How Quant Brain works](how-it-works.md#4-your-rules).
+
+### Saved workflows
+
+`save_workflow(definition, name)`, `get_workflows(name=None, version=None)`,
+`run_workflow(name, as_of=None)` and `get_workflow_runs(name, limit=10, run_id=None)`
+store a versioned recipe of companies, rule set and steps (`load_history`,
+`financials`, `evaluate_rules`, `compare_peers`, `theses`), run it deterministically
+and keep each run's report with versions, hashes and changes since the previous run.
+See [How Quant Brain works](how-it-works.md#5-saved-workflows).
 
 ## Historical research jobs
 
@@ -371,7 +405,7 @@ These fourteen tools are enabled by default (set `QUANT_THESIS_ENABLED=0` to opt
 | `watch_company_filings` | **`entity_id`, `thesis_id`**; optional `interval_minutes` (default 60, range 15–10080). Registers a watch; a separate worker or poll must run. |
 | `poll_filing_watches` | **`as_of`**. Claims and checks up to three due watches for this owner. |
 | `list_filing_watches` | No parameters. Lists this owner's watches and results. |
-| `screen_companies` | **`entity_ids`, `rules`, `as_of`**. Up to 25 entities and 20 rules. Rule shape: `{id, metric, operator, threshold, period, basis, currency}`; `operator` is `gte` or `lte`, threshold is a decimal string, and period is `annual`, `quarterly`, `ttm` or `instant`. Period, basis and currency are optional where applicable; monetary and per-share values require currency. |
+| `screen_companies` | **`entity_ids`, `as_of`**, optional `rules` (omit to use your saved `default` rule set). Up to 25 entities and 20 rules. Rule shape: `{id, metric, operator, threshold, period, basis, currency}`; `operator` is `gte` or `lte`, threshold is a decimal string, and period is `annual`, `quarterly`, `ttm` or `instant`. Period, basis and currency are optional where applicable; monetary and per-share values require currency. |
 | `compare_peers` | **`entity_ids`, `metrics`, `as_of`**; optional `period` (default `annual`), `basis` (default `consolidated`) and `currency`. Up to 25 entities and 20 metrics; reports source and period warnings. |
 | `valuation_scenarios` | **`entity_id`, `base_fact_id`, `shares_outstanding`, `net_debt`, `scenarios`, `as_of`, `cash_flow_basis`**; optional `market_cap`, `ocf_proxy` (default false). Scenario: `{name, growth_rate, discount_rate, terminal_growth, years}`; rates are decimal fractions, years defaults to 5. FCFF or FCFE must be explicit. |
 | `record_guidance` | **`entity_id`, `metric`, `period_start`, `period_end`, `lower`, `upper`, `kind`, `scale`, `currency`, `basis`, `source`, `statement`, `as_of`**. Source shape: `{snapshot: SourceSnapshot, locator: string}` with known publication time. |

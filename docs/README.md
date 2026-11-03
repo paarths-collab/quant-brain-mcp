@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [project README](../README.md) for the product overview and the
+Start with [how Quant Brain works](product/how-it-works.md) or the [project README](../README.md) for the product overview and the
 [repository map](repository-layout.md#install-and-run) for installation, migration
 and file ownership.
 
@@ -13,7 +13,7 @@ and file ownership.
 | Research financial statements | [Research desk and optional legacy interface](product/research-desk.md) · [Financial fact contract](engineering/fact-contract.md) |
 | Track assumptions | [Thesis Watch](product/thesis-watch.md) |
 | Import and process filings | [Filing workflow](product/filing-workflow.md) · [Question workflow](validation/filing-question-validation.md) · [PDF processing](ops/document-processing.md) |
-| Configure sources and updates | [Filing reliability](ops/filing-reliability.md) · [Free data sources](product/free-data-sources.md) |
+| Configure sources and updates | [Filing reliability](ops/filing-reliability.md) · [Past NSE results and search providers](clients/results-history.md) · [Free data sources](product/free-data-sources.md) |
 | Back up and operate a self-host | [Operations](ops/selfhost-operations.md) · [Worker service](../deploy/selfhost/README.md) |
 | Configure hosting | [MCP without a dashboard](ops/deploy-mcp.md) · [Deployment reference](ops/deployment.md) · [Optional agent VPS](ops/vps-deployment.md) |
 | Migrate historical research | [Runtime retirement](ops/research-runtime.md) · [Release contracts](engineering/release-contracts.md) |

@@ -156,6 +156,36 @@ class BaseMarketAdapter:
         return envelope(self.market, result, status=status, unknowns=discovery.get("gaps", []),
                         assumptions=["Synchronization uses permitted configured sources or supported SEC discovery; coverage is bounded"])
 
+    def _registered_name(self, owner, entity_id):
+        self._entity(owner, entity_id)
+        names = {item["name"] for item in self.listings.search(owner, self.market, entity_id, limit=100)["listings"]
+                 if item["entity_id"] == entity_id and item.get("name")}
+        if len(names) != 1:
+            raise ValueError("Register exactly one listing name for this issuer before loading history")
+        return names.pop()
+
+    def _history_envelope(self, result):
+        status = "complete" if len(result["quarters_on_file"]) >= 4 else ("partial" if result["imported"] else "unavailable")
+        unknowns = [] if result["imported"] else ["No matching NSE results document was imported"]
+        next_actions = [result["client_search"]["next_tool"]] if result.get("client_search") else []
+        return envelope(self.market, result, status=status, unknowns=unknowns, next_actions=next_actions,
+                        assumptions=["Each document's company name and NSE symbol are checked before import"])
+
+    def results_history(self, owner, entity_id, as_of=None, max_documents=8, providers=None, compare=False):
+        from quant_brain.core.filing_monitor import FilingMonitor
+        if self.market != "NSE":
+            raise ValueError("Results history supports NSE issuers only")
+        name = self._registered_name(owner, entity_id)
+        return self._history_envelope(FilingMonitor(self.path).load_results_history(
+            owner, entity_id, name, as_of=as_of, max_documents=max_documents, providers=providers, compare=compare))
+
+    def import_results_pages(self, owner, entity_id, pages, as_of=None):
+        from quant_brain.core.filing_monitor import FilingMonitor
+        if self.market != "NSE":
+            raise ValueError("Results history supports NSE issuers only")
+        name = self._registered_name(owner, entity_id)
+        return self._history_envelope(FilingMonitor(self.path).import_results_pages(owner, entity_id, name, pages, as_of=as_of))
+
     def financials(self, owner, entity_id, as_of, basis="consolidated", currency=None):
         from quant_brain.core.company_financials import CompanyFinancials
         self._entity(owner, entity_id)

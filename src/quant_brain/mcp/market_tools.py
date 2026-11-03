@@ -11,7 +11,8 @@ def _call(market, method, **kwargs):
     if not owner:
         return {"error": "Authentication required", "code": "authentication_required"}
     try:
-        if len(json.dumps(kwargs, allow_nan=False)) > 65536:
+        # Client-supplied results documents may carry their bytes (base64).
+        if len(json.dumps(kwargs, allow_nan=False)) > (8 * 1024 * 1024 if method == 'import_results_pages' else 65536):
             raise ValueError("Market request exceeds its size limit")
         path = get_thesis_service().store.path
         if market == "NSE":
@@ -59,6 +60,18 @@ def nse_discover_company_filings(entity_id: str) -> dict:
 def nse_sync_company_filings(entity_id: str, as_of: str | None = None, max_filings: int = 8) -> dict:
     """NSE: Synchronize permitted configured filing sources for a resolved issuer; stores evidence."""
     return _call('NSE', 'sync', entity_id=entity_id, as_of=as_of, max_filings=max_filings)
+
+
+def nse_load_results_history(entity_id: str, max_documents: int = 8, as_of: str | None = None,
+                             providers: list[str] | None = None, compare: bool = False) -> dict:
+    """NSE: Load past quarterly results from the recorded NSE feed index and configured search providers (brave/tavily/serper/searxng); compare=True runs every selected provider. Returns client_search guidance when quarters are missing."""
+    return _call('NSE', 'results_history', entity_id=entity_id, max_documents=max_documents, as_of=as_of,
+                 providers=providers, compare=compare)
+
+
+def nse_import_results_pages(entity_id: str, pages: list[dict], as_of: str | None = None) -> dict:
+    """NSE: Import 1-12 official NSE results pages/XBRL files a client found ({url, optional content_base64}); each is verified before storage."""
+    return _call('NSE', 'import_results_pages', entity_id=entity_id, pages=pages, as_of=as_of)
 
 
 def nse_get_company_financials(entity_id: str, as_of: str, basis: str = 'consolidated', currency: str | None = None) -> dict:
@@ -122,4 +135,4 @@ def us_compare_peers(entity_ids: list[str], metrics: list[str], as_of: str, peri
 
 
 def register_market_tools(decorator):
-    return {name: decorator("company_research")(globals()[name]) for name in ['nse_search_companies', 'nse_resolve_company', 'nse_get_quote', 'nse_get_history', 'nse_discover_company_filings', 'nse_sync_company_filings', 'nse_get_company_financials', 'nse_get_readiness', 'nse_compare_peers', 'us_search_companies', 'us_resolve_company', 'us_get_quote', 'us_get_history', 'us_discover_company_filings', 'us_sync_company_filings', 'us_get_company_financials', 'us_get_readiness', 'us_compare_peers']}
+    return {name: decorator("company_research")(globals()[name]) for name in ['nse_search_companies', 'nse_resolve_company', 'nse_get_quote', 'nse_get_history', 'nse_discover_company_filings', 'nse_sync_company_filings', 'nse_load_results_history', 'nse_import_results_pages', 'nse_get_company_financials', 'nse_get_readiness', 'nse_compare_peers', 'us_search_companies', 'us_resolve_company', 'us_get_quote', 'us_get_history', 'us_discover_company_filings', 'us_sync_company_filings', 'us_get_company_financials', 'us_get_readiness', 'us_compare_peers']}

@@ -855,6 +855,184 @@ def _india_xbrl(result: ParsedFiling, body: bytes, available_at: datetime | None
     result.parser = 'india_indas_xbrl'
 
 
+class _NSEResultsTables(HTMLParser):
+    """Collect (section heading, row cells) from NSE's rendered integrated-filing page."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.rows: list[tuple[str, list[str]]] = []
+        self.section = ""
+        self._row: list[str] | None = None
+        self._cell: str | None = None
+        self._heading: str | None = None
+        self._skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style"):
+            self._skip += 1
+        elif tag in ("h1", "h2", "h3", "h4"):
+            self._heading = ""
+        elif tag == "tr":
+            self._row = []
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = ""
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip = max(0, self._skip - 1)
+        elif tag in ("h1", "h2", "h3", "h4") and self._heading is not None:
+            text = " ".join(self._heading.split())
+            if text and not text.lower().startswith("amount in"):
+                self.section = text
+            self.rows.append((self.section, ["#heading", text]))
+            self._heading = None
+        elif tag in ("td", "th") and self._row is not None and self._cell is not None:
+            self._row.append(" ".join(self._cell.split()))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            cells = [c for c in self._row if c]
+            if cells:
+                self.rows.append((self.section, cells))
+            self._row = None
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        if self._cell is not None:
+            self._cell += data
+        if self._heading is not None:
+            self._heading += data
+
+
+_NSE_PAGE_SCALES = {"actual": "ones", "actuals": "ones", "ones": "ones", "thousand": "thousand", "thousands": "thousand",
+                    "lakh": "lakh", "lakhs": "lakh", "million": "million", "millions": "million",
+                    "crore": "crore", "crores": "crore", "billion": "billion", "billions": "billion"}
+_NSE_PAGE_METRICS = {
+    "revenue from operations": ("revenue", "RevenueFromOperations", "monetary"),
+    "total profit (loss) for period": ("net_income", "ProfitLossForPeriod", "monetary"),
+    "basic earnings (loss) per share from continuing and discontinued operations":
+        ("basic_eps", "BasicEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "per_share"),
+    "diluted earnings (loss) per share from continuing and discontinued operations":
+        ("diluted_eps", "DilutedEarningsLossPerShareFromContinuingAndDiscontinuedOperations", "per_share"),
+}
+
+
+def _nse_page_date(text: str) -> date:
+    for fmt in ("%d-%m-%Y", "%d-%b-%Y", "%Y-%m-%d"):
+        try:
+            return datetime.strptime(text.strip(), fmt).date()
+        except ValueError:
+            continue
+    raise InsufficientEvidence(f"unrecognised reporting date {text!r} on NSE results page")
+
+
+def _nse_page_number(text: str) -> tuple[Decimal, str]:
+    raw = text.strip()
+    m = re.fullmatch(r"(\()?(-)?([0-9][0-9,]*(?:\.[0-9]+)?)(\))?", raw)
+    if not m or bool(m.group(1)) != bool(m.group(4)) or (m.group(1) and m.group(2)):
+        raise InsufficientEvidence(f"ambiguous numeric value {raw!r} on NSE results page")
+    value = Decimal(m.group(3).replace(",", ""))
+    return (-value if m.group(1) or m.group(2) else value), raw
+
+
+def _nse_results_page(result: ParsedFiling, body: bytes, available_at: datetime | None, basis: str | None):
+    """NSE's rendered Integrated Filing (Ind AS) results page, one fixed template for every issuer."""
+    try:
+        text = body.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise ValueError("NSE results page must use UTF-8 encoding") from exc
+    tables = _NSEResultsTables()
+    tables.feed(text)
+    info: dict[str, list[str]] = {}
+    for section, cells in tables.rows:
+        if section == "General information about company" and len(cells) >= 2:
+            info.setdefault(cells[0].lower(), []).append(cells[1])
+
+    def single(label):
+        values = info.get(label, [])
+        return values[0] if len(set(values)) == 1 else None
+
+    name, symbol = single("name of company"), single("nse symbol")
+    if not name or _key(name) != _key(result.entity_name):
+        raise InsufficientEvidence("NSE results page issuer name does not match requested entity")
+    if not symbol or symbol != result.entity_id[3:]:
+        raise InsufficientEvidence("NSE results page symbol does not match requested entity")
+    currency = (single("description of presentation currency") or "").strip()
+    if not re.fullmatch(r"INR(?: \(in Actuals?\))?", currency):
+        raise InsufficientEvidence("NSE results page presentation currency is not explicitly INR")
+    page_basis = (single("nature of report standalone or consolidated") or "").lower()
+    if page_basis not in ("standalone", "consolidated"):
+        raise InsufficientEvidence("NSE results page does not state standalone or consolidated basis")
+    if basis and basis != page_basis:
+        raise InsufficientEvidence(f"NSE results page is {page_basis}, not the requested {basis} basis")
+
+    rows = [cells for section, cells in tables.rows if section == "Financial Results Ind-AS"]
+    if not rows:
+        raise InsufficientEvidence("NSE results page has no Ind-AS financial results table")
+    headings = [c[1] for c in rows if c[0] == "#heading" and c[1].lower().startswith("amount in")]
+    scales = set()
+    for heading in headings:
+        m = re.fullmatch(r"amount in \(([a-z]+)\)", heading.lower())
+        if not m or m.group(1) not in _NSE_PAGE_SCALES:
+            raise InsufficientEvidence(f"unrecognised amount unit {heading!r} on NSE results page")
+        scales.add(_NSE_PAGE_SCALES[m.group(1)])
+    rounding = (single("level of rounding used in financial results") or "").lower()
+    if rounding:
+        if rounding not in _NSE_PAGE_SCALES:
+            raise InsufficientEvidence(f"unrecognised rounding {rounding!r} on NSE results page")
+        scales.add(_NSE_PAGE_SCALES[rounding])
+    if "actual" in currency.lower():
+        scales.add("ones")
+    if len(scales) != 1:
+        raise InsufficientEvidence("NSE results page amount unit is missing or conflicting")
+    scale = scales.pop()
+
+    def labelled(label):
+        return [c for c in rows if c[0] != "#heading" and any(x.lower() == label for x in c[:2])]
+
+    def column_values(label):
+        found = labelled(label)
+        if len(found) != 1:
+            raise InsufficientEvidence(f"NSE results page has {len(found)} '{label}' rows")
+        cells = found[0]
+        return cells[cells.index(next(x for x in cells[:2] if x.lower() == label)) + 1:]
+
+    starts = [_nse_page_date(v) for v in column_values("date of start of reporting period")]
+    ends = [_nse_page_date(v) for v in column_values("date of end of reporting period")]
+    bases = [v.lower() for v in column_values("nature of report standalone or consolidated")]
+    if not starts or len(starts) != len(ends) or len(bases) != len(starts) or set(bases) != {page_basis}:
+        raise InsufficientEvidence("NSE results page reporting periods or basis columns are inconsistent")
+    columns = []
+    for index, (start, end) in enumerate(zip(starts, ends)):
+        days = (end - start).days + 1
+        if not (89 <= days <= 92 or 175 <= days <= 280 or days in (365, 366)):
+            raise InsufficientEvidence(f"unsupported reporting period {start}..{end} on NSE results page")
+        if (start, end) not in [c[1:] for c in columns]:
+            columns.append((index, start, end))
+
+    skipped = []
+    for label, (metric, concept, kind) in _NSE_PAGE_METRICS.items():
+        found = labelled(label)
+        if not found:
+            skipped.append(metric); continue
+        if len(found) > 1 and len({tuple(f) for f in found}) > 1:
+            raise InsufficientEvidence(f"conflicting '{label}' rows on NSE results page")
+        values = column_values(label) if len(found) == 1 else found[0][found[0].index(next(x for x in found[0][:2] if x.lower() == label)) + 1:]
+        if len(values) != len(starts):
+            skipped.append(metric); continue
+        for index, start, end in columns:
+            value, raw = _nse_page_number(values[index])
+            fact_scale = "ones" if kind == "per_share" else scale
+            _add(result, metric=metric, definition=f"Ind-AS {concept}", value=value, raw=raw, scale=fact_scale,
+                 currency="INR", start=start, end=end, basis=page_basis,
+                 locator=f"html:Financial Results Ind-AS;row={label};column={index + 1}",
+                 excerpt=f"{label}: {raw} ({'per share' if kind == 'per_share' else scale}); {start}..{end}; {page_basis}",
+                 available_at=available_at, fiscal="reported_period", kind=kind)
+    if skipped:
+        result.warnings.append("NSE results page left these metrics blank or incomplete, so they were not extracted: " + ", ".join(sorted(set(skipped))))
+    result.parser = "nse_results_page"
+
+
 def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
                  source_url: str | None = None, available_at: str | datetime | None = None,
                  accession: str | None = None, pages: list[int] | None = None,
@@ -916,6 +1094,8 @@ def parse_filing(body: bytes, *, market: str, entity_id: str, entity_name: str,
         _sec_json(out,body,accession)
     elif market == "IN" and (sniffed.startswith(b"<?xml") or sniffed.startswith(b"<xbrli:xbrl")):
         _india_xbrl(out,body,available,basis)
+    elif market == "IN" and sniffed[:200].lower().startswith((b"<!doctype html", b"<html")) and b"Integrated Filing" in body and b"General information about company" in body and b"Financial Results Ind-AS" in body:
+        _nse_results_page(out,body,available,basis)
     else:
         if market!="US": raise InsufficientEvidence("Indian filings require a supported statement PDF or Ind-AS XBRL")
         _inline(out,body,available)
