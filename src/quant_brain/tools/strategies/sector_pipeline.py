@@ -4,7 +4,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from quant_brain.core.data_loader import fetch_data
+from quant_brain.core.data_loader import VALID_PERIODS, fetch_data
 from quant_brain.core.sector_data import INDIAN_SECTORS, US_SECTORS
 from quant_brain.tools.intelligence.alpha_engine import calculate_alpha_metrics
 from quant_brain.tools.intelligence.engine import get_quant_analysis
@@ -37,30 +37,35 @@ def _usable_close(frame) -> pd.Series:
 
 
 
+# Shorthand accepted in addition to every period the data loader supports.
+# Every alias must map to a supported period.
 _TIMEFRAME_ALIASES = {
     "1m": "1mo",
-    "2m": "2mo",
     "3m": "3mo",
     "6m": "6mo",
-    "1y": "1y",
     "1yr": "1y",
     "12m": "1y",
-    "2y": "2y",
     "24m": "2y",
-    "3y": "3y",
-    "36m": "3y",
-    "5y": "5y",
     "60m": "5y",
-    "10y": "10y",
     "120m": "10y",
 }
 
 
 def _normalize_timeframe(timeframe: str | None, default: str = "1y") -> str:
+    """Map a timeframe to a supported period; reject anything else.
+
+    Unknown values used to fall back silently to the default, so inputs such as
+    "6mo" or "ytd" were analysed as one year without notice.
+    """
     raw = (timeframe or "").strip().lower()
     if not raw:
         return default
-    return _TIMEFRAME_ALIASES.get(raw, default)
+    if raw in VALID_PERIODS:
+        return raw
+    if raw in _TIMEFRAME_ALIASES:
+        return _TIMEFRAME_ALIASES[raw]
+    accepted = sorted(VALID_PERIODS | set(_TIMEFRAME_ALIASES))
+    raise ValueError(f"Unsupported timeframe '{timeframe}'. Use one of: {', '.join(accepted)}.")
 
 
 def _pick_universe(market: str) -> dict[str, dict[str, Any]]:
@@ -333,6 +338,9 @@ def _score_stock(stock_df) -> float:
 def find_sector_stock_pipeline(market: str = "india", top_n_sectors: int = 3, top_n_stocks: int = 3) -> dict[str, Any]:
     """Rank configured sector indices, then a bounded sample of their stocks."""
     universe = _pick_universe(market)
+    for name, value in (("top_n_sectors", top_n_sectors), ("top_n_stocks", top_n_stocks)):
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 10:
+            raise ValueError(f"{name} must be an integer between 1 and 10")
 
     sector_intel = analyze_sector_intelligence(market=market, timeframe="1y")
     sector_rankings = sector_intel.get("sector_analytics", [])

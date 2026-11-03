@@ -210,21 +210,27 @@ def run_generate_optimized_verdict(
             opt_results = run_markowitz_optimize(training_prices)
             weights = opt_results["optimized_weights"]
         elif opt_key == "black_litterman":
-            from pypfopt import EfficientFrontier
-            from quant_brain.tools.optimization.black_litterman import optimize as run_black_litterman_optimize
+            from pypfopt import BlackLittermanModel, black_litterman
+            from quant_brain.tools.optimization.mean_variance import max_sharpe_frontier
 
-            implied_views = None
-            if not mu.empty:
-                best_asset = str(mu.idxmax())
-                implied_views = {best_asset: float(mu.loc[best_asset])}
-
-            bl_res = run_black_litterman_optimize(training_prices, views=implied_views)
-            posterior_returns = pd.Series(bl_res["posterior_returns"])
-            posterior_cov = pd.DataFrame(bl_res["posterior_covariance"])
-            ef = EfficientFrontier(posterior_returns, posterior_cov)
-            ef.max_sharpe()
+            # Equal-weight equilibrium prior, with historical means as uncertain
+            # views. Using the historical mean as the prior plus a view on the
+            # best past performer double-counted the same history.
+            equal_caps = {asset: 1.0 for asset in S.index}
+            prior = black_litterman.market_implied_prior_returns(equal_caps, 1.0, S, risk_free_rate=0.0)
+            bl = BlackLittermanModel(S, pi=prior, absolute_views=mu.to_dict())
+            posterior_returns = bl.bl_returns()
+            posterior_cov = bl.bl_cov()
+            ef, note = max_sharpe_frontier(posterior_returns, posterior_cov)
             weights = ef.clean_weights()
-            opt_results = {"optimized_weights": weights, **bl_res}
+            opt_results = {
+                "optimized_weights": weights,
+                "prior": "equal_weight_equilibrium",
+                "views": "historical_mean_returns",
+                "prior_returns": prior.to_dict(),
+                "posterior_returns": posterior_returns.to_dict(),
+                "optimization_note": note,
+            }
         elif opt_key in {"cvar", "semivariance"}:
             from quant_brain.tools.optimization.efficient_frontier import run_advanced_frontier
 
@@ -320,6 +326,7 @@ def run_generate_optimized_verdict(
             "strategic_verdict": strategic_verdict,
             "reasoning": reasoning,
             "optimization_method": opt_key.upper(),
+            "optimization_note": opt_results.get("optimization_note") if isinstance(opt_results, dict) else None,
             "supported_optimization_types": [
                 "mvo",
                 "hrp",

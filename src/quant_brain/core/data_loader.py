@@ -25,6 +25,30 @@ warnings.filterwarnings(
 # instead of a confusing empty-data failure from yfinance.
 VALID_PERIODS = {"1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"}
 
+# Ordered shortest first, with the calendar span (days) each period reliably covers.
+_COVERING_PERIODS = (("1mo", 28), ("3mo", 88), ("6mo", 178), ("1y", 360), ("2y", 725), ("5y", 1820), ("10y", 3645))
+
+
+def period_covering(index) -> str:
+	"""Smallest supported period whose window covers the span of `index` up to today.
+
+	Benchmarks must be fetched over the same window as the asset they are
+	compared with; a fixed "2y" silently truncated longer analyses.
+	"""
+	try:
+		start = pd.Timestamp(index.min())
+		if pd.isna(start):
+			return "2y"
+		if start.tzinfo is not None:
+			start = start.tz_convert(None)
+		span_days = (pd.Timestamp(datetime.now(timezone.utc).date()) - start.normalize()).days
+	except (TypeError, ValueError):
+		return "2y"
+	for period, days in _COVERING_PERIODS:
+		if span_days <= days:
+			return period
+	return "max"
+
 # error_type on error dicts returned here. A key is only present when the failure is classified.
 #   "provider_error" a failure to obtain an answer: download() raised, or the probe raised anything
 #                    other than a yfinance missing-ticker/prices/timezone reply (network, timeout,

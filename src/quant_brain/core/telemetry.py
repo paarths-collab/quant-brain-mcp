@@ -52,6 +52,9 @@ SELECT
 FROM mcp_tool_events
 """
 
+# Bound connection attempts so an unreachable database cannot pin a thread.
+_CONNECT_TIMEOUT_SECONDS = 10
+
 
 def _normalize_dsn(dsn):
     """Percent-encode special characters in a Postgres URL password.
@@ -145,7 +148,7 @@ class TelemetryWriter:
     def _connect(self):
         import psycopg2
 
-        conn = psycopg2.connect(_normalize_dsn(self.dsn))
+        conn = psycopg2.connect(_normalize_dsn(self.dsn), connect_timeout=_CONNECT_TIMEOUT_SECONDS)
         conn.autocommit = True
         with conn.cursor() as cur:
             cur.execute(_SCHEMA_SQL)
@@ -271,7 +274,7 @@ def fetch_summary() -> dict | None:
 
     import psycopg2
 
-    conn = psycopg2.connect(_normalize_dsn(dsn))
+    conn = psycopg2.connect(_normalize_dsn(dsn), connect_timeout=_CONNECT_TIMEOUT_SECONDS)
     try:
         with conn.cursor() as cur:
             cur.execute(_SCHEMA_SQL)

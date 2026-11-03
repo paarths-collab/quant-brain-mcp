@@ -10,7 +10,7 @@ import plotly.graph_objects as go
 import vectorbt as vbt
 from quant_brain.core.optional_yahoo import yf
 
-from quant_brain.core.data_loader import fetch_data
+from quant_brain.core.data_loader import VALID_PERIODS, fetch_data, resolve_ticker
 from quant_brain.core.sector_data import INDIAN_SECTORS, US_SECTORS
 from quant_brain.mcp.legacy import run_generate_optimized_verdict
 from quant_brain.tools.intelligence.alpha_engine import calculate_alpha_metrics
@@ -97,7 +97,9 @@ def _prepare_price_frame(tickers: list[str], period: str = "2y") -> tuple[pd.Dat
     warnings: list[str] = []
 
     for ticker in tickers:
-        df, err = fetch_data(ticker, period=period)
+        # Key by the resolved symbol: optimizer weights use it, and a raw key
+        # ("aapl") made every weight reindex to 0 and the equity curve flat.
+        df, err, resolved = resolve_ticker(ticker, period=period)
         if err or df is None or df.empty:
             warnings.append(f"Failed to fetch data for {ticker}: {err}")
             continue
@@ -108,8 +110,10 @@ def _prepare_price_frame(tickers: list[str], period: str = "2y") -> tuple[pd.Dat
             warnings.append(f"Ticker {ticker} missing Close column")
             continue
 
-        ohlc_map[ticker] = clean_df
-        close_map[ticker] = clean_df["Close"].astype(float)
+        key = resolved or ticker
+        clean_df.attrs["requested_ticker"] = ticker
+        ohlc_map[key] = clean_df
+        close_map[key] = clean_df["Close"].astype(float)
 
     if not close_map:
         return pd.DataFrame(), {}, warnings
@@ -263,9 +267,21 @@ def _build_fundamental_series(ticker: str) -> dict[str, Any]:
                     interest_cov.append(abs(float(ebit) / float(interest)))
     data["interest_coverage"] = interest_cov if interest_cov else [None for _ in years]
 
-    roe_value = info.get("returnOnEquity")
-    if years:
-        data["roe"] = [None if roe_value is None else float(roe_value) * 100 for _ in years]
+    # ROE per fiscal year from that year's net income and equity. Repeating
+    # today's returnOnEquity across every year drew a fake flat history.
+    roe: list[float | None] = []
+    if years and not income.empty and not balance.empty:
+        income_cols = list(income.columns[: len(years)])[::-1]
+        equity_row = next((r for r in ("Stockholders Equity", "Common Stock Equity", "Total Equity Gross Minority Interest") if r in balance.index), None)
+        ni_row = next((r for r in ("Net Income", "Net Income Common Stockholders") if r in income.index), None)
+        for c in income_cols:
+            ni = income.loc[ni_row, c] if ni_row else None
+            eq = balance.loc[equity_row, c] if equity_row and c in balance.columns else None
+            if ni is None or eq is None or pd.isna(ni) or pd.isna(eq) or float(eq) == 0:
+                roe.append(None)
+            else:
+                roe.append(float(ni) / float(eq) * 100)
+    data["roe"] = roe if roe else [None for _ in years]
 
     data["multiples"] = {
         "PE": info.get("trailingPE"),
@@ -324,7 +340,9 @@ def build_chart_pack(
         "semivariance",
     ]
 
-    selected_timeframe = (timeframe or "2y").strip()
+    selected_timeframe = (timeframe or "2y").strip().lower()
+    if selected_timeframe not in VALID_PERIODS:
+        return {"error": f"Invalid timeframe '{timeframe}'. Use one of: {', '.join(sorted(VALID_PERIODS))}."}
 
     price_df, ohlc_map, prep_warnings = _prepare_price_frame(tickers, period=selected_timeframe)
     warnings.extend(prep_warnings)
@@ -339,7 +357,7 @@ def build_chart_pack(
 
     for method in methods:
         try:
-            result = run_generate_optimized_verdict(tickers=tickers, amount=amount, optimize_type=method)
+            result = run_generate_optimized_verdict(tickers=tickers, amount=amount, optimize_type=method, period=selected_timeframe)
             if "error" in result:
                 warnings.append(f"Optimization {method} failed: {result['error']}")
                 continue
@@ -399,8 +417,7 @@ def build_chart_pack(
             x="volatility_pct",
             y="total_return_pct",
             color="method",
-            size="sharpe",
-            hover_data=["max_drawdown_pct", "var_95_pct"],
+            hover_data=["sharpe", "max_drawdown_pct", "var_95_pct"],
             title="Risk-Return Scatter by Optimization Method",
         )
         charts["risk_return_scatter"] = _to_plotly_json(fig_scatter)
@@ -491,7 +508,10 @@ def build_chart_pack(
         )
         charts["asset_correlation_heatmap"] = _to_plotly_json(fig_corr)
 
-    stock_ticker = tickers[0]
+    stock_ticker = next(
+        (key for key, frame in ohlc_map.items() if frame.attrs.get("requested_ticker") == tickers[0]),
+        tickers[0],
+    )
     stock_df = ohlc_map.get(stock_ticker)
     if stock_df is not None and not stock_df.empty:
         strategy_metrics = _safe_strategy_metrics(stock_df)
@@ -563,17 +583,19 @@ def build_chart_pack(
                 alpha = calculate_alpha_metrics(stock_df, benchmark_ticker=benchmark)
 
                 if isinstance(alpha, dict) and "error" not in alpha:
+                    # Alpha = stock return - beta * benchmark return, so the beta
+                    # contribution plus alpha sums to the stock's annualized return.
                     bench_ann = float(combo["bench"].mean() * 252)
                     beta_val = float(alpha.get("beta", 0.0))
                     alpha_val = float(alpha.get("alpha_annualized", 0.0))
-                    contrib = [bench_ann, beta_val * bench_ann, alpha_val]
+                    beta_part = beta_val * bench_ann
                     fig_wf = go.Figure(
                         go.Waterfall(
                             name="Alpha Decomposition",
                             orientation="v",
                             measure=["relative", "relative", "total"],
-                            x=["Benchmark Return", "Beta Contribution", "Alpha"],
-                            y=contrib,
+                            x=["Beta Contribution", "Alpha", "Stock Return"],
+                            y=[beta_part, alpha_val, beta_part + alpha_val],
                         )
                     )
                     fig_wf.update_layout(title="Alpha Decomposition Waterfall")
@@ -647,17 +669,18 @@ def build_chart_pack(
             fig_sector = px.bar(
                 sector_rankings,
                 x="sector",
-                y="performance_3m_pct",
+                y="return_pct",
                 title=f"Sector Relative Strength ({market.upper()})",
             )
             charts["sector_relative_strength"] = _to_plotly_json(fig_sector)
 
         stocks = pipeline.get("selected_stocks", [])
-        top_sector = float(sector_rankings["performance_3m_pct"].iloc[0]) if not sector_rankings.empty else 0.0
+        top_sector = float(sector_rankings["return_pct"].iloc[0]) if not sector_rankings.empty else 0.0
         top_stock = float(stocks[0]["score"]) if stocks else 0.0
-        conf = float(pipeline.get("confidence", 0.0)) * 100
 
-        fig_funnel = go.Figure(go.Funnel(y=["Top Sector Score", "Top Stock Score", "Pipeline Confidence"], x=[top_sector, top_stock, conf]))
+        # The pipeline reports no calibrated confidence (None); plotting it as a
+        # number crashed every sector chart.
+        fig_funnel = go.Figure(go.Funnel(y=["Top Sector Return %", "Top Stock Score"], x=[top_sector, top_stock]))
         fig_funnel.update_layout(title="Sector-to-Stock Funnel")
         charts["sector_stock_funnel"] = _to_plotly_json(fig_funnel)
 
@@ -665,28 +688,9 @@ def build_chart_pack(
         fail_count = sum(1 for row in pipeline.get("data_trace", []) if row.get("status") != "ok")
 
         fig_conf = go.Figure()
-        fig_conf.add_trace(
-            go.Indicator(
-                mode="gauge+number",
-                value=conf,
-                title={"text": "Pipeline Confidence"},
-                gauge={"axis": {"range": [0, 100]}},
-                domain={"x": [0, 0.55], "y": [0, 1]},
-            )
-        )
-        fig_conf.add_trace(
-            go.Bar(
-                x=["Data Trace OK", "Data Trace Failed"],
-                y=[ok_count, fail_count],
-                xaxis="x2",
-                yaxis="y2",
-                name="Data Trace",
-            )
-        )
+        fig_conf.add_trace(go.Bar(x=["Data Trace OK", "Data Trace Not OK"], y=[ok_count, fail_count], name="Data Trace"))
         fig_conf.update_layout(
-            title="Confidence and Data Trace",
-            xaxis2={"domain": [0.62, 1.0], "anchor": "y2"},
-            yaxis2={"domain": [0.0, 1.0], "anchor": "x2"},
+            title="Data Coverage (no calibrated confidence is available)",
             showlegend=False,
         )
         charts["confidence_data_trace_panel"] = _to_plotly_json(fig_conf)

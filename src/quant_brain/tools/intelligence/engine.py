@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 import pandas_ta as ta
 
-from quant_brain.core.data_loader import fetch_data
+from quant_brain.core.data_loader import fetch_data, period_covering
 
 
 def _last_valid(series_or_df: pd.Series | pd.DataFrame | None) -> float | None:
@@ -101,7 +101,7 @@ def get_quant_analysis(df: pd.DataFrame, benchmark_ticker: str = "^NSEI") -> dic
     if returns.empty:
         raise ValueError("Insufficient return history for quant analysis")
 
-    benchmark_df, bench_err = fetch_data(benchmark_ticker, period="2y")
+    benchmark_df, bench_err = fetch_data(benchmark_ticker, period=period_covering(df.index))
     if bench_err or benchmark_df is None or benchmark_df.empty:
         raise ValueError(f"Benchmark data unavailable for {benchmark_ticker}: {bench_err}")
 
@@ -116,11 +116,13 @@ def get_quant_analysis(df: pd.DataFrame, benchmark_ticker: str = "^NSEI") -> dic
     asset_returns = combined["asset"]
     bench_returns = combined["benchmark"]
 
-    covariance = np.cov(asset_returns, bench_returns)[0][1]
-    variance = float(np.var(bench_returns))
+    # One covariance matrix (same degrees of freedom) for both terms, matching
+    # the alpha engine; mixing np.cov and np.var biased beta by n/(n-1).
+    matrix = np.cov(asset_returns, bench_returns)
+    variance = float(matrix[1, 1])
     if not variance > 0:
         raise ValueError("Benchmark has zero variance; beta undefined")
-    beta = float(covariance / variance)
+    beta = float(matrix[0, 1] / variance)
 
     # ADX proxy supports regime detection when Hurst is noisy.
     adx_df = ta.adx(df["High"], df["Low"], df["Close"], length=14)
