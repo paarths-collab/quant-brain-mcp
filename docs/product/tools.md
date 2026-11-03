@@ -245,11 +245,13 @@ Fit portfolio weights on a chronological training split, evaluate the frozen wei
 | `optimize_type` | enum | `mvo` (default) · `hrp` · `max_sharpe` · `min_volatility` · `black_litterman` · `cvar` · `semivariance` |
 | `period` | period | default 2y |
 
-The default `mvo` mode maximizes Sharpe using estimates from the training data. It
-can return an optimization error when no asset's estimated expected return exceeds
-the optimizer's risk-free rate. `min_volatility` is a different objective, not an
-automatic fallback; it can also fail independently. Choose a method for the research
-question and inspect the returned error or limitations.
+The default `mvo` mode maximizes Sharpe using estimates from the training data.
+When no asset's estimated expected return exceeds the optimizer's risk-free rate,
+max-Sharpe is undefined; `mvo`, `max_sharpe` and `black_litterman` then return
+minimum-volatility weights and say so in `optimization_note` (otherwise `null`).
+`black_litterman` uses an equal-weight equilibrium prior with historical mean
+returns as uncertain views. Choose a method for the research question and inspect
+the returned note, error or limitations.
 
 Returns `historical_weights`, `weight_basis`, split dates and methodology under
 `validation`, `backtest_metrics` (return, Sharpe and drawdown), and
@@ -314,7 +316,7 @@ All take `ticker` (**required**) and `period` (default 2y). Fees of 0.1% per tra
 | Param | Type | Notes |
 |---|---|---|
 | `market` | `"india"` \| `"us"` | default india |
-| `timeframe` | `string` | default 1y |
+| `timeframe` | `string` | default 1y; any supported period (`1d`…`10y`, `ytd`, `max`) or the aliases `1m`, `3m`, `6m`, `1yr`, `12m`, `24m`, `60m`, `120m`. Anything else is an error, not a silent default. |
 
 Ranks sectors (8 Indian / 6 US) by a z-scored composite of risk-adjusted return, momentum, and drawdown. Includes a correlation matrix, per-sector `last_observed_date` / `is_stale` flags, and a `data_freshness_note` when index feeds lag.
 
@@ -323,8 +325,8 @@ Ranks sectors (8 Indian / 6 US) by a z-scored composite of risk-adjusted return,
 | Param | Type | Notes |
 |---|---|---|
 | `market` | `"india"` \| `"us"` | default india |
-| `top_n_sectors` | `int` | default 3 |
-| `top_n_stocks` | `int` | default 3 |
+| `top_n_sectors` | `int` | default 3; 1–10 |
+| `top_n_stocks` | `int` | default 3; 1–10 |
 
 Returns historical sector rankings and stock-screen scores from alpha, beta, Sharpe and regime inputs, a descriptive `strategy` rule, and a `data_trace` of every fetch. The `verdict` is `MATCHING_HISTORICAL_SCREEN` or `NO_MATCHING_HISTORY`. These fields report matches within the sampled history, not an entry instruction or a recommendation for future returns.
 
@@ -340,7 +342,7 @@ Business summary, sector/industry, valuation ratios, market cap (₹ Cr for Indi
 
 ## Charts
 
-All three take `tickers` (`string[]`, **required**), `amount` (default `10000`), `market` (default `"us"`), `company_ticker` (default empty), and `timeframe` (default `"2y"`). Set `market: "india"` for Indian-market charts.
+All three take `tickers` (`string[]`, **required**), `amount` (default `10000`), `market` (default `"us"`), `company_ticker` (default empty), and `timeframe` (default `"2y"`, any supported period; it also sets the optimizer history window). Set `market: "india"` for Indian-market charts.
 
 | Tool | Output |
 |---|---|

@@ -179,7 +179,7 @@ def test_chart_pack_handles_mixed_none_and_float_var():
             "historical_weights": {"AAA": 0.5, "BBB": 0.5},
         }
 
-    def fake_verdict(tickers, amount, optimize_type):
+    def fake_verdict(tickers, amount, optimize_type, **_):
         return verdict(None if optimize_type == "mvo" else "-2.10%")
 
     with patch.object(dash, "_prepare_price_frame", return_value=(price_df, {}, [])), patch.object(
