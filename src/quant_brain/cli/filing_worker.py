@@ -12,6 +12,7 @@ import threading
 
 from quant_brain.core.filing_monitor import FilingMonitor
 from quant_brain.core.fact_store import FactStore
+from quant_brain.core.nse_results_index import NSEResultsIndex
 from quant_brain.core.thesis_service import _text
 
 
@@ -85,6 +86,12 @@ def main():
         _health_write(args.db, args.owner, 'starting')
         while not stop.is_set():
             _health_write(args.db, args.owner, 'starting', attempt=True)
+            if os.getenv('QUANT_EXCHANGE_FETCH_ENABLED') == '1':
+                try:
+                    # Builds a free index of every issuer's results links; failure never blocks watches.
+                    NSEResultsIndex(args.db).record(args.owner)
+                except Exception:
+                    print('NSE results feed recording failed; watches continue.', file=sys.stderr, flush=True)
             try:
                 result = service.poll_filing_watches(args.owner, None)
                 healthy = all(r['status'] == 'checked' for r in result['results'])

@@ -316,39 +316,119 @@ class FilingMonitor:
         return {"imports": imports, "failures": failures, "updated_fact_ids": [fid for item in imports if not item["duplicate"] for fid in item["fact_ids"]],
                 "thesis_updates": updates, "warnings": ["Extraction remains unverified; inspect source locations and coverage."]}
 
-    def load_results_history(self, owner, entity_id, entity_name, as_of=None, max_documents=8, _search=None):
-        """Find past NSE results pages by search and import each one that matches this issuer."""
-        from quant_brain.core.results_discovery import find_results_pages
+    def load_results_history(self, owner, entity_id, entity_name, as_of=None, max_documents=8, providers=None,
+                             compare=False, _search=None, _fetch_feed=None):
+        """Load past NSE results: recorded feed index first, then configured search, else ask the client."""
+        from quant_brain.core import results_discovery as rd
+        from quant_brain.core.nse_results_index import NSEResultsIndex
         owner = _text(owner, "owner")
-        if not isinstance(entity_id, str) or not re.fullmatch(r"IN:[A-Z0-9._&-]{1,80}", entity_id):
-            raise ValueError("entity_id must be an Indian issuer identifier (IN:<NSE symbol>)")
+        self._history_identity(entity_id, entity_name)
         if type(max_documents) is not int or not 1 <= max_documents <= 12:
             raise ValueError("max_documents must be 1-12")
+        if type(compare) is not bool:
+            raise ValueError("compare must be boolean")
         cutoff = as_of or datetime.now(timezone.utc).isoformat()
         _time(cutoff)
-        found = find_results_pages(entity_name, entity_id[3:], limit=max_documents, search=_search)
+        sources, candidates = {}, {}
+        index = NSEResultsIndex(self.store.path)
+        try:
+            sources["nse_feed_index"] = {"recorded": index.record(owner, _fetch=_fetch_feed)}
+        except (ValueError, FactContractError, OSError) as exc:
+            sources["nse_feed_index"] = {"recorded": None, "error": str(exc)[:200]}
+        indexed = index.lookup(owner, entity_name)
+        sources["nse_feed_index"]["matches"] = len(indexed)
+        for row in indexed:
+            candidates.setdefault(row["url"], {"url": row["url"], "filed_at": row["published_at"], "found_by": ["nse_feed_index"]})
+        names = providers if (providers is not None or _search is not None) else rd.configured_providers()
+        if names or _search is not None:
+            found = rd.find_results_pages(entity_name, entity_id[3:], limit=max_documents, providers=names or None,
+                                          compare=compare, search=_search)
+            sources["search"] = {k: found[k] for k in ("queries", "providers", "coverage")}
+            for item in found["candidates"]:
+                existing = candidates.setdefault(item["url"], {**item, "found_by": []})
+                existing["found_by"] = sorted(set(existing["found_by"]) | set(item["found_by"]))
+        else:
+            sources["search"] = {"providers": [], "note": "No search provider configured; see client_search."}
+        ordered = sorted(candidates.values(), key=lambda c: c["filed_at"], reverse=True)[:max_documents]
+        result = self._import_history(owner, entity_id, entity_name, [{"url": c["url"], "filed_at": c["filed_at"]} for c in ordered], cutoff)
+        for item in result["imported"] + result["skipped"]:
+            item["found_by"] = next((c["found_by"] for c in ordered if c["url"] == item["url"]), [])
+        result["sources"] = sources
+        if len(result["quarters_on_file"]) < 4:
+            result["client_search"] = self._client_search(entity_id, entity_name)
+        return result
+
+    def import_results_pages(self, owner, entity_id, entity_name, pages, as_of=None):
+        """Import NSE results documents whose links a client found (optionally with their bytes)."""
+        from quant_brain.core.results_discovery import filed_at
+        owner = _text(owner, "owner")
+        self._history_identity(entity_id, entity_name)
+        if not isinstance(pages, list) or not 1 <= len(pages) <= 12:
+            raise ValueError("supply 1-12 pages")
+        cutoff = as_of or datetime.now(timezone.utc).isoformat()
+        _time(cutoff)
+        items, rejected = [], []
+        for page in pages:
+            if not isinstance(page, dict) or set(page) - {"url", "content_base64"} or not isinstance(page.get("url"), str):
+                raise ValueError("each page needs a url and optional content_base64")
+            stamp = filed_at(page["url"])
+            if stamp is None:
+                rejected.append({"url": page["url"][:300], "reason": "not an official NSE Integrated Filing (Ind AS) results page or XBRL file"})
+                continue
+            items.append({"url": page["url"].strip(), "filed_at": stamp.isoformat(), "content_base64": page.get("content_base64")})
+        result = self._import_history(owner, entity_id, entity_name, items, cutoff)
+        result["skipped"] = rejected + result["skipped"]
+        return result
+
+    @staticmethod
+    def _history_identity(entity_id, entity_name):
+        if not isinstance(entity_id, str) or not re.fullmatch(r"IN:[A-Z0-9._&-]{1,80}", entity_id):
+            raise ValueError("entity_id must be an Indian issuer identifier (IN:<NSE symbol>)")
+        if not isinstance(entity_name, str) or not 3 <= len(entity_name.strip()) <= 200:
+            raise ValueError("entity_name must contain 3 to 200 characters")
+
+    def _import_history(self, owner, entity_id, entity_name, items, cutoff):
         imported, skipped = [], []
-        for candidate in found["candidates"]:
-            document = {"market": "IN", "entity_id": entity_id, "entity_name": entity_name,
-                        "url": candidate["url"], "available_at": candidate["filed_at"]}
+        for item in items:
+            document = {"market": "IN", "entity_id": entity_id, "entity_name": entity_name, "available_at": item["filed_at"]}
+            if item.get("content_base64"):
+                document.update(content_base64=item["content_base64"], source_url=item["url"])
+            else:
+                document["url"] = item["url"]
             try:
                 result = self._import(owner, document, cutoff)
             except (ValueError, FactContractError) as exc:
-                skipped.append({"url": candidate["url"], "reason": str(exc)[:300]})
+                skipped.append({"url": item["url"], "reason": str(exc)[:300]})
                 continue
             facts = [f for f in (self.store.get_fact(owner, fid) for fid in result["fact_ids"]) if f]
-            imported.append({"url": candidate["url"], "filed_at": candidate["filed_at"],
-                             "duplicate": bool(result.get("duplicate")),
-                             "periods": sorted({f"{f.period_start}..{f.period_end}" for f in facts}),
+            imported.append({"url": item["url"], "filed_at": item["filed_at"], "duplicate": bool(result.get("duplicate")),
+                             "supplied_by_client": bool(item.get("content_base64")),
+                             "periods": sorted({f"{f.period_start}..{f.period_end} ({f.basis})" for f in facts}),
                              "fact_ids": result["fact_ids"]})
-        quarters = sorted({p for item in imported for p in item["periods"]
-                           if 89 <= (datetime.fromisoformat(p.split("..")[1]) - datetime.fromisoformat(p.split("..")[0])).days + 1 <= 92})
+        quarters = sorted({p for i in imported for p in i["periods"] if p.endswith("(consolidated)") and
+                           89 <= (datetime.fromisoformat(p[12:22]) - datetime.fromisoformat(p[:10])).days + 1 <= 92})
         updates = self._update_theses(owner, entity_id, cutoff) if any(not i["duplicate"] for i in imported) else []
-        return {"entity_id": entity_id, "imported": imported, "skipped": skipped,
-                "quarters_on_file": quarters, "search": {k: found[k] for k in ("queries", "search_failures", "coverage")},
+        return {"entity_id": entity_id, "imported": imported, "skipped": skipped, "quarters_on_file": quarters,
                 "thesis_updates": updates,
-                "warnings": ["Search finds pages that public search engines happen to index; missing quarters are not proof that no filing exists.",
+                "warnings": ["Missing quarters are not proof that no filing exists; search and feed coverage are bounded.",
                              "Extraction remains unverified; inspect source locations and coverage."]}
+
+    @staticmethod
+    def _client_search(entity_id, entity_name):
+        from quant_brain.core.results_discovery import queries_for
+        return {
+            "instructions": ("Fewer than four consolidated quarters are on file. If you can search the web, look for this "
+                             "company's NSE results pages with the queries below, then call nse_import_results_pages with the "
+                             "official links. Only links matching accept_url_patterns are accepted; the server downloads and "
+                             "verifies each one. If the server cannot download them, include each document's bytes as "
+                             "content_base64."),
+            "queries": queries_for(entity_name, entity_id[3:]),
+            "accept_url_patterns": [
+                "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_<id>_<ddmmyyyyHHMMSS>_iXBRL_WEB.html",
+                "https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_<id>_<ddmmyyyyHHMMSS>_WEB.xml",
+            ],
+            "next_tool": {"tool": "nse_import_results_pages", "entity_id": entity_id},
+        }
 
     def configure_filing_sources(self, owner, entity_id, documents):
         return self.sources.configure(owner, entity_id, documents)

@@ -110,52 +110,133 @@ def test_requested_basis_must_match_page_basis():
 
 # ----------------------------- discovery -----------------------------
 
+import json as _json
 
-def test_discovery_keeps_exact_results_pages_newest_first():
-    hits = [
-        "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_9_29102025195510_iXBRL_WEB.html",
-        "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_7_28072026181959_iXBRL_WEB.html",
-        "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_GOVERNANCE_5_27042026180420_iXBRL_WEB.html",
-        "https://nsearchives.nseindia.com/corporate/SYNTH_28072026171704_Results.pdf",
-        "http://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_8_28072026181959_iXBRL_WEB.html",
-        "https://evil.example/corporate/ixbrl/INTEGRATED_FILING_INDAS_6_28072026181959_iXBRL_WEB.html",
-    ]
-    found = find_results_pages("Synthetic Industries Limited", "SYNTH", search=lambda q: hits)
-    urls = [c["url"] for c in found["candidates"]]
-    assert urls == [hits[1], hits[0]]
-    # File-name timestamps are India time.
+import httpx
+
+from quant_brain.core import results_discovery as rd
+
+DOC_A = "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_7_28072026181959_iXBRL_WEB.html"
+DOC_B = "https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_9_29102025195510_WEB.xml"
+NOISE = ["https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_GOVERNANCE_5_27042026180420_iXBRL_WEB.html",
+         "https://nsearchives.nseindia.com/corporate/SYNTH_28072026171704_Results.pdf",
+         "http://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_8_28072026181959_iXBRL_WEB.html",
+         "https://evil.example/corporate/ixbrl/INTEGRATED_FILING_INDAS_6_28072026181959_iXBRL_WEB.html"]
+ALL_KEYS = {"EXA_API_KEY": "exa-secret", "BRAVE_SEARCH_API_KEY": "brave-secret", "TAVILY_API_KEY": "tvly-secret",
+            "SERPER_API_KEY": "serper-secret", "OPENAI_API_KEY": "sk-secret", "OPENROUTER_API_KEY": "or-secret",
+            "QUANT_SEARXNG_URL": "http://127.0.0.1:8888"}
+
+
+def provider_responses(request: httpx.Request) -> httpx.Response:
+    """Documented response shapes for every provider, keyed by endpoint."""
+    host, urls = request.url.host, [DOC_B, *NOISE]
+    if host == "api.exa.ai":
+        assert request.headers["x-api-key"] == "exa-secret"
+        assert _json.loads(request.content)["includeDomains"] == ["nsearchives.nseindia.com"]
+        return httpx.Response(200, json={"results": [{"url": u} for u in urls]})
+    if host == "api.search.brave.com":
+        assert request.headers["x-subscription-token"] == "brave-secret"
+        return httpx.Response(200, json={"web": {"results": [{"url": u} for u in urls]}})
+    if host == "api.tavily.com":
+        assert request.headers["authorization"] == "Bearer tvly-secret"
+        return httpx.Response(200, json={"results": [{"url": u} for u in urls]})
+    if host == "google.serper.dev":
+        assert request.headers["x-api-key"] == "serper-secret"
+        return httpx.Response(200, json={"organic": [{"link": u} for u in urls]})
+    if host == "api.openai.com":
+        body = _json.loads(request.content)
+        assert body["tools"][0] == {"type": "web_search", "filters": {"allowed_domains": ["nsearchives.nseindia.com"]}}
+        return httpx.Response(200, json={"output": [
+            {"type": "web_search_call", "action": {"sources": [{"url": DOC_B}, {"url": NOISE[0]}]}},
+            {"type": "message", "content": [{"type": "output_text", "text": f"Found:\n{DOC_A}",
+                                             "annotations": [{"type": "url_citation", "url": DOC_A}]}]}]})
+    if host == "openrouter.ai":
+        assert _json.loads(request.content)["plugins"][0]["include_domains"] == ["nsearchives.nseindia.com"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": f"See {DOC_A}", "annotations": [
+            {"type": "url_citation", "url_citation": {"url": DOC_B}}]}}]})
+    if host == "127.0.0.1":
+        return httpx.Response(200, json={"results": [{"url": u} for u in [DOC_A, *NOISE]]})
+    return httpx.Response(404)
+
+
+@pytest.fixture
+def every_provider(monkeypatch):
+    for name, value in ALL_KEYS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.delenv("QUANT_SEARCH_PROVIDERS", raising=False)
+    monkeypatch.setattr(rd, "SEARXNG_PAUSE_SECONDS", 0)
+
+
+@pytest.mark.parametrize("provider", rd.PROVIDERS)
+def test_each_provider_harness_keeps_only_official_results_documents(every_provider, provider):
+    found = rd.find_results_pages("Synthetic Industries Limited", "SYNTH", providers=[provider],
+                                  _transport=httpx.MockTransport(provider_responses))
+    urls = {c["url"] for c in found["candidates"]}
+    assert urls and urls <= {DOC_A, DOC_B}
+    stats = found["providers"][0]
+    assert stats["provider"] == provider and not stats["errors"]
+    assert stats["queries"] == (1 if provider in rd.AGENTIC else 3)
+
+
+def test_compare_runs_every_selected_provider_and_reports_who_found_what(every_provider):
+    found = rd.find_results_pages("Synthetic Industries Limited", "SYNTH", providers=["exa", "searxng"], compare=True,
+                                  _transport=httpx.MockTransport(provider_responses))
+    by_url = {c["url"]: c["found_by"] for c in found["candidates"]}
+    assert by_url == {DOC_B: ["exa"], DOC_A: ["searxng"]}
+    assert [p["provider"] for p in found["providers"]] == ["exa", "searxng"]
+    # Newest first, from the India-time stamp in the archive name.
+    assert found["candidates"][0]["url"] == DOC_A
     assert found["candidates"][0]["filed_at"] == datetime(2026, 7, 28, 12, 49, 59, tzinfo=timezone.utc).isoformat()
-    assert found["coverage"] == "search_engine_index_only"
 
 
-def test_discovery_tolerates_some_failed_queries_but_not_all():
-    calls = []
+def test_provider_errors_are_reported_without_secrets(every_provider):
+    def failing(request):
+        return httpx.Response(401, json={"error": "bad key"})
+    found = rd.find_results_pages("Synthetic Industries Limited", "SYNTH", providers=["openai"],
+                                  _transport=httpx.MockTransport(failing))
+    errors = found["providers"][0]["errors"]
+    assert errors == ["openai search returned HTTP 401"]
+    assert "sk-secret" not in _json.dumps(found)
 
-    def flaky(query):
-        calls.append(query)
-        if len(calls) == 1:
-            raise TimeoutError("slow engine")
-        return []
 
-    assert find_results_pages("Synthetic Industries Limited", "SYNTH", search=flaky)["search_failures"]
-    with pytest.raises(ProviderUnavailable, match="every results-history search failed"):
-        find_results_pages("Synthetic Industries Limited", "SYNTH", search=lambda q: (_ for _ in ()).throw(OSError("down")))
+def test_provider_selection_follows_environment(monkeypatch):
+    for name in ALL_KEYS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.delenv("QUANT_SEARCH_PROVIDERS", raising=False)
+    assert rd.configured_providers() == []
+    monkeypatch.setenv("TAVILY_API_KEY", "x")
+    monkeypatch.setenv("QUANT_SEARXNG_URL", "http://127.0.0.1:8888")
+    assert rd.configured_providers() == ["tavily", "searxng"]
+    monkeypatch.setenv("QUANT_SEARCH_PROVIDERS", "searxng,tavily")
+    assert rd.configured_providers() == ["searxng", "tavily"]
+    with pytest.raises(ValueError, match="EXA_API_KEY"):
+        rd.configured_providers(["exa"])
+    monkeypatch.setenv("QUANT_SEARCH_PROVIDERS", "google")
+    with pytest.raises(ValueError, match="QUANT_SEARCH_PROVIDERS"):
+        rd.configured_providers()
 
 
 @pytest.mark.parametrize("url", ["https://search.example", "http://10.0.0.5:8888", "http://user:pw@127.0.0.1:8888"])
-def test_search_endpoint_must_be_loopback(monkeypatch, url):
+def test_searxng_endpoint_must_be_loopback(monkeypatch, url):
     monkeypatch.setenv("QUANT_SEARXNG_URL", url)
-    with pytest.raises(ValueError, match="loopback"):
-        find_results_pages("Synthetic Industries Limited", "SYNTH")
+    monkeypatch.setattr(rd, "SEARXNG_PAUSE_SECONDS", 0)
+    found = rd.find_results_pages("Synthetic Industries Limited", "SYNTH", providers=["searxng"],
+                                  _transport=httpx.MockTransport(provider_responses))
+    assert found["candidates"] == []
+    assert all("loopback" in e for e in found["providers"][0]["errors"])
 
 
-def test_missing_search_configuration_is_explicit(monkeypatch):
-    monkeypatch.delenv("QUANT_SEARXNG_URL", raising=False)
-    with pytest.raises(ProviderUnavailable, match="QUANT_SEARXNG_URL"):
-        find_results_pages("Synthetic Industries Limited", "SYNTH")
+def test_search_wording_drops_legal_suffix_and_punctuation():
+    queries = rd.queries_for("Larsen & Toubro Limited", "LT")
+    assert all("Larsen Toubro" in q and '"' not in q and "Limited" not in q for q in queries)
 
 
 # ----------------------------- history loading -----------------------------
+
+
+def no_feed(url, **kw):
+    raise ValueError("feed unavailable in this test")
+
 
 
 def test_history_imports_matching_pages_skips_others_and_enables_comparisons(tmp_path, monkeypatch):
@@ -177,11 +258,13 @@ def test_history_imports_matching_pages_skips_others_and_enables_comparisons(tmp
     db = tmp_path / "research.sqlite3"
     result = FilingMonitor(db).load_results_history(
         "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-01T00:00:00Z",
-        _search=lambda q: list(pages))
+        _search=lambda provider, q: list(pages), providers=["searxng"], _fetch_feed=no_feed)
     assert len(result["imported"]) == 3
     assert [s["url"] for s in result["skipped"]] == [base.format(4, "27102026181959")]
     assert "issuer name" in result["skipped"][0]["reason"]
-    assert result["quarters_on_file"] == ["2025-07-01..2025-09-30", "2026-04-01..2026-06-30", "2026-07-01..2026-09-30"]
+    assert result["quarters_on_file"] == [f"{p} (consolidated)" for p in ("2025-07-01..2025-09-30", "2026-04-01..2026-06-30", "2026-07-01..2026-09-30")]
+    # Fewer than four quarters: the client is asked to search and import more.
+    assert result["client_search"]["next_tool"] == {"tool": "nse_import_results_pages", "entity_id": "IN:SYNTH"}
 
     view = CompanyFinancials(db).get_company_financials("owner-a", "IN:SYNTH", "2026-11-01T00:00:00Z")
     revenue = {c["period"]: c for c in view["comparisons"] if c["metric"] == "revenue"}
@@ -191,7 +274,7 @@ def test_history_imports_matching_pages_skips_others_and_enables_comparisons(tmp
     # Repeating the load is idempotent and other owners see nothing.
     again = FilingMonitor(db).load_results_history(
         "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-01T00:00:00Z",
-        _search=lambda q: list(pages))
+        _search=lambda provider, q: list(pages), providers=["searxng"], _fetch_feed=no_feed)
     assert all(item["duplicate"] for item in again["imported"])
     assert CompanyFinancials(db).get_company_financials("owner-b", "IN:SYNTH", "2026-11-01T00:00:00Z")["rows"] == []
 
@@ -205,6 +288,73 @@ def test_history_respects_the_exchange_download_switch(tmp_path, monkeypatch):
                         lambda host: pytest.fail("network attempted without permission"))
     url = "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_3_28102026181959_iXBRL_WEB.html"
     result = FilingMonitor(tmp_path / "db.sqlite3").load_results_history(
-        "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-01T00:00:00Z", _search=lambda q: [url])
+        "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-01T00:00:00Z", _search=lambda provider, q: [url], providers=["searxng"], _fetch_feed=no_feed)
     assert result["imported"] == []
     assert "QUANT_EXCHANGE_FETCH_ENABLED" in result["skipped"][0]["reason"]
+
+
+FEED = """<?xml version="1.0"?><rss version="2.0"><channel><title>Integrated Filing- Financials</title>
+<item><title>Synthetic Industries Limited</title><link>https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_11_02112026111809_WEB.xml</link><pubDate>02-Nov-2026 23:17:07</pubDate></item>
+<item><title>Other Company Ltd</title><link>https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_12_02112026111757_WEB.xml</link><pubDate>02-Nov-2026 23:16:07</pubDate></item>
+<item><title>Synthetic Industries Limited</title><link>https://www.nseindia.com/companies-listing/corporate-filings-financial-results</link><pubDate>02-Nov-2026 23:15:00</pubDate></item>
+<item><title>Synthetic Industries Limited</title><link>https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_13_02112099111809_WEB.xml</link><pubDate>02-Nov-2099 23:17:07</pubDate></item>
+</channel></rss>"""
+
+
+def test_feed_recorder_indexes_every_issuer_and_lookup_matches_names(tmp_path):
+    from quant_brain.core.nse_results_index import NSEResultsIndex
+
+    index = NSEResultsIndex(tmp_path / "db.sqlite3")
+    first = index.record("owner-a", _fetch=lambda url, **kw: (FEED.encode(), url))
+    assert (first["entries_in_feed"], first["new_entries"]) == (2, 2)  # odd link and future entry dropped
+    assert index.record("owner-a", _fetch=lambda url, **kw: (FEED.encode(), url))["new_entries"] == 0
+    rows = index.lookup("owner-a", "SYNTHETIC INDUSTRIES LTD")
+    assert [r["url"] for r in rows] == ["https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_11_02112026111809_WEB.xml"]
+    assert rows[0]["published_at"] == "2026-11-02T17:47:07+00:00"
+    assert index.lookup("owner-a", "Other Company Limited") and not index.lookup("owner-b", "Other Company Limited")
+
+
+def test_history_uses_feed_index_without_any_search_provider(tmp_path, monkeypatch):
+    from quant_brain.core.filing_monitor import FilingMonitor
+
+    for name in ALL_KEYS:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("QUANT_EXCHANGE_FETCH_ENABLED", "1")
+    attempted = []
+
+    def fetch(url, **kw):
+        attempted.append(url)
+        if url.endswith("Integrated_Filing_Financials.xml"):
+            return FEED.encode(), url
+        raise ValueError("synthetic XBRL not supplied")
+
+    monkeypatch.setattr("quant_brain.core.filing_retrieval.fetch_filing_result", fetch)
+    result = FilingMonitor(tmp_path / "db.sqlite3").load_results_history(
+        "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-03T00:00:00Z",
+        _fetch_feed=lambda url, **kw: (FEED.encode(), url))
+    assert result["sources"]["nse_feed_index"]["matches"] == 1
+    assert result["sources"]["search"]["providers"] == []
+    assert [s["url"] for s in result["skipped"]] == ["https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_11_02112026111809_WEB.xml"]
+    assert result["skipped"][0]["found_by"] == ["nse_feed_index"]
+    assert "client_search" in result
+
+
+def test_client_supplied_pages_are_verified_before_import(tmp_path, monkeypatch):
+    import base64
+    from quant_brain.core.filing_monitor import FilingMonitor
+
+    good = "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_3_28102026181959_iXBRL_WEB.html"
+    wrong_company = "https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_4_27102026181959_iXBRL_WEB.html"
+    monitor = FilingMonitor(tmp_path / "db.sqlite3")
+    result = monitor.import_results_pages("owner-a", "IN:SYNTH", "Synthetic Industries Limited", [
+        {"url": good, "content_base64": base64.b64encode(page()).decode()},
+        {"url": wrong_company, "content_base64": base64.b64encode(page(name="OTHER INDUSTRIES LIMITED", symbol="OTHER")).decode()},
+        {"url": "https://example.com/fake-results.html"},
+    ], as_of="2026-11-01T00:00:00Z")
+    assert [i["url"] for i in result["imported"]] == [good]
+    assert result["imported"][0]["supplied_by_client"] is True
+    reasons = {s["url"]: s["reason"] for s in result["skipped"]}
+    assert "not an official NSE" in reasons["https://example.com/fake-results.html"]
+    assert "issuer name" in reasons[wrong_company]
+    with pytest.raises(ValueError, match="1-12 pages"):
+        monitor.import_results_pages("owner-a", "IN:SYNTH", "Synthetic Industries Limited", [], as_of="2026-11-01T00:00:00Z")

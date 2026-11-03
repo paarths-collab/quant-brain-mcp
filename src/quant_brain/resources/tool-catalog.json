@@ -60,6 +60,7 @@
     "nse_search_companies",
     "nse_sync_company_filings",
     "nse_load_results_history",
+    "nse_import_results_pages",
     "plot_charts",
     "poll_filing_watches",
     "preprocess_filing",

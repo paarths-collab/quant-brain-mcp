@@ -15,11 +15,11 @@ from quant_brain.core.tool_policy import (
 CONTRACT = json.loads((Path(__file__).parents[1] / "docs/engineering/release-catalog.json").read_text())
 
 
-def test_exact_registered_catalog_matches_frozen_86_name_contract():
+def test_exact_registered_catalog_matches_frozen_87_name_contract():
     from quant_brain.mcp.server import mcp
     tools = asyncio.run(mcp.list_tools())
     actual = [tool.name for tool in tools]
-    assert len(actual) == len(set(actual)) == 86
+    assert len(actual) == len(set(actual)) == 87
     assert set(actual) == set(CONTRACT["expected_catalog"])
     assert set(actual) <= KNOWN_TOOLS
     assert {item["name"] for item in CONTRACT["baseline"]} <= set(actual)
