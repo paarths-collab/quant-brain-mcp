@@ -1212,6 +1212,46 @@
         "network": false,
         "destructive": true
       }
+    },
+    {
+      "name": "set_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "add_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "update_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_rules",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "evaluate_with_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
     }
   ],
   "expected_catalog": [
@@ -1301,7 +1341,12 @@
     "us_search_companies",
     "us_sync_company_filings",
     "valuation_scenarios",
-    "watch_company_filings"
+    "watch_company_filings",
+    "set_rules",
+    "add_rules",
+    "update_rules",
+    "get_rules",
+    "evaluate_with_rules"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
   "compatibility_until": "next_major_release_with_reviewed_migration",

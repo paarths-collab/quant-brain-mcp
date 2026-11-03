@@ -122,7 +122,7 @@ NOISE = ["https://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_GOV
          "https://nsearchives.nseindia.com/corporate/SYNTH_28072026171704_Results.pdf",
          "http://nsearchives.nseindia.com/corporate/ixbrl/INTEGRATED_FILING_INDAS_8_28072026181959_iXBRL_WEB.html",
          "https://evil.example/corporate/ixbrl/INTEGRATED_FILING_INDAS_6_28072026181959_iXBRL_WEB.html"]
-ALL_KEYS = {"EXA_API_KEY": "exa-secret", "BRAVE_SEARCH_API_KEY": "brave-secret", "TAVILY_API_KEY": "tvly-secret",
+ALL_KEYS = {"QUANT_CUSTOM_SEARCH_URL": "https://search.example.org/api?q={query}&fmt=json", "EXA_API_KEY": "exa-secret", "BRAVE_SEARCH_API_KEY": "brave-secret", "TAVILY_API_KEY": "tvly-secret",
             "SERPER_API_KEY": "serper-secret", "OPENAI_API_KEY": "sk-secret", "OPENROUTER_API_KEY": "or-secret",
             "QUANT_SEARXNG_URL": "http://127.0.0.1:8888"}
 
@@ -156,6 +156,9 @@ def provider_responses(request: httpx.Request) -> httpx.Response:
             {"type": "url_citation", "url_citation": {"url": DOC_B}}]}}]})
     if host == "127.0.0.1":
         return httpx.Response(200, json={"results": [{"url": u} for u in [DOC_A, *NOISE]]})
+    if host == "search.example.org":
+        assert request.headers.get("x-custom-key") == "custom-secret" and "fmt=json" in str(request.url)
+        return httpx.Response(200, json={"data": {"hits": [{"link": DOC_B}, {"link": NOISE[3]}]}})
     return httpx.Response(404)
 
 
@@ -163,6 +166,7 @@ def provider_responses(request: httpx.Request) -> httpx.Response:
 def every_provider(monkeypatch):
     for name, value in ALL_KEYS.items():
         monkeypatch.setenv(name, value)
+    monkeypatch.setenv("QUANT_CUSTOM_SEARCH_HEADER", "X-Custom-Key: custom-secret")
     monkeypatch.delenv("QUANT_SEARCH_PROVIDERS", raising=False)
     monkeypatch.setattr(rd, "SEARXNG_PAUSE_SECONDS", 0)
 
@@ -358,3 +362,42 @@ def test_client_supplied_pages_are_verified_before_import(tmp_path, monkeypatch)
     assert "issuer name" in reasons[wrong_company]
     with pytest.raises(ValueError, match="1-12 pages"):
         monitor.import_results_pages("owner-a", "IN:SYNTH", "Synthetic Industries Limited", [], as_of="2026-11-01T00:00:00Z")
+
+
+@pytest.mark.parametrize("template, header, message", [
+    ("http://search.example.org/?q={query}", "", "https"),
+    ("https://search.example.org/?q=fixed", "", "{query}"),
+    ("https://user:pw@search.example.org/?q={query}", "", "credentials"),
+    ("https://search.example.org/?q={query}", "no-colon-here", "Header-Name"),
+])
+def test_custom_search_settings_are_validated(monkeypatch, template, header, message):
+    monkeypatch.setenv("QUANT_CUSTOM_SEARCH_URL", template)
+    monkeypatch.setenv("QUANT_CUSTOM_SEARCH_HEADER", header)
+    found = rd.find_results_pages("Synthetic Industries Limited", "SYNTH", providers=["custom"],
+                                  _transport=httpx.MockTransport(provider_responses))
+    assert found["candidates"] == [] and all(message in e for e in found["providers"][0]["errors"])
+
+
+def test_provider_check_script_reports_each_provider(every_provider, monkeypatch, capsys):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location("check", Path(__file__).parents[1] / "scripts/ops/check_search_providers.py")
+    check = importlib.util.module_from_spec(spec); spec.loader.exec_module(check)
+    real = rd.find_results_pages
+    monkeypatch.setattr(check.rd, "find_results_pages",
+                        lambda *a, **kw: real(*a, **kw, _transport=httpx.MockTransport(provider_responses)))
+    assert check.main(["--providers", "exa,custom", "--company", "Synthetic Industries Limited", "--symbol", "SYNTH"]) == 0
+    out = capsys.readouterr().out
+    assert "2 of 2 provider(s) found official NSE results documents" in out
+    assert "secret" not in out
+
+
+def test_provider_check_script_explains_missing_configuration(monkeypatch, capsys):
+    import importlib.util
+    from pathlib import Path
+    for name in [*ALL_KEYS, "QUANT_SEARCH_PROVIDERS"]:
+        monkeypatch.delenv(name, raising=False)
+    spec = importlib.util.spec_from_file_location("check", Path(__file__).parents[1] / "scripts/ops/check_search_providers.py")
+    check = importlib.util.module_from_spec(spec); spec.loader.exec_module(check)
+    assert check.main([]) == 1
+    assert "OPENAI_API_KEY" in capsys.readouterr().out

@@ -122,6 +122,10 @@ mcp = FastMCP(
 # A prompt is guidance for any MCP-capable client; it does not execute tools.
 from quant_brain.core.dashboard_prompt import company_dashboard
 mcp.prompt(name='company_dashboard')(company_dashboard)
+from quant_brain.core.research_prompts import setup_my_rules, research_company, verify_claim
+mcp.prompt(name='setup_my_rules')(setup_my_rules)
+mcp.prompt(name='research_company')(research_company)
+mcp.prompt(name='verify_claim')(verify_claim)
 
 _TOOL_SLOTS = threading.BoundedSemaphore(4)
 
@@ -1202,6 +1206,9 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
         elif surface == "documents":
             from quant_brain.core.filing_documents import FilingDocuments
             service = FilingDocuments(path)
+        elif surface == "rules":
+            from quant_brain.core.rule_sets import RuleSets
+            service = RuleSets(path)
         elif surface == "operations":
             from quant_brain.core.selfhost_status import SelfhostStatus
             service = SelfhostStatus(path)
@@ -1484,8 +1491,11 @@ def list_filing_watches() -> dict:
 
 
 @tracked_tool("company_research")
-def screen_companies(entity_ids: list[str], rules: list[dict], as_of: str) -> dict:
+def screen_companies(entity_ids: list[str], as_of: str, rules: list[dict] | None = None) -> dict:
     """Explain every pass/fail/unknown criterion for 1-25 supplied issuers; no hidden score.
+
+    Omit rules to evaluate against YOUR saved default rule set (recommended; see set_rules).
+    Pass rules only for a one-off check that is not saved.
 
     rules1-20: {id,metric,operator:gte/lte,threshold:decimal string,period:annual/quarterly/
     ttm/instant,basis:consolidated/standalone,currency:optional}. Monetary thresholds use
@@ -1493,7 +1503,52 @@ def screen_companies(entity_ids: list[str], rules: list[dict], as_of: str) -> di
     operating_margin, cash_conversion and revenue_growth_yoy. Source IDs and arithmetic
     accompany results. Only the stored universe is screened; missing facts remain unknown.
     """
-    return _desk_call("analytics", "screen_companies", entity_ids=entity_ids, rules=rules, as_of=as_of)
+    if rules is None:
+        return _desk_call("rules", "evaluate", entity_ids=entity_ids, as_of=as_of, name="default", version=None)
+    result = _desk_call("analytics", "screen_companies", entity_ids=entity_ids, rules=rules, as_of=as_of)
+    if isinstance(result, dict) and "error" not in result:
+        from quant_brain.core.rule_sets import ADVICE
+        result["rules_note"] = "One-off rules were used and not saved. " + ADVICE
+    return result
+
+
+@tracked_tool("company_research")
+def set_rules(rules: list[dict], name: str = "default", note: str | None = None) -> dict:
+    """Create or replace YOUR saved evaluation rule set; every change is a new numbered version.
+
+    rules 1-20: {id, metric, operator: gte|lte, threshold: decimal string, period: annual|quarterly|ttm|instant,
+    basis: consolidated|standalone, currency: optional, label: optional}. Quant Brain never picks thresholds.
+    """
+    return _desk_call("rules", "set_rules", name=name, rules=rules, note=note)
+
+
+@tracked_tool("company_research")
+def add_rules(rules: list[dict], name: str = "default", note: str | None = None) -> dict:
+    """Append new rules (new ids only) to your saved rule set, creating the next version."""
+    return _desk_call("rules", "add_rules", name=name, rules=rules, note=note)
+
+
+@tracked_tool("company_research")
+def update_rules(changes: list[dict] | None = None, remove_ids: list[str] | None = None, name: str = "default",
+                 note: str | None = None) -> dict:
+    """Change fields of existing rules by id (e.g. {id, threshold}) and/or remove rules; creates the next version."""
+    return _desk_call("rules", "update_rules", name=name, changes=changes, remove_ids=remove_ids, note=note)
+
+
+@tracked_tool("company_research")
+def get_rules(name: str | None = None, version: int | None = None) -> dict:
+    """List your rule sets, or read one (latest or a specific version) with its change history."""
+    return _desk_call("rules", "get_rules", name=name, version=version)
+
+
+@tracked_tool("company_research")
+def evaluate_with_rules(entity_ids: list[str], as_of: str, name: str = "default", version: int | None = None) -> dict:
+    """Evaluate 1-25 companies ONLY against your saved rules; names the rule set, version and hashes used.
+
+    Each criterion is pass, fail or unknown with values and source fact IDs. A company passes only if every
+    rule passes. Same rules, companies and cutoff always give the same answer. Not a recommendation.
+    """
+    return _desk_call("rules", "evaluate", entity_ids=entity_ids, as_of=as_of, name=name, version=version)
 
 
 @tracked_tool("company_research")

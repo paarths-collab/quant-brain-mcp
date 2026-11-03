@@ -1,6 +1,6 @@
 # Documentation
 
-Start with the [project README](../README.md) for the product overview and the
+Start with [how Quant Brain works](product/how-it-works.md) or the [project README](../README.md) for the product overview and the
 [repository map](repository-layout.md#install-and-run) for installation, migration
 and file ownership.
 

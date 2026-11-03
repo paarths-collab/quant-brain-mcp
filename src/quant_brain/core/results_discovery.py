@@ -12,6 +12,9 @@ enable several and compare them:
     EXA_API_KEY             Exa search API
     OPENAI_API_KEY          OpenAI Responses API with its web_search tool (agentic)
     OPENROUTER_API_KEY      OpenRouter chat completions with its web plugin (agentic)
+    QUANT_CUSTOM_SEARCH_URL any other search API: an https URL template containing {query};
+                            optional QUANT_CUSTOM_SEARCH_HEADER="Header-Name: value" for its key.
+                            NSE results-document links are taken from anywhere in its JSON/text.
     QUANT_SEARCH_PROVIDERS  optional comma-separated order/subset, e.g. "tavily,searxng"
 
 Agentic providers run a model that searches the web and cites pages. Only cited
@@ -43,10 +46,10 @@ RESULTS_DOCUMENT = re.compile(
     r"|xbrl/INTEGRATED_FILING_INDAS_[0-9]{1,12}_([0-9]{14})_WEB\.xml)"
 )
 # Default order: plain search APIs, then agentic (model-backed) search, then free SearXNG.
-PROVIDERS = ("exa", "brave", "tavily", "serper", "openai", "openrouter", "searxng")
+PROVIDERS = ("exa", "brave", "tavily", "serper", "custom", "openai", "openrouter", "searxng")
 AGENTIC = {"openai", "openrouter"}
 _ENV = {"exa": "EXA_API_KEY", "brave": "BRAVE_SEARCH_API_KEY", "tavily": "TAVILY_API_KEY",
-        "serper": "SERPER_API_KEY", "openai": "OPENAI_API_KEY", "openrouter": "OPENROUTER_API_KEY",
+        "serper": "SERPER_API_KEY", "custom": "QUANT_CUSTOM_SEARCH_URL", "openai": "OPENAI_API_KEY", "openrouter": "OPENROUTER_API_KEY",
         "searxng": "QUANT_SEARXNG_URL"}
 DEFAULT_MODELS = {"openai": "gpt-5.5", "openrouter": "openrouter/auto"}
 _ANY_DOCUMENT = re.compile(RESULTS_DOCUMENT.pattern.replace("^", ""))
@@ -91,6 +94,28 @@ def _searxng_base() -> str:
     if parts.scheme not in {"http", "https"} or parts.hostname not in _LOCAL_HOSTS or parts.username or parts.password:
         raise ValueError("QUANT_SEARXNG_URL must be a loopback http(s) address without credentials")
     return raw
+
+
+def _custom_url(query: str) -> str:
+    template = os.getenv("QUANT_CUSTOM_SEARCH_URL", "").strip()
+    if template.count("{query}") != 1:
+        raise ValueError("QUANT_CUSTOM_SEARCH_URL must contain {query} exactly once")
+    url = template.replace("{query}", urllib.parse.quote(query, safe=""))
+    parts = urllib.parse.urlsplit(url)
+    if parts.username or parts.password or not parts.hostname or not (
+            parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in _LOCAL_HOSTS)):
+        raise ValueError("QUANT_CUSTOM_SEARCH_URL must be https (or loopback http) without credentials in the URL")
+    return url
+
+
+def _custom_header() -> dict:
+    raw = os.getenv("QUANT_CUSTOM_SEARCH_HEADER", "").strip()
+    if not raw:
+        return {}
+    name, sep, value = raw.partition(":")
+    if not sep or not re.fullmatch(r"[A-Za-z0-9-]{1,64}", name.strip()) or not value.strip() or any(c in raw for c in "\r\n"):
+        raise ValueError("QUANT_CUSTOM_SEARCH_HEADER must look like 'Header-Name: value'")
+    return {name.strip(): value.strip()}
 
 
 def _short_name(entity_name: str) -> str:
@@ -157,6 +182,16 @@ def _search(provider: str, query: str, client: httpx.Client) -> list[str]:
                                      "messages": [{"role": "user", "content": query}]},
                                timeout=180)
         rows = response.json() if response.status_code == 200 else None
+        urls = _urls_in(rows) if rows is not None else []
+    elif provider == "custom":
+        response = client.get(_custom_url(query), headers=_custom_header())
+        if response.status_code == 200:
+            try:
+                rows = response.json()
+            except ValueError:
+                rows = response.text[:2_000_000]
+        else:
+            rows = None
         urls = _urls_in(rows) if rows is not None else []
     elif provider == "searxng":
         response = client.get(f"{_searxng_base()}/search", params={"q": query, "format": "json"})

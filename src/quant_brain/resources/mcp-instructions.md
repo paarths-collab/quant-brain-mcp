@@ -53,6 +53,25 @@ Parser qualifications and caller currency/identity assertions remain in source
 provenance. Do not describe them as independently verified. Annual earnings review
 requires annual periods; quarterly and YTD documents have a different scope.
 
+## The user's rules (default for every evaluation)
+
+Evaluate companies with `evaluate_with_rules` (or `screen_companies` without
+`rules`), which uses the user's saved `default` rule set. Name the rule set and
+version in your answer. The user owns every metric and threshold: never invent,
+change or "improve" thresholds yourself; propose changes and let the user save them
+with `set_rules`, `add_rules` or `update_rules`. If the result is `no_rules`, tell
+the user that adding their own rules is advised for consistent answers, show the
+returned example rules as a starting point, and ask before saving anything. A
+company passes only if every rule passes; unknown is not a pass. Rule results
+describe the user's criteria, not a buy or sell recommendation.
+
+## Loading past results
+
+When quarters are missing, call `nse_load_results_history`. If its result contains
+`client_search` and you can search the web, run the given queries, keep only links
+matching `accept_url_patterns`, and pass them to `nse_import_results_pages`. Never
+pass links from other hosts or values you read in a search snippet.
+
 ## Thesis Watch and updates
 
 Save the user's hypothesis and numeric assumptions against selected baseline fact

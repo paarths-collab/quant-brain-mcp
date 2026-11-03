@@ -29,7 +29,7 @@ def test_no_individual_indicator_tools_exposed(server):
         "get_thesis",
         "get_company_financials",
         "get_filing_source_status", "get_filing_original",
-        'get_preprocessed_filing','get_system_status',
+        'get_preprocessed_filing','get_system_status', 'get_rules',
     }
     names = {tool.name for tool in _list_tools(server)}
     assert not any(name.startswith("get_") and name not in allowed_get_tools for name in names)

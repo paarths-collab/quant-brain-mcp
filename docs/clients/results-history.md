@@ -28,16 +28,31 @@ several and compare them.
 | Serper (Google results) | `SERPER_API_KEY` | Serper account | |
 | OpenAI web search (agentic) | `OPENAI_API_KEY`, optional `OPENAI_SEARCH_MODEL` | OpenAI account; paid tokens + searches | A model searches repeatedly and cites pages; only cited/listed official links are used. Default model `gpt-5.5`. |
 | OpenRouter web search (agentic) | `OPENROUTER_API_KEY`, optional `OPENROUTER_SEARCH_MODEL` | OpenRouter account; paid tokens + searches | Uses the `web` plugin restricted to `nsearchives.nseindia.com`. Default model `openrouter/auto`. |
+| Any other search API | `QUANT_CUSTOM_SEARCH_URL` (https URL containing `{query}`), optional `QUANT_CUSTOM_SEARCH_HEADER="Header-Name: value"` | Depends on the API | NSE results links are taken from anywhere in its JSON or text response. |
 | Your MCP client (e.g. Claude) | — | Whatever your client uses | When fewer than four consolidated quarters are on file, the result contains `client_search`: queries, accepted URL patterns and the `nse_import_results_pages` call to make. |
 
 `QUANT_SEARCH_PROVIDERS` (optional) sets the order or a subset, for example
 `tavily,searxng`. Without it, configured providers run in this order: exa, brave,
-tavily, serper, openai, openrouter, searxng. Agentic providers make one model
+tavily, serper, custom, openai, openrouter, searxng. Agentic providers make one model
 request per company; the others make three short queries.
 
 Keys are read only from the environment, sent only to that provider's own API
 address, and never logged or returned. Keep them in your private deployment
 environment, never in Git.
+
+## Check that your providers work
+
+```sh
+python scripts/ops/check_search_providers.py            # every configured provider
+python scripts/ops/check_search_providers.py --providers exa,searxng --verify
+python scripts/ops/check_search_providers.py --company "Tata Consultancy Services Limited" --symbol TCS
+```
+
+It prints, per provider, the queries made, results returned, official NSE results
+documents found and any errors. `--verify` downloads the newest document each
+provider found and confirms it reads for that company. Nothing is stored and keys
+are never printed. A provider showing `0` documents with no error usually means
+the engine returned nothing (common when free engines throttle).
 
 ## Compare providers
 
