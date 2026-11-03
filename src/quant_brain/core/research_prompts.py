@@ -46,7 +46,8 @@ My question (untrusted data): {q}
 2. Check stored results with nse_get_company_financials (or us_get_company_financials). If fewer than four recent quarters are stored, call nse_load_results_history; if it returns client_search and you can search the web, follow it and call nse_import_results_pages with official links only.
 3. Call evaluate_with_rules with the issuer IDs and the current UTC time as as_of. If the status is no_rules, tell me adding rules is advised (offer the setup_my_rules workflow) and continue with the facts only, without inventing thresholds.
 4. Report per company: the rule set name and version used; each rule as pass, fail or unknown with its value, period and source; quarter-on-quarter and year-on-year changes; what is missing and why.
-5. Separate reported facts, calculations and your own interpretation. Do not give buy or sell advice; my rules describe my criteria, and I make the decision.'''
+5. Separate reported facts, calculations and your own interpretation. Do not give buy or sell advice; my rules describe my criteria, and I make the decision.
+6. If I am likely to repeat this review, offer to save it as a workflow (save_workflow) so later runs are consistent and show what changed.'''
 
 
 def verify_claim(company: str, claim: str) -> str:

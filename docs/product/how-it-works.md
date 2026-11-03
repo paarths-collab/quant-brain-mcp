@@ -91,6 +91,16 @@ against an older version cannot overwrite newer rules.
 - A threshold: `{id, label, metric, operator (gte|lte), threshold, period, basis, currency}`.
   Metrics include revenue, net_income, basic_eps, diluted_eps, operating_income,
   net_margin, operating_margin, revenue_growth_yoy, cash_conversion and debt_to_equity.
+- A technical-indicator rule: `{id, label, indicator, params, operator, threshold}`,
+  for example *price at least 0% above its 200-day average*
+  (`indicator: price_vs_sma, params: {length: 200}, operator: gte, threshold: "0"`).
+  Indicators: `rsi`, `price_vs_sma`, `price_vs_ema`, `sma_fast_vs_slow` (golden
+  cross), `return_pct`, `volatility_pct`, `drawdown_from_high_pct`,
+  `macd_histogram` and `adx`. They use daily adjusted prices from the company's
+  confirmed Yahoo symbol (resolve the listing with `nse_resolve_company`,
+  `refresh=true`; requires `QUANT_YFINANCE_ENABLED=1`), cut at the evaluation date.
+  Each result names the symbol and last trading session used. Without prices the rule
+  is *unknown*.
 - A group: `{id, label, all_of: [...]}` (every rule) or `{id, label, any_of: [...]}`
   (at least one), nested up to three levels, e.g. *profitable AND (growth ≥ 10% OR
   margin ≥ 15%)*.
@@ -105,7 +115,26 @@ hash of rules and results, so the same rules, companies and date always give the
 answer. A company passes only if every `must` rule passes; missing data is *unknown*,
 never a pass. Pending drafts are listed but never applied.
 
-## 5. How to inspect anything
+## 5. Saved workflows
+
+A workflow is your saved research recipe: which companies, which of your rule sets,
+and which steps, run in one call with `run_workflow`.
+
+| Step | What it does |
+| --- | --- |
+| `load_history` | Loads missing past NSE results (feed index, configured search). |
+| `financials` | Latest revenue and profit with quarter and year changes, each with its fact ID. |
+| `evaluate_rules` | Evaluates against your rule set (latest accepted or a pinned version). |
+| `compare_peers` | Side-by-side metrics for the workflow's companies. |
+| `theses` | Status of your saved theses for those companies. |
+
+Every run stores an immutable report with the workflow version, rule-set version,
+evaluation date, per-step results and a hash, plus **what changed since the previous
+run** (a company moving from fail to pass, a new rule version, new quarters). No model
+runs inside a workflow, so a run is repeatable. Tools: `save_workflow`,
+`get_workflows`, `run_workflow`, `get_workflow_runs`. Scheduled runs are not built yet.
+
+## 6. How to inspect anything
 
 | You want to know | Look at |
 | --- | --- |
@@ -118,7 +147,7 @@ never a pass. Pending drafts are listed but never applied.
 | Why a rule is unknown | `criteria[].reason` in `evaluate_with_rules`. |
 | Source health for a company | `get_filing_source_status`. |
 
-## 6. Example prompts
+## 7. Example prompts
 
 The server ships three MCP prompts your client can list: `setup_my_rules`,
 `research_company` and `verify_claim` (plus `company_dashboard`). Or ask directly:
@@ -130,18 +159,18 @@ The server ships three MCP prompts your client can list: `setup_my_rules`,
 - "Suggest rules for a 3-year investor who dislikes debt. Show me the draft; I'll
   accept or edit it."
 - "Raise my revenue growth rule to 15%." (you'll be asked to accept the draft)
+- "Add a must rule: price above its 200-day average, and a nice rule: RSI at most 70."
+- "Save a monthly workflow for L&T, TCS and BEL: load history, financials, my rules,
+  peer comparison. Run it and tell me what changed since last month."
 - "News says L&T won an ₹800 crore order. Check it against official filings and my
   rules. What is verified, what is assumed and what is missing?"
 - "Which providers found L&T's filings, and did any document get refused?"
 
-## 7. Not built yet
+## 8. Not built yet
 
 - The evidence graph (claims linked to supporting, contradicting or missing
   evidence) and opportunity discovery from news.
-- Technical-indicator rules (for example "price above its 200-day average"); the
-  technical tools exist (`analyze_momentum`, `analyze_trend` and others with Yahoo
-  price data, `QUANT_YFINANCE_ENABLED=1`) but are not yet usable inside rules.
-- Saved multi-step workflows with stored reports, and scheduled runs.
+- Scheduled (automatic) workflow runs and notifications.
 - Reading banks', insurers' and NBFCs' NSE results templates.
 - Reading IFRS filings from the SEC (for example Infosys's 20-F).
 - A web interface; Quant Brain is used through an MCP client.

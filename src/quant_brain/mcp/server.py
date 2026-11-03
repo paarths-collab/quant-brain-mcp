@@ -1240,6 +1240,9 @@ def _desk_call(surface: str, method: str, **kwargs) -> dict:
         elif surface == "rules":
             from quant_brain.core.rule_sets import RuleSets
             service = RuleSets(path)
+        elif surface == "workflows":
+            from quant_brain.core.workflows import Workflows
+            service = Workflows(path)
         elif surface == "operations":
             from quant_brain.core.selfhost_status import SelfhostStatus
             service = SelfhostStatus(path)
@@ -1621,6 +1624,38 @@ def evaluate_with_rules(entity_ids: list[str], as_of: str, name: str = "default"
     rule passes. Same rules, companies and cutoff always give the same answer. Not a recommendation.
     """
     return _desk_call("rules", "evaluate", entity_ids=entity_ids, as_of=as_of, name=name, version=version)
+
+
+@tracked_tool("company_research")
+def save_workflow(definition: dict, name: str, note: str | None = None) -> dict:
+    """Save (or create the next version of) YOUR research workflow: companies, rule set and steps.
+
+    definition: {description?, companies: [1-25 issuer IDs], rule_set: "default", rule_version?: int,
+    steps: [{type: load_history, max_documents?}, {type: financials}, {type: evaluate_rules},
+    {type: compare_peers, metrics?, period?}, {type: theses}]}. Each step type at most once, run in order.
+    """
+    return _desk_call("workflows", "save_workflow", name=name, definition=definition, note=note)
+
+
+@tracked_tool("company_research")
+def get_workflows(name: str | None = None, version: int | None = None) -> dict:
+    """List your saved workflows, or read one (latest or a version) with its run count."""
+    return _desk_call("workflows", "get_workflows", name=name, version=version)
+
+
+@tracked_tool("company_research")
+def run_workflow(name: str, as_of: str | None = None) -> dict:
+    """Run a saved workflow now and store an immutable report (with versions, hashes and what changed since the last run).
+
+    Steps are deterministic server work; load_history may download permitted NSE documents. No model runs inside.
+    """
+    return _desk_call("workflows", "run_workflow", name=name, as_of=as_of)
+
+
+@tracked_tool("company_research")
+def get_workflow_runs(name: str, limit: int = 10, run_id: str | None = None) -> dict:
+    """List recent runs of a workflow, or read one stored report in full by run_id."""
+    return _desk_call("workflows", "get_workflow_runs", name=name, limit=limit, run_id=run_id)
 
 
 @tracked_tool("company_research")

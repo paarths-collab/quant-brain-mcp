@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, and the seven user rule tools, for a catalog of 94. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the seven user rule tools and four workflow tools, for a catalog of 98. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -110,7 +110,18 @@ yes/no dialog from the server instead. `get_rules(name=None, version=None)` list
 versions, history and pending drafts. `evaluate_with_rules(entity_ids, as_of,
 name="default", version=None)` applies the latest accepted version; rules support
 `all_of`/`any_of` groups and `must`/`nice` tiers. `screen_companies` without `rules`
-uses the saved `default` set. See [How Quant Brain works](how-it-works.md#4-your-rules).
+uses the saved `default` set. Rules may also use technical indicators (`rsi`,
+`price_vs_sma`, `macd_histogram` and others) on the listing's confirmed price feed.
+See [How Quant Brain works](how-it-works.md#4-your-rules).
+
+### Saved workflows
+
+`save_workflow(definition, name)`, `get_workflows(name=None, version=None)`,
+`run_workflow(name, as_of=None)` and `get_workflow_runs(name, limit=10, run_id=None)`
+store a versioned recipe of companies, rule set and steps (`load_history`,
+`financials`, `evaluate_rules`, `compare_peers`, `theses`), run it deterministically
+and keep each run's report with versions, hashes and changes since the previous run.
+See [How Quant Brain works](how-it-works.md#5-saved-workflows).
 
 ## Historical research jobs
 

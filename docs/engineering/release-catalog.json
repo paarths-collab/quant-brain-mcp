@@ -1249,7 +1249,7 @@
       "name": "evaluate_with_rules",
       "policy": {
         "writes": true,
-        "network": false,
+        "network": true,
         "destructive": false
       }
     },
@@ -1265,6 +1265,38 @@
       "name": "reject_rules",
       "policy": {
         "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "save_workflow",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_workflows",
+      "policy": {
+        "writes": false,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "run_workflow",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
+      "name": "get_workflow_runs",
+      "policy": {
+        "writes": false,
         "network": false,
         "destructive": false
       }
@@ -1364,7 +1396,11 @@
     "get_rules",
     "evaluate_with_rules",
     "accept_rules",
-    "reject_rules"
+    "reject_rules",
+    "save_workflow",
+    "get_workflows",
+    "run_workflow",
+    "get_workflow_runs"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
   "compatibility_until": "next_major_release_with_reviewed_migration",

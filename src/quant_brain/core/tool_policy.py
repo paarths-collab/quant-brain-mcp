@@ -48,10 +48,11 @@ MARKET_WRITES = frozenset(f"{market}_{operation}" for market in ("nse", "us")
 # Rule sets are owner state; evaluation can materialize derived facts like screening.
 WRITE_TOOLS = WRITE_TOOLS | MARKET_WRITES | {"nse_load_results_history", "nse_import_results_pages",
                                               "set_rules", "add_rules", "update_rules", "accept_rules",
-                                              "reject_rules", "evaluate_with_rules"}
+                                              "reject_rules", "evaluate_with_rules", "save_workflow", "run_workflow"}
 NETWORK_TOOLS = NETWORK_TOOLS | frozenset(f"{market}_{operation}" for market in ("nse", "us")
                          for operation in ("search_companies", "resolve_company", "get_quote", "get_history",
-                                           "discover_company_filings", "sync_company_filings")) | {"nse_load_results_history", "nse_import_results_pages"}
+                                           "discover_company_filings", "sync_company_filings")) | {"nse_load_results_history", "nse_import_results_pages",
+                                                                       "run_workflow", "evaluate_with_rules", "screen_companies"}
 
 
 def require_policy(name: str) -> None:

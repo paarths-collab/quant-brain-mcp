@@ -63,8 +63,10 @@ only create a draft (mark your own suggestions `proposed_by="assistant"` with a
 reason). Show the returned changes; call `accept_rules` only after the user
 explicitly accepts, `reject_rules` if they decline, or propose again for edits. If
 the client showed the user an approval dialog, the result already says what they
-chose. Rules support `any_of`/`all_of` groups and `must`/`nice` tiers; only must
-rules decide pass or fail. If the result is `no_rules`, tell
+chose. Rules support `any_of`/`all_of` groups, `must`/`nice` tiers and technical
+indicators (on the listing's confirmed price feed); only must rules decide pass or
+fail. For repeated reviews, offer to save a workflow (`save_workflow`) and run it
+with `run_workflow`; report its changes since the previous run. If the result is `no_rules`, tell
 the user that adding their own rules is advised for consistent answers, show the
 returned example rules as a starting point, and ask before saving anything. A
 company passes only if every rule passes; unknown is not a pass. Rule results

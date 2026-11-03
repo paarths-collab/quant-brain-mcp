@@ -7,8 +7,10 @@ immutable version only when the user accepts it. Evaluations always use the
 latest accepted version and name the rule set, version and hashes they used, so
 the same rules, companies and cutoff produce the same answer every time.
 
-Rule items are either a threshold rule
+Rule items are either a financial threshold rule
     {id, label?, tier?, metric, operator: gte|lte, threshold, period?, basis?, currency?}
+a technical-indicator rule (see technical_rules.INDICATORS)
+    {id, label?, tier?, indicator, params?, operator: gte|lte, threshold}
 or a group
     {id, label?, tier?, all_of: [items]}  /  {id, label?, tier?, any_of: [items]}
 Top-level items have a tier: "must" (default; decides pass/fail) or "nice"
@@ -35,6 +37,7 @@ DERIVED_METRICS = frozenset({"net_margin", "operating_margin", "cash_conversion"
                              "liabilities_to_equity", "revenue_growth_yoy"})
 SUPPORTED_METRICS = BASE_METRICS | DERIVED_METRICS
 LEAF_FIELDS = {"id", "label", "tier", "metric", "operator", "threshold", "period", "basis", "currency"}
+TECH_FIELDS = {"id", "label", "tier", "indicator", "params", "operator", "threshold"}
 GROUP_FIELDS = {"id", "label", "tier", "all_of", "any_of"}
 SCREEN_FIELDS = {"id", "metric", "operator", "threshold", "period", "basis", "currency"}
 MAX_LEAVES = 20
@@ -101,9 +104,11 @@ def normalize_item(item, depth: int = 1, top: bool = True) -> dict:
     if not isinstance(item, dict):
         raise ValueError("each rule must be an object")
     is_group = "all_of" in item or "any_of" in item
-    allowed = GROUP_FIELDS if is_group else LEAF_FIELDS
+    is_tech = "indicator" in item
+    allowed = GROUP_FIELDS if is_group else (TECH_FIELDS if is_tech else LEAF_FIELDS)
     if set(item) - allowed:
-        raise ValueError(f"a {'group' if is_group else 'rule'} may only contain {', '.join(sorted(allowed))}")
+        kind = "group" if is_group else ("technical rule" if is_tech else "rule")
+        raise ValueError(f"a {kind} may only contain {', '.join(sorted(allowed))}")
     rid = item.get("id")
     if not isinstance(rid, str) or not _RULE_ID.fullmatch(rid):
         raise ValueError("rule id must be 1-60 letters, digits, '.', '_' or '-'")
@@ -127,6 +132,12 @@ def normalize_item(item, depth: int = 1, top: bool = True) -> dict:
         if not isinstance(children, list) or len(children) < 2:
             raise ValueError(f"{kind} needs at least two rules")
         out[kind] = [normalize_item(child, depth + 1, top=False) for child in children]
+    elif is_tech:
+        from quant_brain.core.technical_rules import normalize_params
+        if item.get("operator") not in ("gte", "lte"):
+            raise ValueError("operator must be 'gte' (at least) or 'lte' (at most)")
+        out.update(indicator=item["indicator"], params=normalize_params(item["indicator"], item.get("params")),
+                   operator=item["operator"], threshold=format(number(item.get("threshold"), "threshold"), "f"))
     else:
         out.update(_leaf(item))
     return out
@@ -140,7 +151,7 @@ def _walk(items):
 
 
 def leaves(items) -> list[dict]:
-    return [i for i in _walk(items) if "metric" in i]
+    return [i for i in _walk(items) if "metric" in i or "indicator" in i]
 
 
 def normalize_set(rules) -> list[dict]:
@@ -376,7 +387,7 @@ class RuleSets:
 
     # ----------------------------- evaluation -----------------------------
 
-    def evaluate(self, owner, entity_ids, as_of, name="default", version=None):
+    def evaluate(self, owner, entity_ids, as_of, name="default", version=None, _price_fetch=None):
         """Evaluate companies against the owner's accepted rules only, naming the version used."""
         owner = text(owner, "owner")
         cutoff(as_of)
@@ -385,11 +396,23 @@ class RuleSets:
             return no_rules_response(name)
         selected = self.get_rules(owner, name, version)
         flat = leaves(selected["rules"])
-        screen_rules = [{k: v for k, v in r.items() if k in SCREEN_FIELDS and v is not None} for r in flat]
-        screen = ResearchAnalytics(self.path).screen_companies(owner, ids, screen_rules, as_of)
+        financial = [r for r in flat if "metric" in r]
+        technical = [r for r in flat if "indicator" in r]
+        screen_rules = [{k: v for k, v in r.items() if k in SCREEN_FIELDS and v is not None} for r in financial]
+        if screen_rules:
+            screen = ResearchAnalytics(self.path).screen_companies(owner, ids, screen_rules, as_of)
+        else:
+            screen = {"companies": [{"entity_id": e, "criteria": []} for e in ids], "warnings": []}
+        if technical:
+            from quant_brain.core.market_identity import ListingStore
+            from quant_brain.core.technical_rules import PriceHistory, evaluate_rule
+            prices = PriceHistory(ListingStore(self.path), owner, fetch=_price_fetch)
+            day = datetime.fromisoformat(as_of.replace("Z", "+00:00")).astimezone(timezone.utc).date()
+            for company in screen["companies"]:
+                company["criteria"] = company["criteria"] + [evaluate_rule(prices, company["entity_id"], r, day) for r in technical]
 
         def report(item, results):
-            if "metric" in item:
+            if "metric" in item or "indicator" in item:
                 row = results[item["id"]]
                 return {**row, "label": item.get("label"), "status": row["status"]}
             kind = "all_of" if "all_of" in item else "any_of"
@@ -426,6 +449,8 @@ class RuleSets:
             "A company passes only if every 'must' rule passes; 'nice' rules are reported but never decide the result. "
             "Any unavailable input makes that rule unknown, never a pass.",
             "Rule results describe your criteria, not a recommendation to buy or sell.",
-        ] + ([f"{len(selected['pending_drafts'])} proposed change(s) are waiting for your decision and are not applied."]
+        ] + (["Technical rules use daily adjusted prices from the listing's confirmed Yahoo symbol up to the evaluation "
+              "date; each result names the symbol and last session. Provider revisions can change these values."]
+             if technical else []) + ([f"{len(selected['pending_drafts'])} proposed change(s) are waiting for your decision and are not applied."]
              if selected["pending_drafts"] else []) + list(screen.get("warnings", []))
         return evaluation
