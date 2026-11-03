@@ -58,28 +58,52 @@ A search provider or model can therefore only suggest links; it cannot add numbe
 
 ## 4. Your rules
 
-You decide what "good" means. Rules are saved per user and versioned:
+You decide what "good" means. Rules are saved per user, versioned, and **only change
+when you accept a change**.
+
+**How rules get in.** Either you state them ("profit above zero, revenue growth at
+least 10%"), or you ask the assistant to suggest some. Both create a **draft** that
+shows exactly what would change. Then you:
+
+- **accept** it: it becomes the next version and every later evaluation uses it;
+- **reject** it: your rules stay as they were;
+- **edit** it: ask for a different version; the new draft replaces the old one.
+
+If your app supports MCP approval dialogs (stdio connections such as Claude Code or
+Claude Desktop), Quant Brain shows the yes/no dialog itself, so the assistant cannot
+approve for you; the result records `approved_via: user_dialog`. Otherwise (for
+example the stateless HTTP server) the assistant must ask you in chat and call
+`accept_rules` only after you say yes; that is recorded as
+`assistant_reported_user_approval`. Drafts expire after seven days, and a draft made
+against an older version cannot overwrite newer rules.
 
 | Tool | Use |
 | --- | --- |
-| `set_rules` | Create or replace a rule set (default name `default`). |
-| `add_rules` | Add new rules. |
-| `update_rules` | Change a threshold or label, or remove rules. |
-| `get_rules` | See your rule sets, any version and the change history. |
-| `evaluate_with_rules` | Evaluate companies against your latest (or a chosen) version. |
+| `set_rules` | Propose a new or replacement rule set (default name `default`). |
+| `add_rules` | Propose new rules. |
+| `update_rules` | Propose a changed threshold or label, or removed rules. |
+| `accept_rules` / `reject_rules` | Decide a pending draft (only on your explicit answer). |
+| `get_rules` | See your rule sets, any version, the change history and pending drafts. |
+| `evaluate_with_rules` | Evaluate companies against your latest accepted (or a chosen) version. |
 
-A rule is `{id, label, metric, operator (gte|lte), threshold, period, basis, currency}`.
-Supported metrics include revenue, net_income, basic_eps, diluted_eps,
-operating_income, net_margin, operating_margin, revenue_growth_yoy, cash_conversion
-and debt_to_equity. Every change creates a new version; old versions stay
-readable and re-runnable.
+**What a rule can say.**
+
+- A threshold: `{id, label, metric, operator (gte|lte), threshold, period, basis, currency}`.
+  Metrics include revenue, net_income, basic_eps, diluted_eps, operating_income,
+  net_margin, operating_margin, revenue_growth_yoy, cash_conversion and debt_to_equity.
+- A group: `{id, label, all_of: [...]}` (every rule) or `{id, label, any_of: [...]}`
+  (at least one), nested up to three levels, e.g. *profitable AND (growth ≥ 10% OR
+  margin ≥ 15%)*.
+- A tier on each top-level rule: `must` (default) decides pass or fail; `nice` is
+  reported but never decides the result.
+- Separate named sets for different goals, e.g. `long-term` and `short-term`.
 
 **Evaluating with your rules is the default.** `screen_companies` without `rules`
-uses your saved `default` set. If you have no saved rules, the answer says adding
-them is advised and shows example rules; nothing is saved until you confirm. Every
-evaluation names the rule set, version and a hash of the rules and results, so the
-same rules, companies and date always give the same answer. A company passes only
-if every rule passes; missing data is *unknown*, never a pass.
+uses your saved `default` set. Without saved rules the answer says adding them is
+advised and shows example rules. Every evaluation names the rule set, version and a
+hash of rules and results, so the same rules, companies and date always give the same
+answer. A company passes only if every `must` rule passes; missing data is *unknown*,
+never a pass. Pending drafts are listed but never applied.
 
 ## 5. How to inspect anything
 
@@ -103,7 +127,9 @@ The server ships three MCP prompts your client can list: `setup_my_rules`,
   10% a year with net margin above 8%. Show me the rules before saving."
 - "Research Larsen & Toubro and TCS against my rules. Load missing quarters first
   and tell me which rule version you used."
-- "My rules changed: raise revenue growth to 15%. Then re-evaluate BEL and HAL."
+- "Suggest rules for a 3-year investor who dislikes debt. Show me the draft; I'll
+  accept or edit it."
+- "Raise my revenue growth rule to 15%." (you'll be asked to accept the draft)
 - "News says L&T won an ₹800 crore order. Check it against official filings and my
   rules. What is verified, what is assumed and what is missing?"
 - "Which providers found L&T's filings, and did any document get refused?"
@@ -112,6 +138,10 @@ The server ships three MCP prompts your client can list: `setup_my_rules`,
 
 - The evidence graph (claims linked to supporting, contradicting or missing
   evidence) and opportunity discovery from news.
+- Technical-indicator rules (for example "price above its 200-day average"); the
+  technical tools exist (`analyze_momentum`, `analyze_trend` and others with Yahoo
+  price data, `QUANT_YFINANCE_ENABLED=1`) but are not yet usable inside rules.
+- Saved multi-step workflows with stored reports, and scheduled runs.
 - Reading banks', insurers' and NBFCs' NSE results templates.
 - Reading IFRS filings from the SEC (for example Infosys's 20-F).
 - A web interface; Quant Brain is used through an MCP client.

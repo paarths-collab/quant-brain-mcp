@@ -1,7 +1,7 @@
 # Connecting an MCP client
 
-Quant Brain's release contract describes 92 tools: the 66 retained baseline
-names, 20 market-specific operations, local listing registration and five user rule tools. The server performs deterministic work;
+Quant Brain's release contract describes 94 tools: the 66 retained baseline
+names, 20 market-specific operations, local listing registration and seven user rule tools. The server performs deterministic work;
 the client's assistant interprets results. The optional
 [shared research skill](../../skills/quant-brain-research/SKILL.md) guides three
 journeys and does not change the MCP server or install itself.

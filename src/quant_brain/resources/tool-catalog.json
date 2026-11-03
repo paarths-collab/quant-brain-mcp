@@ -76,6 +76,8 @@
     "set_rules",
     "add_rules",
     "update_rules",
+    "accept_rules",
+    "reject_rules",
     "get_rules",
     "evaluate_with_rules",
     "screen_universe",

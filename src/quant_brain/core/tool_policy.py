@@ -47,7 +47,8 @@ MARKET_WRITES = frozenset(f"{market}_{operation}" for market in ("nse", "us")
 # Searches a local engine, downloads permitted NSE pages and stores facts.
 # Rule sets are owner state; evaluation can materialize derived facts like screening.
 WRITE_TOOLS = WRITE_TOOLS | MARKET_WRITES | {"nse_load_results_history", "nse_import_results_pages",
-                                              "set_rules", "add_rules", "update_rules", "evaluate_with_rules"}
+                                              "set_rules", "add_rules", "update_rules", "accept_rules",
+                                              "reject_rules", "evaluate_with_rules"}
 NETWORK_TOOLS = NETWORK_TOOLS | frozenset(f"{market}_{operation}" for market in ("nse", "us")
                          for operation in ("search_companies", "resolve_company", "get_quote", "get_history",
                                            "discover_company_filings", "sync_company_filings")) | {"nse_load_results_history", "nse_import_results_pages"}

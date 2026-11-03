@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, and the five user rule tools, for a catalog of 92. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, and the seven user rule tools, for a catalog of 94. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -103,13 +103,14 @@ result includes `client_search` guidance. Setup, provider settings and limits:
 
 ### Your evaluation rules
 
-`set_rules(rules, name="default", note=None)`, `add_rules(rules, name, note)`,
-`update_rules(changes=None, remove_ids=None, name, note)`, `get_rules(name=None, version=None)`
-and `evaluate_with_rules(entity_ids, as_of, name="default", version=None)` manage and
-apply the user's own versioned rules. `screen_companies` without `rules` evaluates
-against the saved `default` set; with `rules` it runs a one-off, unsaved check.
-Without saved rules the result is `no_rules` with advice and example rules. See
-[How Quant Brain works](how-it-works.md#4-your-rules).
+`set_rules`, `add_rules` and `update_rules` create a draft (with `proposed_by` user or
+assistant and an optional reason) that changes nothing until `accept_rules(draft_id)`;
+`reject_rules(draft_id)` discards it. Clients that support MCP elicitation get a
+yes/no dialog from the server instead. `get_rules(name=None, version=None)` lists sets,
+versions, history and pending drafts. `evaluate_with_rules(entity_ids, as_of,
+name="default", version=None)` applies the latest accepted version; rules support
+`all_of`/`any_of` groups and `must`/`nice` tiers. `screen_companies` without `rules`
+uses the saved `default` set. See [How Quant Brain works](how-it-works.md#4-your-rules).
 
 ## Historical research jobs
 

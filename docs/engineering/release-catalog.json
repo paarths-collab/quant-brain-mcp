@@ -1252,6 +1252,22 @@
         "network": false,
         "destructive": false
       }
+    },
+    {
+      "name": "accept_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
+    },
+    {
+      "name": "reject_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": false
+      }
     }
   ],
   "expected_catalog": [
@@ -1346,7 +1362,9 @@
     "add_rules",
     "update_rules",
     "get_rules",
-    "evaluate_with_rules"
+    "evaluate_with_rules",
+    "accept_rules",
+    "reject_rules"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
   "compatibility_until": "next_major_release_with_reviewed_migration",
