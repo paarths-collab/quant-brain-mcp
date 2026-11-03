@@ -156,6 +156,23 @@ class BaseMarketAdapter:
         return envelope(self.market, result, status=status, unknowns=discovery.get("gaps", []),
                         assumptions=["Synchronization uses permitted configured sources or supported SEC discovery; coverage is bounded"])
 
+    def results_history(self, owner, entity_id, as_of=None, max_documents=8):
+        from quant_brain.core.filing_monitor import FilingMonitor
+        if self.market != "NSE":
+            raise ValueError("Results history search supports NSE issuers only")
+        self._entity(owner, entity_id)
+        names = {item["name"] for item in self.listings.search(owner, self.market, entity_id, limit=100)["listings"]
+                 if item["entity_id"] == entity_id and item.get("name")}
+        if len(names) != 1:
+            raise ValueError("Register exactly one listing name for this issuer before loading history")
+        result = FilingMonitor(self.path).load_results_history(owner, entity_id, names.pop(), as_of=as_of,
+                                                               max_documents=max_documents)
+        status = "complete" if result["imported"] and not result["search"]["search_failures"] else (
+            "partial" if result["imported"] else "unavailable")
+        unknowns = [] if result["imported"] else ["No matching NSE results page was found by search"]
+        return envelope(self.market, result, status=status, unknowns=unknowns,
+                        assumptions=["Candidate pages come from a local search engine index; each page's company name and NSE symbol are checked before import"])
+
     def financials(self, owner, entity_id, as_of, basis="consolidated", currency=None):
         from quant_brain.core.company_financials import CompanyFinancials
         self._entity(owner, entity_id)

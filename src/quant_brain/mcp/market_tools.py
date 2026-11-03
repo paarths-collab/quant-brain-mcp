@@ -61,6 +61,11 @@ def nse_sync_company_filings(entity_id: str, as_of: str | None = None, max_filin
     return _call('NSE', 'sync', entity_id=entity_id, as_of=as_of, max_filings=max_filings)
 
 
+def nse_load_results_history(entity_id: str, max_documents: int = 8, as_of: str | None = None) -> dict:
+    """NSE: Find past quarterly results pages via local search and import those matching this issuer; bounded, not complete."""
+    return _call('NSE', 'results_history', entity_id=entity_id, max_documents=max_documents, as_of=as_of)
+
+
 def nse_get_company_financials(entity_id: str, as_of: str, basis: str = 'consolidated', currency: str | None = None) -> dict:
     """NSE: Read typed stored financials and compatible changes; derived facts may be persisted."""
     return _call('NSE', 'financials', entity_id=entity_id, as_of=as_of, basis=basis, currency=currency)
@@ -122,4 +127,4 @@ def us_compare_peers(entity_ids: list[str], metrics: list[str], as_of: str, peri
 
 
 def register_market_tools(decorator):
-    return {name: decorator("company_research")(globals()[name]) for name in ['nse_search_companies', 'nse_resolve_company', 'nse_get_quote', 'nse_get_history', 'nse_discover_company_filings', 'nse_sync_company_filings', 'nse_get_company_financials', 'nse_get_readiness', 'nse_compare_peers', 'us_search_companies', 'us_resolve_company', 'us_get_quote', 'us_get_history', 'us_discover_company_filings', 'us_sync_company_filings', 'us_get_company_financials', 'us_get_readiness', 'us_compare_peers']}
+    return {name: decorator("company_research")(globals()[name]) for name in ['nse_search_companies', 'nse_resolve_company', 'nse_get_quote', 'nse_get_history', 'nse_discover_company_filings', 'nse_sync_company_filings', 'nse_load_results_history', 'nse_get_company_financials', 'nse_get_readiness', 'nse_compare_peers', 'us_search_companies', 'us_resolve_company', 'us_get_quote', 'us_get_history', 'us_discover_company_filings', 'us_sync_company_filings', 'us_get_company_financials', 'us_get_readiness', 'us_compare_peers']}

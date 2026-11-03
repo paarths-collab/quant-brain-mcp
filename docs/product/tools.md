@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations plus local `register_listings`, for a catalog of 85. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and local `register_listings`, for a catalog of 86. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -88,6 +88,23 @@ does not establish filing or financial coverage. Search, resolution, discovery,
 sync, financials, readiness and peer comparisons may persist cache or facts and
 are blocked in read-only mode; quote and history are network reads. See the
 [shared research skill](../../skills/quant-brain-research/SKILL.md) for workflows.
+
+### `nse_load_results_history` (NSE only)
+
+Arguments: `entity_id`, `max_documents=8` (1–12), `as_of=None`.
+
+NSE's results feed keeps only the latest filings across all issuers, so older
+quarters drop out within hours. This tool asks a local SearXNG instance
+(`QUANT_SEARXNG_URL`, loopback only) for the issuer's NSE Integrated Filing (Ind AS)
+results pages, then downloads and imports each candidate through the normal
+permission-checked retrieval (`QUANT_EXCHANGE_FETCH_ENABLED=1`). Every page must
+state the registered company name and NSE symbol, an explicit INR unit and
+reporting periods; anything else is skipped with a reason. It extracts revenue,
+total profit for the period and basic/diluted EPS. Availability is taken from the
+submission time in NSE's archive file name. Results list `imported`, `skipped` and
+`quarters_on_file`. Search finds only what public engines index: a missing quarter
+is not proof that no filing exists, and banks/NBFCs (different templates) are not
+supported.
 
 ## Historical research jobs
 

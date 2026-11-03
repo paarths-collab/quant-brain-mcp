@@ -44,10 +44,11 @@ NETWORK_TOOLS = frozenset({
 MARKET_WRITES = frozenset(f"{market}_{operation}" for market in ("nse", "us")
                          for operation in ("search_companies", "resolve_company", "discover_company_filings",
                                            "sync_company_filings", "get_company_financials", "get_readiness", "compare_peers"))
-WRITE_TOOLS = WRITE_TOOLS | MARKET_WRITES
+# Searches a local engine, downloads permitted NSE pages and stores facts.
+WRITE_TOOLS = WRITE_TOOLS | MARKET_WRITES | {"nse_load_results_history"}
 NETWORK_TOOLS = NETWORK_TOOLS | frozenset(f"{market}_{operation}" for market in ("nse", "us")
                          for operation in ("search_companies", "resolve_company", "get_quote", "get_history",
-                                           "discover_company_filings", "sync_company_filings"))
+                                           "discover_company_filings", "sync_company_filings")) | {"nse_load_results_history"}
 
 
 def require_policy(name: str) -> None:

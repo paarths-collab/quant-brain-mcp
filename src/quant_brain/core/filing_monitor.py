@@ -316,6 +316,40 @@ class FilingMonitor:
         return {"imports": imports, "failures": failures, "updated_fact_ids": [fid for item in imports if not item["duplicate"] for fid in item["fact_ids"]],
                 "thesis_updates": updates, "warnings": ["Extraction remains unverified; inspect source locations and coverage."]}
 
+    def load_results_history(self, owner, entity_id, entity_name, as_of=None, max_documents=8, _search=None):
+        """Find past NSE results pages by search and import each one that matches this issuer."""
+        from quant_brain.core.results_discovery import find_results_pages
+        owner = _text(owner, "owner")
+        if not isinstance(entity_id, str) or not re.fullmatch(r"IN:[A-Z0-9._&-]{1,80}", entity_id):
+            raise ValueError("entity_id must be an Indian issuer identifier (IN:<NSE symbol>)")
+        if type(max_documents) is not int or not 1 <= max_documents <= 12:
+            raise ValueError("max_documents must be 1-12")
+        cutoff = as_of or datetime.now(timezone.utc).isoformat()
+        _time(cutoff)
+        found = find_results_pages(entity_name, entity_id[3:], limit=max_documents, search=_search)
+        imported, skipped = [], []
+        for candidate in found["candidates"]:
+            document = {"market": "IN", "entity_id": entity_id, "entity_name": entity_name,
+                        "url": candidate["url"], "available_at": candidate["filed_at"]}
+            try:
+                result = self._import(owner, document, cutoff)
+            except (ValueError, FactContractError) as exc:
+                skipped.append({"url": candidate["url"], "reason": str(exc)[:300]})
+                continue
+            facts = [f for f in (self.store.get_fact(owner, fid) for fid in result["fact_ids"]) if f]
+            imported.append({"url": candidate["url"], "filed_at": candidate["filed_at"],
+                             "duplicate": bool(result.get("duplicate")),
+                             "periods": sorted({f"{f.period_start}..{f.period_end}" for f in facts}),
+                             "fact_ids": result["fact_ids"]})
+        quarters = sorted({p for item in imported for p in item["periods"]
+                           if 89 <= (datetime.fromisoformat(p.split("..")[1]) - datetime.fromisoformat(p.split("..")[0])).days + 1 <= 92})
+        updates = self._update_theses(owner, entity_id, cutoff) if any(not i["duplicate"] for i in imported) else []
+        return {"entity_id": entity_id, "imported": imported, "skipped": skipped,
+                "quarters_on_file": quarters, "search": {k: found[k] for k in ("queries", "search_failures", "coverage")},
+                "thesis_updates": updates,
+                "warnings": ["Search finds pages that public search engines happen to index; missing quarters are not proof that no filing exists.",
+                             "Extraction remains unverified; inspect source locations and coverage."]}
+
     def configure_filing_sources(self, owner, entity_id, documents):
         return self.sources.configure(owner, entity_id, documents)
 

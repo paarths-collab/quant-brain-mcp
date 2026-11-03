@@ -1094,6 +1094,14 @@
       }
     },
     {
+      "name": "nse_load_results_history",
+      "policy": {
+        "writes": true,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
       "name": "nse_get_company_financials",
       "policy": {
         "writes": true,
@@ -1257,6 +1265,7 @@
     "nse_resolve_company",
     "nse_search_companies",
     "nse_sync_company_filings",
+    "nse_load_results_history",
     "plot_charts",
     "poll_filing_watches",
     "preprocess_filing",
