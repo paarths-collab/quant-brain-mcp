@@ -148,3 +148,43 @@ def test_local_registration_cannot_downgrade_provider_identity(adapter,monkeypat
 @pytest.mark.parametrize('kwargs',[{'limit':True},{'limit':101},{'offset':-1},{'refresh':1}])
 def test_invalid_search_bounds(adapter,kwargs):
     assert adapter.search('alice',**kwargs)['error']['code']=='invalid_input'
+
+
+class _FakeTicker:
+    """Synthetic yfinance Ticker: full profile withheld (as Yahoo does for cloud hosts)."""
+    def __init__(self, info, fast):
+        self._info, self.fast_info = info, fast
+
+    def get_info(self):
+        if isinstance(self._info, Exception):
+            raise self._info
+        return self._info
+
+
+@pytest.mark.parametrize('info', [{}, {'quoteType': 'EQUITY'}, RuntimeError('blocked')])
+def test_metadata_falls_back_to_quote_metadata_when_profile_is_withheld(monkeypatch, info):
+    from quant_brain.markets import us
+    fast = {'exchange': 'NSI', 'quoteType': 'EQUITY', 'currency': 'INR'}
+    monkeypatch.setattr('quant_brain.core.optional_yahoo.yf', SimpleNamespace(Ticker=lambda s: _FakeTicker(info, fast)))
+    monkeypatch.setenv('QUANT_YFINANCE_ENABLED', '1')
+    got = us._yahoo_metadata('SYNTH.NS')
+    assert got == {'symbol': 'SYNTH.NS', 'exchange': 'NSI', 'quoteType': 'EQUITY', 'currency': 'INR',
+                   'metadata_source': 'yahoo_quote_metadata'}
+
+
+def test_metadata_prefers_full_profile_and_refuses_empty_quote_metadata(monkeypatch):
+    from quant_brain.markets import us
+    monkeypatch.setenv('QUANT_YFINANCE_ENABLED', '1')
+    monkeypatch.setattr('quant_brain.core.optional_yahoo.yf', SimpleNamespace(Ticker=lambda s: _FakeTicker(metadata(longName='Synthetic Co'), {})))
+    assert us._yahoo_metadata('SYNTH.NS')['longName'] == 'Synthetic Co'
+    monkeypatch.setattr('quant_brain.core.optional_yahoo.yf', SimpleNamespace(Ticker=lambda s: _FakeTicker({}, {'exchange': None})))
+    assert us._yahoo_metadata('SYNTH.NS') == {}
+
+
+def test_quote_metadata_resolution_keeps_registered_name_and_records_source(adapter, monkeypatch):
+    local(adapter)
+    enable(monkeypatch, data={**metadata(), 'metadata_source': 'yahoo_quote_metadata'})
+    result = adapter.resolve('alice', 'SYNTH', refresh=True)
+    listing = result['result']['listing']
+    assert result['status'] == 'complete' and listing['provider_symbols'] == {'yahoo': 'SYNTH.NS'}
+    assert listing['name'] == 'Synthetic Company' and listing['identity_basis'] == 'yahoo_quote_metadata'

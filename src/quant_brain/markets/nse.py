@@ -124,11 +124,11 @@ class NSEAdapter(BaseMarketAdapter):
             isin = None
         item = {"listing_id": "NSE:" + symbol, "entity_id": prior["entity_id"] if prior else "IN:" + symbol,
                 "market": "NSE", "country": "IN", "exchange": "NSE", "symbol": symbol,
-                "name": info.get("longName") or info.get("shortName") or symbol,
+                "name": info.get("longName") or info.get("shortName") or (prior or {}).get("name") or symbol,
                 "security_type": "EQUITY", "security_id": isin or (prior or {}).get("security_id"),
                 "share_class": None, "currency": currency, "provider_symbols": {"yahoo": provider_symbol},
                 "source_url": source_url, "retrieved_at": retrieved, "identity_status": "resolved",
-                "identity_basis": "yahoo_metadata", "verification_status": "provider_reported"}
+                "identity_basis": info.get("metadata_source", "yahoo_metadata"), "verification_status": "provider_reported"}
         if isin:
             item["isin"] = isin
         elif prior and prior.get("isin"):
