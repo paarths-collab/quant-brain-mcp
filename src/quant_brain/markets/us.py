@@ -121,11 +121,34 @@ def _yahoo_metadata(symbol):
     check_fetch_permission("https://query1.finance.yahoo.com/v10/finance/quoteSummary/" + symbol)
     executor = ThreadPoolExecutor(max_workers=1)
     try:
-        return executor.submit(yf.Ticker(symbol).get_info).result(timeout=20)
+        info = None
+        try:
+            info = executor.submit(yf.Ticker(symbol).get_info).result(timeout=20)
+        except FutureTimeout as exc:
+            raise ProviderUnavailable("Yahoo metadata request timed out") from exc
+        except Exception:
+            info = None
+        if isinstance(info, dict) and info.get("symbol"):
+            return info
+        # Yahoo often withholds the full profile from cloud hosts. Its quote
+        # metadata still states the exact symbol's exchange, type and currency.
+        return executor.submit(_yahoo_quote_metadata, symbol).result(timeout=20)
     except FutureTimeout as exc:
         raise ProviderUnavailable("Yahoo metadata request timed out") from exc
     finally:
         executor.shutdown(wait=False, cancel_futures=True)
+
+
+def _yahoo_quote_metadata(symbol):
+    """Exchange, quote type and currency for the exact symbol from Yahoo's quote metadata."""
+    from quant_brain.core.optional_yahoo import yf
+    fast = yf.Ticker(symbol).fast_info
+    read = (lambda key: fast.get(key)) if hasattr(fast, "get") else (lambda key: getattr(fast, key, None))
+    exchange, quote_type, currency = read("exchange"), read("quoteType"), read("currency")
+    if not exchange or not quote_type:
+        return {}
+    return {"symbol": symbol, "exchange": exchange, "quoteType": quote_type, "currency": currency,
+            "metadata_source": "yahoo_quote_metadata"}
 
 
 class USAdapter(BaseMarketAdapter):
