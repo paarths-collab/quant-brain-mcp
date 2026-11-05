@@ -856,38 +856,51 @@ def _india_xbrl(result: ParsedFiling, body: bytes, available_at: datetime | None
 
 
 class _NSEResultsTables(HTMLParser):
-    """Collect (section heading, row cells) from NSE's rendered integrated-filing page."""
+    """Collect (section heading, row cells) from NSE's rendered integrated-filing page.
+
+    Text is gathered in lists (linear time) and bounded, so a crafted page cannot
+    make parsing quadratic or unbounded.
+    """
+
+    MAX_ROWS = 5000
+    MAX_CELL_CHARS = 20000
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.rows: list[tuple[str, list[str]]] = []
         self.section = ""
         self._row: list[str] | None = None
-        self._cell: str | None = None
-        self._heading: str | None = None
+        self._cell: list[str] | None = None
+        self._cell_len = 0
+        self._heading: list[str] | None = None
         self._skip = 0
+
+    def _text(self, parts):
+        return " ".join("".join(parts).split())
 
     def handle_starttag(self, tag, attrs):
         if tag in ("script", "style"):
             self._skip += 1
         elif tag in ("h1", "h2", "h3", "h4"):
-            self._heading = ""
+            self._heading = []
         elif tag == "tr":
             self._row = []
         elif tag in ("td", "th") and self._row is not None:
-            self._cell = ""
+            self._cell, self._cell_len = [], 0
 
     def handle_endtag(self, tag):
+        if len(self.rows) >= self.MAX_ROWS:
+            raise InsufficientEvidence("NSE results page has too many table rows")
         if tag in ("script", "style"):
             self._skip = max(0, self._skip - 1)
         elif tag in ("h1", "h2", "h3", "h4") and self._heading is not None:
-            text = " ".join(self._heading.split())
+            text = self._text(self._heading)
             if text and not text.lower().startswith("amount in"):
                 self.section = text
             self.rows.append((self.section, ["#heading", text]))
             self._heading = None
         elif tag in ("td", "th") and self._row is not None and self._cell is not None:
-            self._row.append(" ".join(self._cell.split()))
+            self._row.append(self._text(self._cell))
             self._cell = None
         elif tag == "tr" and self._row is not None:
             cells = [c for c in self._row if c]
@@ -899,9 +912,12 @@ class _NSEResultsTables(HTMLParser):
         if self._skip:
             return
         if self._cell is not None:
-            self._cell += data
-        if self._heading is not None:
-            self._heading += data
+            self._cell_len += len(data)
+            if self._cell_len > self.MAX_CELL_CHARS:
+                raise InsufficientEvidence("NSE results page has an oversized table cell")
+            self._cell.append(data)
+        if self._heading is not None and sum(map(len, self._heading)) < self.MAX_CELL_CHARS:
+            self._heading.append(data)
 
 
 _NSE_PAGE_SCALES = {"actual": "ones", "actuals": "ones", "ones": "ones", "thousand": "thousand", "thousands": "thousand",

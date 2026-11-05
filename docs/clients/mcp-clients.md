@@ -1,12 +1,21 @@
 # Connecting an MCP client
 
-Quant Brain's release contract describes 98 tools: the 66 retained baseline
-names, 20 market-specific operations, local listing registration, seven user rule tools and four workflow tools. The server performs deterministic work;
+Quant Brain's release contract describes 100 tools: the 66 retained baseline
+names, 20 market-specific operations, local listing registration, nine user rule tools and four workflow tools. The server performs deterministic work;
 the client's assistant interprets results. The optional
 [shared research skill](../../skills/quant-brain-research/SKILL.md) guides three
 journeys and does not change the MCP server or install itself.
 
 See [the local-first setup and optional provider guide](local-research.md).
+
+## Recommended clients
+
+Use **Claude Code** or **Codex**. Company research means opening filings, importing
+them and checking periods, basis and units over many steps; agentic coding clients
+do that work, while chat apps tend to answer from search snippets without opening
+the documents. Both clients also bring their own web search, so Quant Brain's
+optional search providers can stay switched off. Quant Brain is self-hosted: run it
+locally over stdio, or on your own server over HTTP.
 
 ## Local setup
 

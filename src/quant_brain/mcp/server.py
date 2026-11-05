@@ -1550,16 +1550,29 @@ class _RuleDecision(BaseModel):
     accept: bool = Field(description="Yes makes this the active version of your rules; No discards the change")
 
 
+class _RuleDeletion(BaseModel):
+    accept: bool = Field(description="Yes permanently deletes this rule set and its history; No keeps it unchanged")
+
+
 def _confirm_rule_draft(result: dict) -> dict:
     """If the client supports it, ask the user directly to accept or reject a proposed rule change."""
     if not isinstance(result, dict) or result.get("status") != "pending_approval":
         return result
     draft, changes = result["draft"], result["changes"]
-    summary = json.dumps({"rule_set": draft["name"], "proposed_by": draft["proposed_by"], "reason": draft["reason"],
-                          "added": [i["id"] for i in changes["added"]], "removed": changes["removed"],
-                          "changed": {c["id"]: c["fields"] for c in changes["changed"]}}, indent=1)[:3000]
-    answer = _ask_user("Quant Brain: review this change to your evaluation rules. Nothing changes unless you accept.\n" + summary,
-                       _RuleDecision)
+    if draft["change"] == "delete":
+        headline = (f"Quant Brain: PERMANENTLY DELETE your rule set '{draft['name']}' and all {draft['base_version']} of its "
+                    "versions? This cannot be undone. Nothing is deleted unless you accept.")
+        summary = json.dumps({"delete_rule_set": draft["name"], "rules_removed": changes["removed"],
+                              "proposed_by": draft["proposed_by"], "reason": draft["reason"]}, indent=1)[:3000]
+        schema = _RuleDeletion
+    else:
+        headline = "Quant Brain: review this change to your evaluation rules. Nothing changes unless you accept."
+        summary = json.dumps({"rule_set": draft["name"], "change": draft["change"], "proposed_by": draft["proposed_by"],
+                              "reason": draft["reason"], "added": [i["id"] for i in changes["added"]],
+                              "removed": changes["removed"], "changed": {c["id"]: c["fields"] for c in changes["changed"]}},
+                             indent=1)[:3000]
+        schema = _RuleDecision
+    answer = _ask_user(headline + "\n" + summary, schema)
     if answer is None or getattr(answer, "action", None) == "cancel":
         return result  # stays pending; the assistant must ask the user
     decision = "accept" if answer.action == "accept" and answer.data is not None and answer.data.accept is True else "reject"
@@ -1597,6 +1610,22 @@ def update_rules(changes: list[dict] | None = None, remove_ids: list[str] | None
 
 
 @tracked_tool("company_research")
+def delete_rules(rule_ids: list[str], name: str = "default", note: str | None = None, reason: str | None = None,
+                 proposed_by: Literal["user", "assistant"] = "user") -> dict:
+    """Propose deleting specific top-level rules from your rule set; creates a draft for the user to accept."""
+    return _confirm_rule_draft(_desk_call("rules", "delete_rules", name=name, rule_ids=rule_ids, note=note, reason=reason,
+                                          proposed_by=proposed_by))
+
+
+@tracked_tool("company_research")
+def delete_rule_set(name: str, note: str | None = None, reason: str | None = None,
+                    proposed_by: Literal["user", "assistant"] = "user") -> dict:
+    """Propose deleting a whole rule set and its history; nothing is deleted until the user accepts."""
+    return _confirm_rule_draft(_desk_call("rules", "delete_rule_set", name=name, note=note, reason=reason,
+                                          proposed_by=proposed_by))
+
+
+@tracked_tool("company_research")
 def accept_rules(draft_id: str) -> dict:
     """Make a pending rule draft the active version. Call ONLY after the user explicitly accepted it."""
     return _desk_call("rules", "decide", draft_id=draft_id, decision="accept",
@@ -1617,13 +1646,15 @@ def get_rules(name: str | None = None, version: int | None = None) -> dict:
 
 
 @tracked_tool("company_research")
-def evaluate_with_rules(entity_ids: list[str], as_of: str, name: str = "default", version: int | None = None) -> dict:
+def evaluate_with_rules(entity_ids: list[str], as_of: str, name: str = "default", version: int | None = None,
+                        rule_ids: list[str] | None = None) -> dict:
     """Evaluate 1-25 companies ONLY against your saved rules; names the rule set, version and hashes used.
 
     Each criterion is pass, fail or unknown with values and source fact IDs. A company passes only if every
-    rule passes. Same rules, companies and cutoff always give the same answer. Not a recommendation.
+    must rule passes. rule_ids runs only those top-level rules. With no saved rules, a starter draft is prepared
+    for the user to accept or edit. Same rules, companies and cutoff always give the same answer. Not a recommendation.
     """
-    return _desk_call("rules", "evaluate", entity_ids=entity_ids, as_of=as_of, name=name, version=version)
+    return _desk_call("rules", "evaluate", entity_ids=entity_ids, as_of=as_of, name=name, version=version, rule_ids=rule_ids)
 
 
 @tracked_tool("company_research")

@@ -25,6 +25,8 @@ WRITE_TOOLS = frozenset({
 DESTRUCTIVE_TOOLS = frozenset({
     "register_listings", "price_alert", "cancel_research", "configure_filing_sources", "configure_filing_feed",
     "watch_company_filings", "register_companies", "lookup_listed_companies",
+    # Accepting a delete draft removes rules, so accept is destructive too.
+    "delete_rules", "delete_rule_set", "accept_rules",
 })
 NETWORK_TOOLS = frozenset({
     "generate_optimized_verdict", "get_company_profile", "get_quote", "get_news",
@@ -47,7 +49,7 @@ MARKET_WRITES = frozenset(f"{market}_{operation}" for market in ("nse", "us")
 # Searches a local engine, downloads permitted NSE pages and stores facts.
 # Rule sets are owner state; evaluation can materialize derived facts like screening.
 WRITE_TOOLS = WRITE_TOOLS | MARKET_WRITES | {"nse_load_results_history", "nse_import_results_pages",
-                                              "set_rules", "add_rules", "update_rules", "accept_rules",
+                                              "set_rules", "add_rules", "update_rules", "delete_rules", "delete_rule_set", "accept_rules",
                                               "reject_rules", "evaluate_with_rules", "save_workflow", "run_workflow"}
 NETWORK_TOOLS = NETWORK_TOOLS | frozenset(f"{market}_{operation}" for market in ("nse", "us")
                          for operation in ("search_companies", "resolve_company", "get_quote", "get_history",

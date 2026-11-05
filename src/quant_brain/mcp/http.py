@@ -8,8 +8,10 @@ PUBLIC_BODY_BYTES = 8 * 1024 * 1024
 
 
 def create_app():
+    # The public server is stateless (no server-initiated messages), so idle GET
+    # streams are refused instead of occupying the four shared request slots.
     return SecureMCPMiddleware(
-        mcp.streamable_http_app(), max_body_bytes=PUBLIC_BODY_BYTES,
+        mcp.streamable_http_app(), max_body_bytes=PUBLIC_BODY_BYTES, allow_get_streams=False,
     )
 
 

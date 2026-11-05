@@ -1258,7 +1258,7 @@
       "policy": {
         "writes": true,
         "network": false,
-        "destructive": false
+        "destructive": true
       }
     },
     {
@@ -1299,6 +1299,22 @@
         "writes": false,
         "network": false,
         "destructive": false
+      }
+    },
+    {
+      "name": "delete_rules",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
+      }
+    },
+    {
+      "name": "delete_rule_set",
+      "policy": {
+        "writes": true,
+        "network": false,
+        "destructive": true
       }
     }
   ],
@@ -1400,7 +1416,9 @@
     "save_workflow",
     "get_workflows",
     "run_workflow",
-    "get_workflow_runs"
+    "get_workflow_runs",
+    "delete_rules",
+    "delete_rule_set"
   ],
   "unknown_policy": "reject_registration_and_dispatch",
   "compatibility_until": "next_major_release_with_reviewed_migration",

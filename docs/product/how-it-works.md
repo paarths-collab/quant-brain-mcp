@@ -82,6 +82,7 @@ against an older version cannot overwrite newer rules.
 | `set_rules` | Propose a new or replacement rule set (default name `default`). |
 | `add_rules` | Propose new rules. |
 | `update_rules` | Propose a changed threshold or label, or removed rules. |
+| `delete_rules` / `delete_rule_set` | Propose deleting some rules, or a whole set (also needs your acceptance). |
 | `accept_rules` / `reject_rules` | Decide a pending draft (only on your explicit answer). |
 | `get_rules` | See your rule sets, any version, the change history and pending drafts. |
 | `evaluate_with_rules` | Evaluate companies against your latest accepted (or a chosen) version. |
@@ -108,9 +109,19 @@ against an older version cannot overwrite newer rules.
   reported but never decides the result.
 - Separate named sets for different goals, e.g. `long-term` and `short-term`.
 
+**Run specific rules.** `evaluate_with_rules(..., rule_ids=["profitable", "uptrend"])` checks only
+those rules (at least one must be a `must` rule); the result names which rules ran.
+
+**Permanent rules.** With `QUANT_RULES_DATABASE_URL` set to a PostgreSQL database (a free Neon or
+Supabase database works), rule sets, drafts and workflows are stored there and survive
+restarts (this is separate from `DATABASE_URL`, which only serves alerts and telemetry).
+Without it they live in the server's local file, which a host without a persistent disk loses on
+every restart; rule reads, drafts and evaluations say which storage is in use.
+
 **Evaluating with your rules is the default.** `screen_companies` without `rules`
-uses your saved `default` set. Without saved rules the answer says adding them is
-advised and shows example rules. Every evaluation names the rule set, version and a
+uses your saved `default` set. Without saved rules Quant Brain never evaluates: it prepares
+a **starter draft** of example rules and asks you to accept, edit or reject it; nothing is
+active until you accept. Every evaluation names the rule set, version and a
 hash of rules and results, so the same rules, companies and date always give the same
 answer. A company passes only if every `must` rule passes; missing data is *unknown*,
 never a pass. Pending drafts are listed but never applied.

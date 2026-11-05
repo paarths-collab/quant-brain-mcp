@@ -24,6 +24,7 @@ import re
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from quant_brain.core import durable_db
 from quant_brain.core.fact_store import FactStore, FactStoreError
 from quant_brain.core.research_analytics import ResearchAnalytics, cutoff, entities, number, text
 
@@ -52,6 +53,11 @@ _RULE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,59}")
 ADVICE = ("Adding your own rules is advised: evaluations then always use your saved metrics and thresholds, "
           "so the same question gets the same answer every time. Propose them with set_rules and accept the "
           "draft; Quant Brain never chooses thresholds for you.")
+def example_rules(currency: str = "INR") -> list[dict]:
+    """Starter rules; the monetary profit rule uses the evaluated companies' currency."""
+    return [{**rule, "currency": currency} if rule.get("currency") else rule for rule in EXAMPLE_RULES]
+
+
 EXAMPLE_RULES = [
     {"id": "profitable", "label": "Profit in the latest quarter", "tier": "must", "metric": "net_income",
      "operator": "gte", "threshold": "0", "period": "quarterly", "currency": "INR"},
@@ -181,6 +187,14 @@ def diff(old: list[dict] | None, new: list[dict]) -> dict:
             "changed": changed}
 
 
+def storage_info() -> dict:
+    if durable_db.backend() == "postgres":
+        return {"storage": "postgres", "storage_permanent": True}
+    return {"storage": "local_file", "storage_permanent": None,
+            "storage_note": ("Rules are saved in the server's local file. On hosts without a persistent disk "
+                             f"they are lost on restart; set {durable_db.ENV} to keep them permanently.")}
+
+
 def no_rules_response(name: str) -> dict:
     return {"status": "no_rules", "rule_set": {"name": name, "version": None}, "companies": [],
             "advice": ADVICE, "example_rules": EXAMPLE_RULES,
@@ -209,6 +223,9 @@ class RuleSets:
             rules TEXT NOT NULL, rules_sha256 TEXT NOT NULL, change TEXT NOT NULL, note TEXT, reason TEXT,
             proposed_by TEXT NOT NULL, status TEXT NOT NULL, created_at TEXT NOT NULL, expires_at TEXT NOT NULL,
             decided_at TEXT, decided_via TEXT, PRIMARY KEY(owner, id))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS rule_set_tombstones (
+            owner TEXT NOT NULL, name TEXT NOT NULL, last_version INTEGER NOT NULL, deleted_at TEXT NOT NULL,
+            PRIMARY KEY(owner, name))""")
 
     @staticmethod
     def _name(name) -> str:
@@ -238,6 +255,14 @@ class RuleSets:
                          (owner, name)).fetchone()
         return self._version(row) if row else None
 
+    @staticmethod
+    def _base_version(db, owner, name, current):
+        """Version a new draft builds on: the active one, else the last deleted one, else 0."""
+        if current is not None:
+            return current["version"]
+        row = db.execute("SELECT last_version FROM rule_set_tombstones WHERE owner=? AND name=?", (owner, name)).fetchone()
+        return row["last_version"] if row else 0
+
     def _expire(self, db, owner):
         db.execute("UPDATE rule_set_drafts SET status='expired', decided_at=? WHERE owner=? AND status='pending' AND expires_at<?",
                    (_now().isoformat(), owner, _now().isoformat()))
@@ -248,20 +273,26 @@ class RuleSets:
         owner, name = text(owner, "owner"), self._name(name)
         note = text(note, "note", 500) if note is not None else None
         reason = text(reason, "reason", 1000) if reason is not None else None
-        if proposed_by not in ("user", "assistant"):
+        if proposed_by not in ("user", "assistant", "quant_brain_starter"):
             raise ValueError("proposed_by must be 'user' or 'assistant'")
-        with self.store._connection() as db:
-            self._schema(db)
-            db.execute("BEGIN IMMEDIATE")
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "rule_sets", self._schema)
+            db.begin_exclusive(owner)
             self._expire(db, owner)
             current = self._latest(db, owner, name)
-            rules = normalize_set(build(current))
+            if change == "delete":
+                if current is None:
+                    raise ValueError(f"rule set {name!r} does not exist")
+                rules = []
+            else:
+                rules = normalize_set(build(current))
             if current and _canonical(rules) == _canonical(current["rules"]):
                 return {"status": "unchanged", "rule_set": current, "message": "This matches your current rules; nothing to accept."}
-            if current is None and db.execute("SELECT count(DISTINCT name) FROM rule_set_versions WHERE owner=?",
-                                              (owner,)).fetchone()[0] >= MAX_SETS:
+            if current is None and db.execute("SELECT count(DISTINCT name) AS n FROM rule_set_versions WHERE owner=?",
+                                              (owner,)).fetchone()["n"] >= MAX_SETS:
                 raise ValueError(f"rule set limit reached ({MAX_SETS} per owner)")
-            if db.execute("SELECT count(*) FROM rule_set_drafts WHERE owner=? AND status='pending'", (owner,)).fetchone()[0] >= MAX_PENDING_DRAFTS:
+            if db.execute("SELECT count(*) AS n FROM rule_set_drafts WHERE owner=? AND status='pending' AND name<>?",
+                          (owner, name)).fetchone()["n"] >= MAX_PENDING_DRAFTS:
                 raise ValueError("too many pending drafts; accept or reject some first")
             # A new proposal for the same set replaces earlier undecided ones.
             db.execute("UPDATE rule_set_drafts SET status='superseded', decided_at=? WHERE owner=? AND name=? AND status='pending'",
@@ -269,12 +300,14 @@ class RuleSets:
             draft_id = "draft-" + uuid.uuid4().hex[:16]
             created = _now()
             db.execute("INSERT INTO rule_set_drafts VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                       (owner, draft_id, name, current["version"] if current else 0, _canonical(rules), _sha(rules),
+                       (owner, draft_id, name, self._base_version(db, owner, name, current), _canonical(rules), _sha(rules),
                         change, note, reason, proposed_by, "pending", created.isoformat(),
                         (created + DRAFT_LIFETIME).isoformat(), None, None))
             draft = self._draft(db.execute("SELECT * FROM rule_set_drafts WHERE owner=? AND id=?", (owner, draft_id)).fetchone())
         return {"status": "pending_approval", "draft": draft, "current_version": current["version"] if current else None,
-                "changes": diff(current["rules"] if current else None, rules),
+                **storage_info(),
+                "changes": ({"delete_rule_set": name, "removed": [r["id"] for r in current["rules"]], "added": [], "changed": []}
+                            if change == "delete" else diff(current["rules"] if current else None, rules)),
                 "message": ("Nothing changes until you accept this draft. Accept it, reject it, or propose an edited "
                             "version (which replaces this draft)."),
                 "next_actions": [{"tool": "accept_rules", "draft_id": draft_id}, {"tool": "reject_rules", "draft_id": draft_id}]}
@@ -296,6 +329,19 @@ class RuleSets:
                 raise ValueError(f"rule ids already exist: {', '.join(clash)}; use update_rules")
             return current["rules"] + list(rules)
         return self._propose(owner, name, "add", build, note, reason, proposed_by)
+
+    def delete_rules(self, owner, name, rule_ids, note=None, reason=None, proposed_by="user"):
+        """Propose removing top-level rules by id (use delete_rule_set to remove every rule)."""
+        if not isinstance(rule_ids, list) or not rule_ids:
+            raise ValueError("supply the ids of the rules to delete")
+        current = self.get_rules(owner, name) if self._name(name) in {s["name"] for s in self.get_rules(owner)["rule_sets"]} else None
+        if current and set(rule_ids) >= {r["id"] for r in current["rules"]}:
+            raise ValueError("that would delete every rule; use delete_rule_set to delete the whole set")
+        return self.update_rules(owner, name, remove_ids=rule_ids, note=note, reason=reason, proposed_by=proposed_by)
+
+    def delete_rule_set(self, owner, name, note=None, reason=None, proposed_by="user"):
+        """Propose deleting a whole rule set and its history; needs acceptance like any change."""
+        return self._propose(owner, name, "delete", None, note, reason, proposed_by)
 
     def update_rules(self, owner, name, changes=None, remove_ids=None, note=None, reason=None, proposed_by="user"):
         """Propose changing top-level rules by id and/or removing them."""
@@ -323,9 +369,9 @@ class RuleSets:
             raise ValueError("decision must be accept or reject")
         if decided_via not in ("user_dialog", "assistant_reported_user_approval"):
             raise ValueError("unsupported approval channel")
-        with self.store._connection() as db:
-            self._schema(db)
-            db.execute("BEGIN IMMEDIATE")
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "rule_sets", self._schema)
+            db.begin_exclusive(owner)
             self._expire(db, owner)
             row = db.execute("SELECT * FROM rule_set_drafts WHERE owner=? AND id=?", (owner, text(draft_id, "draft_id"))).fetchone()
             if row is None:
@@ -339,9 +385,20 @@ class RuleSets:
                            (now, decided_via, text(reason, "reason", 1000) if reason else None, owner, draft_id))
                 return {"status": "rejected", "draft_id": draft_id, "message": "Draft rejected; your rules are unchanged."}
             current = self._latest(db, owner, draft["name"])
-            if (current["version"] if current else 0) != draft["base_version"]:
+            if self._base_version(db, owner, draft["name"], current) != draft["base_version"]:
                 db.execute("UPDATE rule_set_drafts SET status='superseded', decided_at=? WHERE owner=? AND id=?", (now, owner, draft_id))
                 raise ValueError("your rules changed after this draft was made; propose it again against the current version")
+            if draft["change"] == "delete":
+                # Keep the last version number so a re-created set never reuses old version numbers.
+                db.execute("""INSERT INTO rule_set_tombstones VALUES (?,?,?,?)
+                              ON CONFLICT(owner, name) DO UPDATE SET last_version=excluded.last_version, deleted_at=excluded.deleted_at""",
+                           (owner, draft["name"], draft["base_version"], now))
+                db.execute("DELETE FROM rule_set_versions WHERE owner=? AND name=?", (owner, draft["name"]))
+                db.execute("UPDATE rule_set_drafts SET status='accepted', decided_at=?, decided_via=? WHERE owner=? AND id=?",
+                           (now, decided_via, owner, draft_id))
+                return {"status": "deleted", "rule_set": {"name": draft["name"], "deleted_versions": draft["base_version"]},
+                        "approved_via": decided_via,
+                        "message": f"Rule set '{draft['name']}' was deleted. Evaluations with it now ask you to add rules."}
             version = draft["base_version"] + 1
             if version > MAX_VERSIONS:
                 raise ValueError(f"version limit reached ({MAX_VERSIONS}); create a new rule set")
@@ -354,20 +411,48 @@ class RuleSets:
         return {"status": "accepted", "rule_set": saved, "approved_via": decided_via,
                 "message": f"Version {version} of '{draft['name']}' is now active for every evaluation."}
 
+    def _starter(self, owner, name, currency):
+        """Return the pending starter-style draft for this set, creating one only if the set has no rules."""
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "rule_sets", self._schema)
+            db.begin_exclusive(owner)
+            self._expire(db, owner)
+            current = self._latest(db, owner, name)
+            if current is not None:
+                return None  # rules were accepted meanwhile; evaluate them instead
+            row = db.execute("""SELECT * FROM rule_set_drafts WHERE owner=? AND name=? AND status='pending'
+                                ORDER BY created_at DESC LIMIT 1""", (owner, name)).fetchone()
+            if row is not None:
+                return self._draft(row)
+            # Respect a rejected starter: do not keep re-proposing it on every evaluation.
+            if db.execute("""SELECT 1 FROM rule_set_drafts WHERE owner=? AND name=? AND status='rejected'
+                             AND proposed_by='quant_brain_starter' LIMIT 1""", (owner, name)).fetchone():
+                return False
+            if db.execute("SELECT count(*) AS n FROM rule_set_drafts WHERE owner=? AND status='pending'",
+                          (owner,)).fetchone()["n"] >= MAX_PENDING_DRAFTS:
+                return False
+            rules = normalize_set(example_rules(currency))
+            draft_id, created = "draft-" + uuid.uuid4().hex[:16], _now()
+            db.execute("INSERT INTO rule_set_drafts VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                       (owner, draft_id, name, self._base_version(db, owner, name, None), _canonical(rules), _sha(rules),
+                        "set", None, "Starter rules prepared because you have none. Change the thresholds to your own before accepting.",
+                        "quant_brain_starter", "pending", created.isoformat(), (created + DRAFT_LIFETIME).isoformat(), None, None))
+            return self._draft(db.execute("SELECT * FROM rule_set_drafts WHERE owner=? AND id=?", (owner, draft_id)).fetchone())
+
     # ----------------------------- reads -----------------------------
 
     def get_rules(self, owner, name=None, version=None):
         """List rule sets, or read one (latest or a version) with history and pending drafts."""
         owner = text(owner, "owner")
-        with self.store._connection() as db:
-            self._schema(db)
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "rule_sets", self._schema)
             self._expire(db, owner)
             pending = [self._draft(r) for r in db.execute(
                 "SELECT * FROM rule_set_drafts WHERE owner=? AND status='pending' ORDER BY created_at", (owner,)).fetchall()]
             if name is None:
                 rows = db.execute("""SELECT name, max(version) AS version, count(*) AS versions FROM rule_set_versions
                                      WHERE owner=? GROUP BY name ORDER BY name""", (owner,)).fetchall()
-                return {"rule_sets": [dict(r) for r in rows], "pending_drafts": pending}
+                return {"rule_sets": [dict(r) for r in rows], "pending_drafts": pending, **storage_info()}
             name = self._name(name)
             if version is None:
                 selected = self._latest(db, owner, name)
@@ -383,18 +468,51 @@ class RuleSets:
                         "rules_sha256": r["rules_sha256"]}
                        for r in db.execute("SELECT * FROM rule_set_versions WHERE owner=? AND name=? ORDER BY version",
                                            (owner, name)).fetchall()]
-        return {**selected, "history": history, "pending_drafts": [d for d in pending if d["name"] == name]}
+        return {**selected, "history": history, "pending_drafts": [d for d in pending if d["name"] == name], **storage_info()}
 
     # ----------------------------- evaluation -----------------------------
 
-    def evaluate(self, owner, entity_ids, as_of, name="default", version=None, _price_fetch=None):
+    def evaluate(self, owner, entity_ids, as_of, name="default", version=None, rule_ids=None, _price_fetch=None):
         """Evaluate companies against the owner's accepted rules only, naming the version used."""
         owner = text(owner, "owner")
         cutoff(as_of)
         ids = entities(entity_ids)
-        if self._name(name) not in {s["name"] for s in self.get_rules(owner)["rule_sets"]}:
-            return no_rules_response(name)
+        listing = self.get_rules(owner)
+        saved_sets = sorted(s["name"] for s in listing["rule_sets"])
+        if self._name(name) not in saved_sets:
+            response = {**no_rules_response(name), **storage_info()}
+            if saved_sets:
+                # Probably a typo or a workflow pointing at the wrong set: never invent a draft for it.
+                response["advice"] = (f"You have no rule set named '{name}'. Your rule sets: {', '.join(saved_sets)}. "
+                                      "Evaluate with one of those, or create this one with set_rules.")
+                response["your_rule_sets"] = saved_sets
+                return response
+            # Guardrail: never evaluate without the user's rules. Prepare one starter draft
+            # (inactive until accepted) so the user can approve or edit it in one step.
+            currency = "USD" if all(e.startswith("US:") for e in ids) else "INR"
+            starter = self._starter(owner, name, currency)
+            if starter is None:
+                return self.evaluate(owner, entity_ids, as_of, name, version, rule_ids, _price_fetch)
+            if starter:
+                response["draft"] = starter
+                response["next_actions"] = [{"tool": "accept_rules", "draft_id": starter["id"]},
+                                            {"tool": "set_rules", "note": "or propose your own rules instead"},
+                                            {"tool": "reject_rules", "draft_id": starter["id"]}]
+                response["advice"] = ADVICE + " A starter draft is waiting for your decision; nothing is active until you accept it."
+            return response
         selected = self.get_rules(owner, name, version)
+        if rule_ids is not None:
+            if not isinstance(rule_ids, list) or not rule_ids:
+                raise ValueError("rule_ids must list at least one top-level rule id")
+            known = {r["id"] for r in selected["rules"]}
+            unknown = sorted(set(rule_ids) - known)
+            if unknown:
+                raise ValueError(f"unknown rule ids in '{name}': {', '.join(unknown)}")
+            wanted = sorted(set(rule_ids))
+            subset = [r for r in selected["rules"] if r["id"] in wanted]
+            if not any(r["tier"] == "must" for r in subset):
+                raise ValueError("choose at least one 'must' rule to decide pass or fail")
+            selected = {**selected, "rules": subset, "subset": wanted}
         flat = leaves(selected["rules"])
         financial = [r for r in flat if "metric" in r]
         technical = [r for r in flat if "indicator" in r]
@@ -435,14 +553,16 @@ class RuleSets:
                       "rule_set": {"name": selected["name"], "version": selected["version"],
                                    "rules_sha256": selected["rules_sha256"], "rules": selected["rules"],
                                    "latest_version": selected["history"][-1]["version"],
-                                   "pending_drafts": len(selected["pending_drafts"])},
-                      "as_of": as_of, "companies": companies}
+                                   "pending_drafts": len(selected["pending_drafts"]),
+                                   "only_rules": selected.get("subset")},
+                      "as_of": as_of, "companies": companies, **storage_info()}
 
         def signature(item):
             return [item["id"], item["status"], item.get("value"), [signature(c) for c in item.get("rules", [])]]
         evaluation["evaluation_sha256"] = hashlib.sha256(json.dumps(
             [selected["rules_sha256"], as_of, [(c["entity_id"], c["status"], [signature(i) for i in c["must"] + c["nice_to_have"]])
-                                               for c in companies]], sort_keys=True).encode()).hexdigest()
+                                               for c in companies]] + ([selected["subset"]] if selected.get("subset") else []),
+            sort_keys=True).encode()).hexdigest()
         evaluation["notes"] = [
             f"Evaluated only against your rule set '{selected['name']}' version {selected['version']}; "
             "Quant Brain does not add or change thresholds.",

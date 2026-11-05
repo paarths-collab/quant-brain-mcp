@@ -129,7 +129,8 @@ def test_rules_are_private_and_tampering_fails_closed(tmp_path):
     path = tmp_path / "db.sqlite3"
     rules = RuleSets(path)
     accept(rules, rules.set_rules("alice", "default", [PROFIT]))
-    assert rules.get_rules("bob") == {"rule_sets": [], "pending_drafts": []}
+    bob = rules.get_rules("bob")
+    assert (bob["rule_sets"], bob["pending_drafts"], bob["storage"]) == ([], [], "local_file")
     with pytest.raises(ValueError, match="unknown draft"):
         rules.decide("bob", rules.set_rules("alice", "default", [GROWTH])["draft"]["id"], "accept")
     with sqlite3.connect(path) as raw:
