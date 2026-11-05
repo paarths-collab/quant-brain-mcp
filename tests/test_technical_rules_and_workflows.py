@@ -130,7 +130,7 @@ def test_run_stores_reproducible_report_and_tracks_changes(db):
     accept(rules, rules.update_rules("alice", "default", changes=[{"id": "profitable", "threshold": "-10000000000"}]))
     second = flows.run_workflow("alice", "monthly", as_of=AS_OF, _price_fetch=lambda s: prices())
     changes = second["changes_since_previous_run"]
-    assert changes["rule_version"] == {"from": 1, "to": 2}
+    assert changes["rule_version"] == {"from": 1, "to": 2, "rules_changed": True}
     assert changes["rule_results"] == [{"entity_id": "IN:SYNTH", "from": "fail", "to": "pass"}]
     assert [r["run_id"] for r in flows.get_workflow_runs("alice", "monthly")["runs"]] == [second["run_id"], first["run_id"]]
 

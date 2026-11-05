@@ -15,6 +15,7 @@ import re
 import uuid
 from datetime import datetime, timezone
 
+from quant_brain.core import durable_db
 from quant_brain.core.fact_store import FactStore, FactStoreError
 from quant_brain.core.financial_facts import FactContractError
 from quant_brain.core.research_analytics import cutoff, entities, text
@@ -128,16 +129,16 @@ class Workflows:
         owner, name = text(owner, "owner"), self._name(name)
         normalized = normalize_definition(definition)
         note = text(note, "note", 500) if note is not None else None
-        with self.store._connection() as db:
-            self._schema(db)
-            db.execute("BEGIN IMMEDIATE")
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "workflows", self._schema)
+            db.begin_exclusive(owner)
             row = db.execute("SELECT * FROM workflow_versions WHERE owner=? AND name=? ORDER BY version DESC LIMIT 1",
                              (owner, name)).fetchone()
             current = self._version(row) if row else None
             if current and _canonical(current["definition"]) == _canonical(normalized):
                 return {**current, "unchanged": True}
-            if current is None and db.execute("SELECT count(DISTINCT name) FROM workflow_versions WHERE owner=?",
-                                              (owner,)).fetchone()[0] >= MAX_WORKFLOWS:
+            if current is None and db.execute("SELECT count(DISTINCT name) AS n FROM workflow_versions WHERE owner=?",
+                                              (owner,)).fetchone()["n"] >= MAX_WORKFLOWS:
                 raise ValueError(f"workflow limit reached ({MAX_WORKFLOWS} per owner)")
             version = current["version"] + 1 if current else 1
             if version > MAX_VERSIONS:
@@ -150,8 +151,8 @@ class Workflows:
 
     def get_workflows(self, owner, name=None, version=None):
         owner = text(owner, "owner")
-        with self.store._connection() as db:
-            self._schema(db)
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "workflows", self._schema)
             if name is None:
                 rows = db.execute("""SELECT name, max(version) AS version, count(*) AS versions FROM workflow_versions
                                      WHERE owner=? GROUP BY name ORDER BY name""", (owner,)).fetchall()
@@ -167,13 +168,13 @@ class Workflows:
                                  (owner, name, version)).fetchone()
             if row is None:
                 raise ValueError(f"no workflow {name!r}" + (f" version {version}" if version else ""))
-            runs = db.execute("SELECT count(*) FROM workflow_runs WHERE owner=? AND name=?", (owner, name)).fetchone()[0]
+            runs = db.execute("SELECT count(*) AS n FROM workflow_runs WHERE owner=? AND name=?", (owner, name)).fetchone()["n"]
         return {**self._version(row), "runs": runs}
 
     def get_workflow_runs(self, owner, name, limit=10, run_id=None):
         owner, name = text(owner, "owner"), self._name(name)
-        with self.store._connection() as db:
-            self._schema(db)
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "workflows", self._schema)
             if run_id is not None:
                 row = db.execute("SELECT * FROM workflow_runs WHERE owner=? AND name=? AND id=?",
                                  (owner, name, text(run_id, "run_id"))).fetchone()
@@ -227,9 +228,9 @@ class Workflows:
         status = "completed" if not problems else ("partial" if problems < len(steps) else "failed")
         finished = _now()
         run_id = "run-" + uuid.uuid4().hex[:16]
-        with self.store._connection() as db:
-            self._schema(db)
-            db.execute("BEGIN IMMEDIATE")
+        with durable_db.connect(self.path) as db:
+            durable_db.ensure_schema(db, "workflows", self._schema)
+            db.begin_exclusive(owner)
             db.execute("INSERT INTO workflow_runs VALUES (?,?,?,?,?,?,?,?,?,?)",
                        (owner, run_id, name, workflow["version"], as_of, started.isoformat(), finished.isoformat(), status,
                         _canonical(report), _sha(report)))
@@ -319,9 +320,12 @@ class Workflows:
                    "rule_version": None}
         if "evaluate_rules" in old and "evaluate_rules" in new:
             o, n = old["evaluate_rules"]["result"], new["evaluate_rules"]["result"]
-            ov, nv = (o.get("rule_set") or {}).get("version"), (n.get("rule_set") or {}).get("version")
-            if ov != nv:
-                changes["rule_version"] = {"from": ov, "to": nv}
+            ors, nrs = o.get("rule_set") or {}, n.get("rule_set") or {}
+            ov, nv = ors.get("version"), nrs.get("version")
+            # Compare content too: the same number can never mean different rules, but be explicit.
+            if ov != nv or ors.get("rules_sha256") != nrs.get("rules_sha256"):
+                changes["rule_version"] = {"from": ov, "to": nv,
+                                           "rules_changed": ors.get("rules_sha256") != nrs.get("rules_sha256")}
             before = {c["entity_id"]: c for c in o.get("companies", [])}
             for company in n.get("companies", []):
                 prev = before.get(company["entity_id"])

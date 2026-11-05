@@ -79,7 +79,8 @@ class SecureMCPMiddleware:
     """Fail closed if unconfigured. Limits are per process, not distributed."""
 
     def __init__(self, app, *, keys=None, requests_per_minute=60, max_inflight=4,
-                 max_waiting=0, wait_seconds=0, max_streams=None, max_body_bytes=1024 * 1024):
+                 max_waiting=0, wait_seconds=0, max_streams=None, max_body_bytes=1024 * 1024,
+                 allow_get_streams=True):
         self.app = app
         self.keys = load_api_keys() if keys is None else keys
         self.requests_per_minute = requests_per_minute
@@ -97,6 +98,8 @@ class SecureMCPMiddleware:
         # Only trusted internal deployments separate long-lived GET listeners.
         # Public deployments retain the original combined four-request cap.
         self._streams = _AdmissionGate(max_streams) if max_streams is not None else self._calls
+        # A stateless server never pushes on a GET stream; an idle GET would only hold a slot.
+        self.allow_get_streams = allow_get_streams
         self.requests = defaultdict(deque)
 
     @property
@@ -140,6 +143,10 @@ class SecureMCPMiddleware:
         if len(recent) >= self.requests_per_minute:
             retry = str(max(1, math.ceil(60 - (now - recent[0]))))
             await reject(429, "Request rate limit reached", {"Retry-After": retry})
+            return
+        if scope.get("method") == "GET" and not self.allow_get_streams:
+            # MCP Streamable HTTP lets a server without an SSE stream answer GET with 405.
+            await reject(405, "This server does not offer a GET event stream; use POST", {"Allow": "POST"})
             return
         gate = self._streams if scope.get("method") == "GET" else self._calls
         if not await gate.acquire():

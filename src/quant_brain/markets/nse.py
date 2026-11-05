@@ -8,6 +8,52 @@ from quant_brain.markets.base import BaseMarketAdapter, envelope
 from quant_brain.markets.us import _yahoo_metadata, _error
 
 
+def _prior_name(prior, symbol):
+    """A stored name that is only the ticker is a placeholder, not a company name."""
+    name = (prior or {}).get("name")
+    return name if name and name.strip().upper() != symbol.upper() else None
+
+
+_NAME_LOOKUP_FAILED: dict[str, float] = {}
+_NAME_LOOKUP_BACKOFF_SECONDS = 600
+
+
+def _official_name(path, owner, symbol):
+    """Company name from NSE's official listing directory when the price feed gives none.
+
+    Results documents are matched on company name and symbol, so a listing must
+    never be saved under a bare ticker when the official name is available. The
+    directory is an opted-in official source, never a mandatory download.
+    """
+    import os
+    import time
+    if os.getenv("QUANT_EXCHANGE_FETCH_ENABLED") != "1":
+        return None
+    if time.monotonic() - _NAME_LOOKUP_FAILED.get(owner, -1e9) < _NAME_LOOKUP_BACKOFF_SECONDS:
+        return None  # a recent download failed; do not make every resolve wait for it again
+    from quant_brain.core.company_universe import CompanyUniverse
+    universe = CompanyUniverse(path)
+
+    def exact(refresh):
+        offset, names = 0, set()
+        while offset is not None and offset <= 1000:
+            page = universe.lookup_listed_companies(owner, "IN", query="IN:" + symbol, limit=100, offset=offset, refresh=refresh)
+            names |= {i["entity_name"] for i in page.get("issuers", []) if symbol in i.get("tickers", [])}
+            offset = page.get("next_offset")
+            refresh = False
+            stale = (page.get("source") or {}).get("cache_age_seconds", 0) > 86400
+        return names, stale
+
+    try:
+        names, stale = exact(False)
+        if not names and stale:
+            names, _ = exact(True)  # newly listed companies appear only in a fresh directory
+    except Exception:
+        _NAME_LOOKUP_FAILED[owner] = time.monotonic()
+        return None
+    return names.pop() if len(names) == 1 else None
+
+
 class NSEAdapter(BaseMarketAdapter):
     market = "NSE"
 
@@ -124,7 +170,7 @@ class NSEAdapter(BaseMarketAdapter):
             isin = None
         item = {"listing_id": "NSE:" + symbol, "entity_id": prior["entity_id"] if prior else "IN:" + symbol,
                 "market": "NSE", "country": "IN", "exchange": "NSE", "symbol": symbol,
-                "name": info.get("longName") or info.get("shortName") or (prior or {}).get("name") or symbol,
+                "name": info.get("longName") or info.get("shortName") or _prior_name(prior, symbol) or _official_name(self.path, owner, symbol) or symbol,
                 "security_type": "EQUITY", "security_id": isin or (prior or {}).get("security_id"),
                 "share_class": None, "currency": currency, "provider_symbols": {"yahoo": provider_symbol},
                 "source_url": source_url, "retrieved_at": retrieved, "identity_status": "resolved",

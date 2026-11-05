@@ -218,6 +218,7 @@ The historical Sharpe label uses holdout performance only. Full-history alpha an
 |---|---|
 | SQLite (`QUANT_RESEARCH_DB`) | Owner-scoped questions, symbols, status, progress events and completed reports. WAL mode; newly created database files use private permissions. Persistence needs a durable filesystem. No automatic retention/deletion policy is implemented. |
 | Optional PostgreSQL (`DATABASE_URL`) | Persistent price alerts and tool telemetry. Research jobs do not depend on PostgreSQL. |
+| Optional PostgreSQL (`QUANT_RULES_DATABASE_URL`) | User rule sets, drafts, tombstones, workflows and workflow runs, so user decisions survive hosts without a persistent disk. Facts and filings stay in SQLite. Without it these tables live in the SQLite file. |
 | Telemetry queue | Bounded in-process queue with a background PostgreSQL writer. Delivery is best effort; queue overflow or storage failure can lose events. |
 
 Tool telemetry includes name, category, duration, success, a truncated error when present, and a session identifier. The identifier is an MCP session header when available or a hash derived from client IP and user agent. This is not a guarantee of anonymous data: errors and session metadata should be treated as potentially sensitive. The instrumentation is designed to keep telemetry failures from failing tool calls.

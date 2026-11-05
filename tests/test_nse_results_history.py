@@ -213,6 +213,10 @@ def test_provider_selection_follows_environment(monkeypatch):
     assert rd.configured_providers() == ["tavily", "searxng"]
     monkeypatch.setenv("QUANT_SEARCH_PROVIDERS", "searxng,tavily")
     assert rd.configured_providers() == ["searxng", "tavily"]
+    # QUANT_SEARCH_PROVIDERS is an allowlist: a client cannot switch on a provider outside it.
+    with pytest.raises(ValueError, match="not enabled by the operator"):
+        rd.configured_providers(["exa"])
+    monkeypatch.delenv("QUANT_SEARCH_PROVIDERS")
     with pytest.raises(ValueError, match="EXA_API_KEY"):
         rd.configured_providers(["exa"])
     monkeypatch.setenv("QUANT_SEARCH_PROVIDERS", "google")
@@ -269,6 +273,16 @@ def test_history_imports_matching_pages_skips_others_and_enables_comparisons(tmp
     assert result["quarters_on_file"] == [f"{p} (consolidated)" for p in ("2025-07-01..2025-09-30", "2026-04-01..2026-06-30", "2026-07-01..2026-09-30")]
     # Fewer than four quarters: the client is asked to search and import more.
     assert result["client_search"]["next_tool"] == {"tool": "nse_import_results_pages", "entity_id": "IN:SYNTH"}
+    # A later call that finds nothing new still reports what is stored, and a
+    # backdated call only counts filings that were public at its cutoff.
+    again = FilingMonitor(db).load_results_history(
+        "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-11-01T00:00:00Z",
+        _search=lambda provider, q: [], providers=["searxng"], _fetch_feed=no_feed)
+    assert again["imported"] == [] and again["quarters_on_file"] == result["quarters_on_file"]
+    earlier = FilingMonitor(db).load_results_history(
+        "owner-a", "IN:SYNTH", "Synthetic Industries Limited", as_of="2026-01-01T00:00:00Z",
+        _search=lambda provider, q: [], providers=["searxng"], _fetch_feed=no_feed)
+    assert earlier["quarters_on_file"] == ["2025-07-01..2025-09-30 (consolidated)"]
 
     view = CompanyFinancials(db).get_company_financials("owner-a", "IN:SYNTH", "2026-11-01T00:00:00Z")
     revenue = {c["period"]: c for c in view["comparisons"] if c["metric"] == "revenue"}

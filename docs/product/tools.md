@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the seven user rule tools and four workflow tools, for a catalog of 98. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the nine user rule tools and four workflow tools, for a catalog of 100. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -110,7 +110,10 @@ yes/no dialog from the server instead. `get_rules(name=None, version=None)` list
 versions, history and pending drafts. `evaluate_with_rules(entity_ids, as_of,
 name="default", version=None)` applies the latest accepted version; rules support
 `all_of`/`any_of` groups and `must`/`nice` tiers. `screen_companies` without `rules`
-uses the saved `default` set. Rules may also use technical indicators (`rsi`,
+uses the saved `default` set. `evaluate_with_rules(..., rule_ids=[...])` runs only chosen rules. `delete_rules` and
+`delete_rule_set` propose deletions that also need acceptance. Without saved rules a starter
+draft is prepared. With `QUANT_RULES_DATABASE_URL` set, rules and workflows are stored permanently
+in PostgreSQL. Rules may also use technical indicators (`rsi`,
 `price_vs_sma`, `macd_histogram` and others) on the listing's confirmed price feed.
 See [How Quant Brain works](how-it-works.md#4-your-rules).
 

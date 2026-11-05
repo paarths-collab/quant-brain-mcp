@@ -76,6 +76,8 @@
     "set_rules",
     "add_rules",
     "update_rules",
+    "delete_rules",
+    "delete_rule_set",
     "accept_rules",
     "reject_rules",
     "get_rules",

@@ -188,3 +188,33 @@ def test_quote_metadata_resolution_keeps_registered_name_and_records_source(adap
     listing = result['result']['listing']
     assert result['status'] == 'complete' and listing['provider_symbols'] == {'yahoo': 'SYNTH.NS'}
     assert listing['name'] == 'Synthetic Company' and listing['identity_basis'] == 'yahoo_quote_metadata'
+
+
+def test_quote_metadata_resolution_uses_official_directory_name(adapter, monkeypatch):
+    monkeypatch.setenv('QUANT_EXCHANGE_FETCH_ENABLED', '1')
+    enable(monkeypatch, data={**metadata(), 'metadata_source': 'yahoo_quote_metadata'})
+    monkeypatch.setattr('quant_brain.core.company_universe.CompanyUniverse.lookup_listed_companies',
+                        lambda self, owner, market, query='', limit=50, **k: {'issuers': [
+                            {'entity_id': 'IN:SYNTH', 'entity_name': 'Synthetic Industries Limited', 'tickers': ['SYNTH']},
+                            {'entity_id': 'IN:SYNTHX', 'entity_name': 'Synthetic X Limited', 'tickers': ['SYNTHX']}]})
+    listing = adapter.resolve('alice', 'SYNTH', refresh=True)['result']['listing']
+    assert listing['name'] == 'Synthetic Industries Limited'
+
+
+def test_a_listing_saved_under_its_bare_ticker_is_repaired_on_refresh(adapter, monkeypatch):
+    monkeypatch.setenv('QUANT_EXCHANGE_FETCH_ENABLED', '1')
+    enable(monkeypatch, data={**metadata(), 'metadata_source': 'yahoo_quote_metadata'})
+    calls = {'n': 0}
+    def directory(self, owner, market, query='', limit=50, offset=0, refresh=False):
+        calls['n'] += 1
+        if calls['n'] == 1:
+            raise RuntimeError('directory unavailable')  # first resolve: no official name yet
+        return {'issuers': [{'entity_id': 'IN:SYNTH', 'entity_name': 'Synthetic Industries Limited', 'tickers': ['SYNTH']}],
+                'next_offset': None, 'source': {'cache_age_seconds': 0}}
+    monkeypatch.setattr('quant_brain.core.company_universe.CompanyUniverse.lookup_listed_companies', directory)
+    import quant_brain.markets.nse as nse
+    first = adapter.resolve('alice', 'SYNTH', refresh=True)['result']['listing']
+    assert first['name'] == 'SYNTH'
+    nse._NAME_LOOKUP_FAILED.clear()  # the back-off window has passed
+    repaired = adapter.resolve('alice', 'SYNTH', refresh=True)['result']['listing']
+    assert repaired['name'] == 'Synthetic Industries Limited'

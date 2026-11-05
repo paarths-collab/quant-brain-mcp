@@ -15,8 +15,8 @@ AI skills belong outside the repository.
 - Put operator commands in `scripts/ops`, synthetic demonstrations in
   `scripts/demos`, development checks in `scripts/dev`, and tests in `tests`.
 - Keep source configuration templates in `config` and provider-independent
-  service templates in `deploy`. `render.yaml` is the one supported hosted
-  Blueprint; do not add other hosting-provider files.
+  service templates in `deploy`. Quant Brain is self-hosted; do not add
+  hosting-provider files.
 
 ## Financial correctness and security
 

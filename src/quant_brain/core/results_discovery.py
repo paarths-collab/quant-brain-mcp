@@ -73,16 +73,23 @@ def filed_at(url: str) -> datetime | None:
 
 def configured_providers(requested: list[str] | None = None) -> list[str]:
     """Providers to use: an explicit request, else QUANT_SEARCH_PROVIDERS, else every configured one."""
+    allowed = [p.strip().lower() for p in os.getenv("QUANT_SEARCH_PROVIDERS", "").split(",") if p.strip()]
     if requested is not None:
         if not isinstance(requested, list) or not requested or any(p not in PROVIDERS for p in requested):
             raise ValueError(f"providers must be a non-empty list drawn from {', '.join(PROVIDERS)}")
         names = list(dict.fromkeys(requested))
+        # The operator's QUANT_SEARCH_PROVIDERS is an allowlist: a client cannot switch on
+        # (possibly paid) providers the operator did not choose.
+        outside = [p for p in names if allowed and p not in allowed]
+        if outside:
+            raise ValueError("these search providers are not enabled by the operator (QUANT_SEARCH_PROVIDERS): "
+                             + ", ".join(outside))
         missing = [p for p in names if not os.getenv(_ENV[p], "").strip()]
         if missing:
             raise ValueError("requested search providers are not configured: "
                              + ", ".join(f"{p} (set {_ENV[p]})" for p in missing))
         return names
-    order = [p.strip().lower() for p in os.getenv("QUANT_SEARCH_PROVIDERS", "").split(",") if p.strip()]
+    order = allowed
     if any(p not in PROVIDERS for p in order):
         raise ValueError(f"QUANT_SEARCH_PROVIDERS may only list {', '.join(PROVIDERS)}")
     return [p for p in (order or PROVIDERS) if os.getenv(_ENV[p], "").strip()]

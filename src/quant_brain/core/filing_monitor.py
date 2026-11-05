@@ -390,23 +390,39 @@ class FilingMonitor:
     def _import_history(self, owner, entity_id, entity_name, items, cutoff):
         imported, skipped = [], []
         for item in items:
-            document = {"market": "IN", "entity_id": entity_id, "entity_name": entity_name, "available_at": item["filed_at"]}
+            base = {"market": "IN", "entity_id": entity_id, "entity_name": entity_name, "available_at": item["filed_at"]}
+            attempts = []
+            # Prefer the server's own download of the official URL; client bytes are only a fallback
+            # (and are labelled), so supplied bytes can never override what NSE actually serves.
+            if not item.get("content_base64") or os.getenv("QUANT_EXCHANGE_FETCH_ENABLED") == "1":
+                attempts.append({**base, "url": item["url"]})
             if item.get("content_base64"):
-                document.update(content_base64=item["content_base64"], source_url=item["url"])
-            else:
-                document["url"] = item["url"]
-            try:
-                result = self._import(owner, document, cutoff)
-            except (ValueError, FactContractError) as exc:
-                skipped.append({"url": item["url"], "reason": str(exc)[:300]})
+                attempts.append({**base, "content_base64": item["content_base64"], "source_url": item["url"]})
+            result, reasons = None, []
+            for document in attempts:
+                try:
+                    result = self._import(owner, document, cutoff)
+                    used_bytes = "content_base64" in document
+                    break
+                except (ValueError, FactContractError) as exc:
+                    reasons.append(str(exc)[:300])
+            if result is None:
+                skipped.append({"url": item["url"], "reason": " | ".join(reasons)[:600]})
                 continue
+            item = {**item, "content_base64": item.get("content_base64") if used_bytes else None}
             facts = [f for f in (self.store.get_fact(owner, fid) for fid in result["fact_ids"]) if f]
             imported.append({"url": item["url"], "filed_at": item["filed_at"], "duplicate": bool(result.get("duplicate")),
                              "supplied_by_client": bool(item.get("content_base64")),
                              "periods": sorted({f"{f.period_start}..{f.period_end} ({f.basis})" for f in facts}),
                              "fact_ids": result["fact_ids"]})
-        quarters = sorted({p for i in imported for p in i["periods"] if p.endswith("(consolidated)") and
-                           89 <= (datetime.fromisoformat(p[12:22]) - datetime.fromisoformat(p[:10])).days + 1 <= 92})
+        # Count what is stored now (not only this call's documents), so repeated loads are stable,
+        # but only filings that were public at the cutoff.
+        limit = _time(cutoff)
+        stored = {f"{f.period_start}..{f.period_end} ({f.basis})" for f in self.store.list_facts(owner, entity_id=entity_id)
+                  if f.basis == "consolidated" and f.period_type == "duration" and f.metric in ("revenue", "net_income")
+                  and f.available_at is not None and f.available_at <= limit}
+        quarters = sorted(p for p in stored | {p for i in imported for p in i["periods"]} if p.endswith("(consolidated)") and
+                          89 <= (datetime.fromisoformat(p[12:22]) - datetime.fromisoformat(p[:10])).days + 1 <= 92)
         updates = self._update_theses(owner, entity_id, cutoff) if any(not i["duplicate"] for i in imported) else []
         return {"entity_id": entity_id, "imported": imported, "skipped": skipped, "quarters_on_file": quarters,
                 "thesis_updates": updates,
