@@ -1,0 +1,36 @@
+{
+  "about": "Companies in the public demo. Each document is an official NSE disclosure. Download the files yourself, then run scripts/demos/build_demo_seed.py --sources <folder>. Source files are not committed.",
+  "companies": [
+    {
+      "symbol": "TCS",
+      "entity_id": "IN:TCS",
+      "name": "Tata Consultancy Services Limited",
+      "sector": "IT services",
+      "documents": [
+        {
+          "file": "TCS_CORPCS_12012026155209_Post_BM_SE_Letter_final.pdf",
+          "source_url": "https://nsearchives.nseindia.com/corporate/TCS_CORPCS_12012026155209_Post_BM_SE_Letter_final.pdf",
+          "available_at": "2026-01-12T18:30:00Z",
+          "currency_hint": "INR",
+          "title": "Q3 FY26 financial results (PDF)"
+        }
+      ],
+      "events": []
+    },
+    {
+      "symbol": "KALPATARU",
+      "entity_id": "IN:KALPATARU",
+      "name": "Kalpataru Limited",
+      "sector": "Real estate",
+      "documents": [
+        {
+          "file": "INTEGRATED_FILING_INDAS_1749511_29102026105910_WEB.xml",
+          "source_url": "https://nsearchives.nseindia.com/corporate/xbrl/INTEGRATED_FILING_INDAS_1749511_29102026105910_WEB.xml",
+          "available_at": "2026-10-29T05:29:10Z",
+          "title": "Q2 FY27 consolidated results (XBRL)"
+        }
+      ],
+      "events": []
+    }
+  ]
+}
