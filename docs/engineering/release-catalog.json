@@ -1102,6 +1102,14 @@
       }
     },
     {
+      "name": "nse_broker_quote",
+      "policy": {
+        "writes": false,
+        "network": true,
+        "destructive": false
+      }
+    },
+    {
       "name": "nse_import_results_pages",
       "policy": {
         "writes": true,
@@ -1368,6 +1376,7 @@
     "list_filing_watches",
     "list_theses",
     "lookup_listed_companies",
+    "nse_broker_quote",
     "nse_compare_peers",
     "nse_discover_company_filings",
     "nse_get_company_financials",

@@ -10,6 +10,8 @@ Quant Brain helps users review company disclosures, compare financial results,
 explore valuation assumptions, and track changes in an investment thesis. Research
 results include available sources and limitations so users can assess the evidence.
 
+New here? Follow the [step-by-step setup and first research demo](docs/ops/first-research-demo.md).
+
 ## Capabilities
 
 - Review supported company filings and financial periods.
@@ -21,6 +23,10 @@ results include available sources and limitations so users can assess the eviden
 Availability depends on the configured data sources and supported document formats.
 Data can be delayed, incomplete, or unavailable. Historical results and model-written
 research do not establish future performance. Quant Brain does not execute trades.
+
+## Deployment
+
+Choose from local stdio, Docker Compose, Linux with systemd, Railway, Fly.io, and AWS Lightsail. [Compare the six deployment options](docs/ops/deploy-mcp.md#choose-where-it-runs).
 
 ## Release status
 

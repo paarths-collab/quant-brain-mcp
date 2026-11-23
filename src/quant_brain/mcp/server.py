@@ -14,6 +14,7 @@ import contextvars
 
 from pydantic import BaseModel, Field
 
+from quant_brain.core.broker_quotes import broker_quote
 from quant_brain.core.http_security import authenticated_owner
 
 import plotly.graph_objects as go
@@ -273,6 +274,14 @@ def generate_optimized_verdict(
 def get_company_profile(ticker: str) -> dict:
     """Return a full company snapshot with business, valuation, and market metadata."""
     return serialize_output(get_company_info(ticker))
+
+
+@tracked_tool("quote")
+def nse_broker_quote(broker: str, ticker: str) -> dict:
+    """Get an INR last-traded price from the caller's connected kotak or zerodha account.
+    Use RELIANCE for the cross-broker demo. Kotak currently supports RELIANCE only.
+    """
+    return broker_quote(broker, ticker)
 
 
 @tracked_tool("quote")

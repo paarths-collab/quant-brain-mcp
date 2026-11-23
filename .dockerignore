@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!requirements/
+!requirements/**
+!src/
+!src/**
+!README.md
+!LICENSE
+!MANIFEST.in
+!pyproject.toml
+**/__pycache__/
+**/*.pyc
+**/.env*
+**/*.sqlite*
+**/*.db

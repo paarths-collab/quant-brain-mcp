@@ -1,0 +1,8 @@
+{
+  "name": "quant-brain-codemode",
+  "main": "server.mjs",
+  "compatibility_date": "2026-11-23",
+  "compatibility_flags": ["nodejs_compat"],
+  "worker_loaders": [{ "binding": "LOADER" }],
+  "vars": { "QUANT_MCP_URL": "http://127.0.0.1:8000/mcp" }
+}
