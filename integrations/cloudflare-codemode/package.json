@@ -1,0 +1,22 @@
+{
+  "name": "cloudflare-codemode",
+  "version": "1.0.0",
+  "description": "",
+  "main": "server.mjs",
+  "scripts": {
+    "dev": "wrangler dev --port 18788",
+    "build": "wrangler deploy --dry-run",
+    "smoke": "node smoke.mjs"
+  },
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@cloudflare/codemode": "^0.5.6",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "agents": "^0.34.0",
+    "mcp-remote": "0.16.7",
+    "wrangler": "^4.166.0",
+    "zod": "^4.6.7"
+  },
+  "private": true
+}

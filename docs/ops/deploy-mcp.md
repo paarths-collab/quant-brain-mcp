@@ -15,6 +15,10 @@ this server does not provide OAuth.
 | Setup | What it supports | Storage and cost |
 | --- | --- | --- |
 | Local stdio | A desktop or CLI client starts the MCP process | No hosting charge; private local SQLite; use the [client guide](../clients/mcp-clients.md#local-stdio) |
+| [Docker Compose](container-deployment.md#docker-compose-on-your-computer-or-a-server) | Containerized HTTP on your computer or server | Named volume for research |
+| [Railway](container-deployment.md#railway-with-a-persistent-volume) | Managed HTTPS endpoint | Attach a persistent volume |
+| [Fly.io](container-deployment.md#flyio) | A single hosted Machine with HTTPS | A Fly Volume in the same region |
+| [AWS Lightsail](container-deployment.md#aws-lightsail) | Docker Compose on an AWS virtual machine you administer | Named volume on the instance disk |
 | Existing Linux machine or VPS | Continuous authenticated HTTP and optional filing worker | Persistent local disk; hosting resources and source permissions required |
 
 Do not treat a free ephemeral service as a durable research installation. Setting

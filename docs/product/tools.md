@@ -1,7 +1,7 @@
 # Tool Reference
 
 The release contract retains all 66 baseline names and adds 18 paired NSE/US
-operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the nine user rule tools and four workflow tools, for a catalog of 100. The exact catalog and signatures are
+operations, the NSE-only `nse_load_results_history` and `nse_import_results_pages`, local `register_listings`, the nine user rule tools and four workflow tools, and an optional owner-scoped broker quote for a catalog of 101. The exact catalog and signatures are
 specified in the [release contracts](../engineering/release-contracts.md); the
 installed server's tool list is authoritative. Historical job control is retired,
 while historical reads and the shared deterministic tools remain available. HTTP
@@ -10,6 +10,8 @@ requires a configured bearer token; records are scoped to the authenticated owne
 Common parameter: `period` — history window. One of `1d` `5d` `1mo` `3mo` `6mo` `1y` `2y` `5y` `10y` `ytd` `max`. Default `2y` unless noted.
 
 
+
+`nse_broker_quote(broker, ticker)` retrieves an INR last-traded price from the caller’s configured Kotak or Zerodha account. Both support the RELIANCE demo. [Broker setup](../ops/first-research-demo.md#7-optional-reliance-quotes-from-kotak-neo-and-zerodha-kite)
 
 ## Discovery, catalog, document processing and operations
 

@@ -29,7 +29,7 @@ DESTRUCTIVE_TOOLS = frozenset({
     "delete_rules", "delete_rule_set", "accept_rules",
 })
 NETWORK_TOOLS = frozenset({
-    "generate_optimized_verdict", "get_company_profile", "get_quote", "get_news",
+    "generate_optimized_verdict", "get_company_profile", "get_quote", "nse_broker_quote", "get_news",
     "build_trade_plan", "scan_watchlist", "price_alert", "find_sector_stock_pipeline_tool",
     "analyze_sector_intelligence_tool", "generate_chart_pack", "generate_charts", "plot_charts",
     "analyze_momentum", "analyze_technical_levels", "analyze_trend", "analyze_volatility",

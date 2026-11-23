@@ -7,6 +7,7 @@ tokens; the server does not provide OAuth or account signup.
 
 ## Choose a deployment mode
 
+For container hosting, use [Docker Compose, Railway, Fly.io, or AWS Lightsail](container-deployment.md).
 Use the [HTTP deployment guide](deploy-mcp.md) for a Linux service or the
 [VPS guide](vps-deployment.md) for the optional Ubuntu first installer. Local
 stdio uses `quant-brain-stdio`; see [client configuration](../clients/mcp-clients.md).

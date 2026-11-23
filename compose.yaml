@@ -1,0 +1,20 @@
+services:
+  mcp:
+    build: .
+    environment:
+      MCP_API_KEYS: ${MCP_API_KEYS:?Load the private owner digest map before starting Compose}
+      MCP_ALLOWED_HOSTS: ${MCP_ALLOWED_HOSTS:-}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - research:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 90s
+
+volumes:
+  research:

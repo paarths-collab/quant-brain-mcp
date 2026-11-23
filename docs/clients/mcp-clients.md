@@ -1,6 +1,6 @@
 # Connecting an MCP client
 
-Quant Brain's release contract describes 100 tools: the 66 retained baseline
+Quant Brain's release contract describes 101 tools, including the owner-scoped NSE broker quote: the 66 retained baseline
 names, 20 market-specific operations, local listing registration, nine user rule tools and four workflow tools. The server performs deterministic work;
 the client's assistant interprets results. The optional
 [shared research skill](../../skills/quant-brain-research/SKILL.md) guides three
