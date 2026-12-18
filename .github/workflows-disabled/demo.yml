@@ -1,0 +1,21 @@
+name: Portfolio workflow
+on: [push, pull_request]
+jobs:
+  focused-demo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: requirements_demo.txt
+      - run: python -m pip install -r requirements_demo.txt pytest
+      - run: python -m pip check
+      - name: Verify calculations, workflow and MCP integration
+        run: >-
+          python -m pytest -q tests/test_focused_research.py
+          tests/test_research_workflow.py tests/test_research_graph.py
+          tests/test_research_service.py tests/test_research_store.py
+          tests/test_research_runtime.py tests/test_research_evidence.py
+          tests/test_research_evaluation.py tests/test_research_cli.py

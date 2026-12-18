@@ -44,14 +44,14 @@ def _strict_schema(schema: dict) -> dict:
 
 def _execution_events(result) -> list[dict]:
     """Record SDK-observed tool use without prompts, arguments, results or URLs."""
-    from core.research_tools import ALLOWED_TOOLS
+    from core.research_tools import ALLOWED_TOOLS, FOCUSED_TOOLS
 
     events = []
     for wrapped in getattr(result, "items", ()):
         item = getattr(wrapped, "root", wrapped)
         kind = getattr(item, "type", None)
         if kind == "mcpToolCall":
-            if getattr(item, "server", None) != "quant_internal" or getattr(item, "tool", None) not in ALLOWED_TOOLS:
+            if getattr(item, "server", None) != "quant_internal" or getattr(item, "tool", None) not in ALLOWED_TOOLS + FOCUSED_TOOLS:
                 continue
             status = getattr(item, "status", None)
             status = getattr(status, "value", status)
@@ -88,8 +88,42 @@ def _payload_has_error(payload) -> bool:
     return False
 
 
+def _research_results(result, role: str) -> list[dict]:
+    """Retain bounded outputs from the three public-data demo tools for review.
+
+    Never capture arbitrary connectors, arguments, auth data or provider errors.
+    These records stay in the owner's local report, not telemetry.
+    """
+    from core.research_tools import FOCUSED_TOOLS
+    records = []
+    for wrapped in getattr(result, "items", ()):
+        item = getattr(wrapped, "root", wrapped)
+        if (getattr(item, "type", None) != "mcpToolCall"
+                or getattr(item, "server", None) != "quant_internal"
+                or getattr(item, "tool", None) not in FOCUSED_TOOLS):
+            continue
+        response = getattr(item, "result", None)
+        payload = getattr(response, "structured_content", None)
+        if payload is None:
+            for block in getattr(response, "content", ()):
+                value = block.get("text") if isinstance(block, dict) else getattr(block, "text", None)
+                try:
+                    payload = json.loads(value) if isinstance(value, str) else None
+                except ValueError:
+                    continue
+                if isinstance(payload, dict):
+                    break
+        if isinstance(payload, dict) and len(json.dumps(payload)) <= 24000:
+            records.append({"role": role, "tool": item.tool, "output": payload})
+    return records[:12]
+
+
 class CodexResearchRuntime:
-    def __init__(self, *, sdk_factory=None, timeout_seconds: float | None = None):
+    def __init__(self, *, sdk_factory=None, timeout_seconds: float | None = None, allowed_tools=None):
+        from core.research_tools import ALLOWED_TOOLS, FOCUSED_TOOLS
+        self.allowed_tools = tuple(ALLOWED_TOOLS if allowed_tools is None else allowed_tools)
+        if not set(self.allowed_tools) <= set(ALLOWED_TOOLS + FOCUSED_TOOLS):
+            raise ValueError("Unknown research tools")
         self.home = Path(os.environ.get("QUANT_CODEX_HOME", "~/.quant-brain/codex")).expanduser().resolve()
         self.url = os.environ.get("QUANT_INTERNAL_MCP_URL", "http://127.0.0.1:8001/mcp")
         parsed = urlsplit(self.url)
@@ -103,10 +137,20 @@ class CodexResearchRuntime:
             raise ValueError("QUANT_CODEX_ROLE_TIMEOUT must be between 1 and 600 seconds")
         self.sdk_factory = sdk_factory
         self.executions: list[dict] = []
+        self.tool_results: list[dict] = []
 
-    def _configuration(self, cwd: str):
+    def _configuration(self, cwd: str, role: str | None = None):
         from openai_codex import CodexConfig
-        from core.research_tools import ALLOWED_TOOLS
+        from core.research_tools import FOCUSED_TOOLS
+
+        enabled_tools = self.allowed_tools
+        focused = set(enabled_tools) == set(FOCUSED_TOOLS)
+        if focused and role is not None:
+            enabled_tools = {
+                "company": ("get_research_company", "get_research_news"),
+                "quant": ("get_stock_analysis",),
+                "auditor": (), "synthesizer": (),
+            }.get(role, ())
 
         # Do not reuse the desktop's home implicitly. Explicit custom homes may
         # contain configuration; disable all their connectors and plugins first.
@@ -123,13 +167,15 @@ class CodexResearchRuntime:
         # Replace inherited connector tables before configuring the private MCP.
         # Disabled legacy entries can still fail the CLI's transport validation.
         overrides.extend(['mcp_servers={}', 'plugins={}'])
+        if focused and role in {"quant", "auditor", "synthesizer"}:
+            overrides.append('web_search="disabled"')
         overrides.extend([
             'mcp_servers.quant_internal.enabled=true',
             f'mcp_servers.quant_internal.url={json.dumps(self.url)}',
             'mcp_servers.quant_internal.bearer_token_env_var="QUANT_INTERNAL_TOKEN"',
             'mcp_servers.quant_internal.required=true',
             'mcp_servers.quant_internal.tool_timeout_sec=60',
-            'mcp_servers.quant_internal.enabled_tools=' + json.dumps(sorted(ALLOWED_TOOLS)),
+            'mcp_servers.quant_internal.enabled_tools=' + json.dumps(sorted(enabled_tools)),
         ])
         return CodexConfig(cwd=cwd, env={"CODEX_HOME": str(self.home)}, config_overrides=tuple(overrides))
 
@@ -144,7 +190,7 @@ class CodexResearchRuntime:
         with tempfile.TemporaryDirectory(prefix="quant-research-") as cwd:
             client = None
             try:
-                client = (self.sdk_factory or AsyncCodex)(self._configuration(cwd))
+                client = (self.sdk_factory or AsyncCodex)(self._configuration(cwd, role))
                 async with asyncio.timeout(self.timeout_seconds):
                     async with client:
                         account = await client.account()
@@ -159,6 +205,7 @@ class CodexResearchRuntime:
                         )
                         result = await thread.run(prompt, output_schema=_strict_schema(schema_for_role(role)))
                         self.executions.append({"role": role, "tool_events": _execution_events(result)})
+                        self.tool_results.extend(_research_results(result, role))
                         status = getattr(result.status, "value", result.status)
                         if status != "completed" or not result.final_response:
                             raise ResearchRuntimeError("Codex research did not complete successfully")

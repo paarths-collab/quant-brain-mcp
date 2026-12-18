@@ -7,3 +7,6 @@ ALLOWED_TOOLS = (
     "backtest_rsi_mean_reversion", "backtest_sma_crossover", "backtest_trend_crossover",
     "backtest_volatility_breakout", "find_sector_stock_pipeline_tool", "analyze_sector_intelligence_tool",
 )
+
+# Focused portfolio workflow. Legacy tools remain available only in the older server.
+FOCUSED_TOOLS = ("get_research_company", "get_stock_analysis", "get_research_news")

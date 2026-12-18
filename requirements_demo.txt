@@ -1,0 +1,10 @@
+# Focused local portfolio workflow. Python 3.12; no portfolio/charting stack.
+mcp==1.26.0
+langgraph==1.2.16
+uvicorn==0.54.0
+yfinance==1.7.0
+pandas==2.3.3
+numpy==2.2.6
+openai-codex==0.163.0
+openai-codex-cli-bin==0.163.0
+pypdf==6.21.0
