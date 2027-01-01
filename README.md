@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="#take-the-tour"><img src="docs/images/hero.png" alt="Quant Brain: company research for your AI assistant, with a source behind every stored number" width="100%"></a>
+  <a href="https://quant-brain-mcp-website.vercel.app/#film"><img src="docs/images/hero.jpg" alt="Quant Brain. Financial research, inside your AI assistant. Click to watch the demo." width="100%"></a>
 </p>
 
 <p align="center">
@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://quant-brain-mcp-website.vercel.app/"><b>Website</b></a> ·
   <a href="#take-the-tour"><b>Tour</b></a> ·
   <a href="#quick-start"><b>Quick start</b></a> ·
   <a href="#connect-your-assistant"><b>Connect</b></a> ·
@@ -26,87 +27,77 @@ It does not place trades or give buy and sell advice.
 
 ## Take the tour
 
-Click a picture to jump to that step. All screenshots show the included demo apps
-running on **synthetic data**, not real companies or prices.
+Click a picture to jump to that step. The numbers are real output from Quant Brain's
+tools, run on bundled **synthetic companies and prices**. The design matches the project website;
+your assistant will show the results in its own style.
 
 <table>
   <tr>
-    <td width="33%"><a href="#1-read-the-financials"><img src="docs/images/thumb-financials.png" alt="Financials table"></a><br><b>1. Financials</b></td>
-    <td width="33%"><a href="#2-screen-and-compare"><img src="docs/images/thumb-screen.png" alt="Screening results"></a><br><b>2. Screen and compare</b></td>
-    <td width="33%"><a href="#3-test-a-valuation"><img src="docs/images/thumb-valuation.png" alt="Valuation scenarios"></a><br><b>3. Valuation</b></td>
+    <td width="33%"><a href="#1-read-the-financials"><img src="docs/images/thumb-financials.jpg" alt="Financials"></a><br><b>1. Financials</b></td>
+    <td width="33%"><a href="#2-check-your-own-rules"><img src="docs/images/thumb-rules.jpg" alt="Your rules"></a><br><b>2. Your rules</b></td>
+    <td width="33%"><a href="#3-compare-companies"><img src="docs/images/thumb-peers.jpg" alt="Peers"></a><br><b>3. Peers</b></td>
   </tr>
   <tr>
-    <td><a href="#4-track-a-thesis"><img src="docs/images/thumb-thesis.png" alt="Thesis evaluation"></a><br><b>4. Thesis Watch</b></td>
-    <td><a href="#5-look-at-prices"><img src="docs/images/thumb-prices.png" alt="Price chart"></a><br><b>5. Prices</b></td>
-    <td><a href="#6-backtest-a-strategy"><img src="docs/images/thumb-backtest.png" alt="Backtest chart"></a><br><b>6. Backtest</b></td>
+    <td width="33%"><a href="#4-test-a-valuation"><img src="docs/images/thumb-valuation.jpg" alt="Valuation"></a><br><b>4. Valuation</b></td>
+    <td width="33%"><a href="#5-track-a-thesis"><img src="docs/images/thumb-thesis.jpg" alt="Thesis Watch"></a><br><b>5. Thesis Watch</b></td>
+    <td width="33%"><a href="#6-backtest-a-strategy"><img src="docs/images/thumb-backtest.jpg" alt="Backtest"></a><br><b>6. Backtest</b></td>
   </tr>
 </table>
 
 ### 1. Read the financials
 
-Import a filing and get revenue, profit and cash flow by period. Each row keeps its
+Import a filing and get revenue, profit and cash flow by period. Each number keeps its
 unit, accounting basis, availability date and source.
 
-> "Show revenue and net income for the last four quarters, with the source of each number."
+<a href="docs/product/filing-workflow.md"><img src="docs/images/financials.jpg" alt="ALPHA quarterly and twelve month financials, with the source of Q4 revenue" width="100%"></a>
 
-<a href="docs/product/filing-workflow.md"><img src="docs/images/financials.png" alt="Financials by period with unit, basis, date and source columns, and trailing twelve month totals" width="100%"></a>
+[Filing guide](docs/product/filing-workflow.md) · [Back to tour](#take-the-tour) · **[Next: Your rules →](#2-check-your-own-rules)**
 
-[Filing guide](docs/product/filing-workflow.md) · [Back to tour](#take-the-tour) · **[Next: Screen and compare →](#2-screen-and-compare)**
+### 2. Check your own rules
 
-### 2. Screen and compare
+Say what a good company looks like to you. Nothing is active until you accept it, and
+every check returns pass, fail or unknown. Missing data never counts as a pass.
 
-Check companies against your own rules. Each rule returns pass, fail or unknown, and
-missing data never counts as a pass.
+<a href="docs/product/how-it-works.md#4-your-rules"><img src="docs/images/rules.jpg" alt="Rule audit: ALPHA fails at 9.8% revenue growth against a 10% rule, BETA passes" width="100%"></a>
 
-> "I want net margin above 8% and revenue growth of at least 10%. Show me the rules before saving."
+[How rules work](docs/product/how-it-works.md#4-your-rules) · [← Financials](#1-read-the-financials) · **[Next: Peers →](#3-compare-companies)**
 
-<a href="docs/product/how-it-works.md#4-your-rules"><img src="docs/images/screen.png" alt="Two demo companies screened on revenue and compared on revenue and net margin" width="100%"></a>
+### 3. Compare companies
 
-[How rules work](docs/product/how-it-works.md#4-your-rules) · [← Financials](#1-read-the-financials) · **[Next: Valuation →](#3-test-a-valuation)**
+Put companies side by side for the same period, with each ratio calculated from the
+stored figures.
 
-### 3. Test a valuation
+<a href="docs/product/research-desk.md#financials-and-comparisons"><img src="docs/images/peers.jpg" alt="ALPHA and BETA compared on revenue, margins, cash conversion and growth" width="100%"></a>
+
+[Comparison guide](docs/product/research-desk.md#financials-and-comparisons) · [← Your rules](#2-check-your-own-rules) · **[Next: Valuation →](#4-test-a-valuation)**
+
+### 4. Test a valuation
 
 Choose growth and discount rates to see downside, base and upside cases. The results
 are calculations from your assumptions, not price targets.
 
-> "Value this company at 2%, 5% and 8% growth with a 10% discount rate."
+<a href="docs/product/research-desk.md#valuation-and-guidance"><img src="docs/images/valuation.jpg" alt="Downside, base and upside value per share, with warnings about the assumptions" width="100%"></a>
 
-<a href="docs/product/research-desk.md#valuation-and-guidance"><img src="docs/images/valuation.png" alt="Downside, base and upside scenarios with warnings about the assumptions used" width="100%"></a>
+[Valuation guide](docs/product/research-desk.md#valuation-and-guidance) · [← Peers](#3-compare-companies) · **[Next: Thesis Watch →](#5-track-a-thesis)**
 
-[Valuation guide](docs/product/research-desk.md#valuation-and-guidance) · [← Screen and compare](#2-screen-and-compare) · **[Next: Thesis Watch →](#4-track-a-thesis)**
+### 5. Track a thesis
 
-### 4. Track a thesis
+Write down what must stay true for your idea to hold. When new results arrive, see
+what held, what broke and what can't be confirmed.
 
-Write down what must stay true for your idea to hold. When new results arrive, check
-which assumptions held, broke or can't be confirmed.
+<a href="docs/product/thesis-watch.md"><img src="docs/images/thesis.jpg" alt="A thesis with one assumption held, one broken and one unknown" width="100%"></a>
 
-> "Save a thesis that revenue grows at least 5% a year, then check it against the latest results."
-
-<a href="docs/product/thesis-watch.md"><img src="docs/images/thesis.png" alt="A saved revenue thesis evaluated with all selected rules met" width="100%"></a>
-
-[Thesis Watch guide](docs/product/thesis-watch.md) · [← Valuation](#3-test-a-valuation) · **[Next: Prices →](#5-look-at-prices)**
-
-### 5. Look at prices
-
-Plot daily prices with moving averages, RSI and volatility. Upload a CSV or turn on
-the optional Yahoo provider, which is off by default.
-
-> "Show two years of daily prices with the 20-day and 50-day averages."
-
-<a href="docs/product/demo-walkthrough.md#bring-real-daily-prices"><img src="docs/images/prices.png" alt="Synthetic price chart with moving averages, RSI and volatility" width="100%"></a>
-
-[Price data guide](docs/product/demo-walkthrough.md#bring-real-daily-prices) · [← Thesis Watch](#4-track-a-thesis) · **[Next: Backtest →](#6-backtest-a-strategy)**
+[Thesis Watch guide](docs/product/thesis-watch.md) · [← Valuation](#4-test-a-valuation) · **[Next: Backtest →](#6-backtest-a-strategy)**
 
 ### 6. Backtest a strategy
 
-Compare a strategy with buy and hold, including trading costs and drawdown. Past
-results, real or synthetic, don't predict future returns.
+Compare a strategy with buy and hold, including trading costs and drawdown. This one
+uses the offline demo server. Backtests on real prices need the optional Yahoo provider,
+which is off by default. Past results don't predict future returns.
 
-> "Compare a moving-average crossover with buy and hold over the same period."
+<a href="docs/product/demo-walkthrough.md#use-the-local-mcp-server"><img src="docs/images/backtest.jpg" alt="Synthetic strategy equity against buy and hold, with drawdown and trading costs" width="100%"></a>
 
-<a href="docs/product/demo-walkthrough.md#five-minute-workflow"><img src="docs/images/backtest.png" alt="Synthetic strategy equity against buy and hold, drawdown and trading costs" width="100%"></a>
-
-[Backtest walkthrough](docs/product/demo-walkthrough.md#five-minute-workflow) · [← Prices](#5-look-at-prices) · **[Next: Install it →](#quick-start)**
+[Backtest guide](docs/product/demo-walkthrough.md#use-the-local-mcp-server) · [← Thesis Watch](#5-track-a-thesis) · **[Next: Install it →](#quick-start)**
 
 ## Quick start
 
@@ -122,25 +113,6 @@ python3.12 -m venv .venv
 ```
 
 On Windows, follow the [step-by-step setup](docs/ops/first-research-demo.md#2-install-on-one-computer).
-
-<details>
-<summary><b>Run the demo app from the tour</b></summary>
-
-<br>
-
-This uses a separate environment and needs no account or API key:
-
-```bash
-python3.12 -m venv .demo-venv
-.demo-venv/bin/python -m pip install --require-hashes -r requirements/desk.lock
-.demo-venv/bin/python -m pip install --no-deps .
-.demo-venv/bin/python -m streamlit run src/quant_brain/ui/research.py --server.address 127.0.0.1
-```
-
-Open the address it prints and click **Load synthetic example** for steps 1 to 4.
-For steps 5 and 6, run `src/quant_brain/ui/workbench.py` instead.
-
-</details>
 
 ## Connect your assistant
 
