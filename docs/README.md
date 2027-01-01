@@ -18,7 +18,7 @@ and file ownership.
 | Configure hosting | [MCP without a dashboard](ops/deploy-mcp.md) · [Deployment reference](ops/deployment.md) · [Optional agent VPS](ops/vps-deployment.md) |
 | Migrate historical research | [Runtime retirement](ops/research-runtime.md) · [Release contracts](engineering/release-contracts.md) |
 | Review verification and remaining limits | [Review resolution](validation/review-resolution.md) · [Original MCP checks](validation/original-mcp-validation.md) · [Research desk checks](validation/research-desk-validation.md) |
-| Check and deliver builds | [CI and private delivery](ops/ci-cd.md) |
+| Check and deliver builds | [CI and build artifacts](ops/ci-cd.md) |
 | Maintain the dependencies | [Dependency maintenance](ops/dependency-maintenance.md) |
 | Understand design and planned scope | [Architecture](engineering/architecture.md) · [Roadmap](engineering/global-research-roadmap.md) |
 | Review the next release tasks | [Model-free NSE and US release plan](engineering/model-free-nse-us-release-plan.md) |

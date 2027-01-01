@@ -1,4 +1,4 @@
-# CI and private artifact delivery
+# CI and build artifacts
 
 The [GitHub Actions workflow](../../.github/workflows/ci.yml) checks pushes,
 pull requests and manual runs using Python 3.12. Actions are pinned to verified
@@ -11,7 +11,7 @@ commit SHAs; action upgrades should be reviewed alongside the workflow changes.
 | Repository | Local documentation links, dependency-profile includes and Python syntax |
 | Workbench | The deterministic desk suite and synthetic demonstrations on Linux and Windows |
 | Backend, database and package | Full Python suite, disposable PostgreSQL, native PDF/OCR dependencies, built-wheel MCP checks and actual chart image export |
-| Private upload (final backend step) | The exact tested wheel/source archive and verified revision/checksum manifest after all required jobs pass on `main` |
+| Artifact upload (private repositories only) | The exact tested wheel/source archive and verified revision/checksum manifest after all required jobs pass on `main`; skipped in this public repository |
 
 A failed check prevents delivery. Concurrent superseded runs are cancelled, jobs
 have time limits, and checkout credentials are not retained in the working tree.
@@ -41,7 +41,8 @@ contents of `dist/`.
 
 ## Delivery scope
 
-After successful checks on `main` in a private repository, the final backend step
+This repository is public, so CI builds and verifies the archives but skips the
+upload. In a private copy, after successful checks on `main`, the final backend step
 uploads an artifact named `quant-brain-COMMIT_SHA` to the workflow run, retained for
 14 days. Pull-request runs never upload. The upload uses the same `dist/` files
 that were installed and checked; no separate delivery build occurs. It contains:
@@ -50,12 +51,12 @@ that were installed and checked; no separate delivery build occurs. It contains:
 - `build-info.json` identifying the source revision and artifact hashes.
 - `SHA256SUMS` for the wheel and source archive.
 
-Artifacts follow repository access controls. This repository remains private
-while the open-source release is prepared. Delivery does not create a public
+Artifacts follow repository access controls. CI does not create a public
 GitHub release, publish to PyPI, or restart a live server. A deployment destination,
 its authentication and its environment-specific acceptance checks must be
-configured separately before enabling automatic deployment. The private-package
-classifier remains in `pyproject.toml`.
+configured separately before enabling automatic deployment. The
+`Private :: Do Not Upload` classifier remains in `pyproject.toml` to prevent an
+accidental PyPI upload.
 
 ## Run locally
 

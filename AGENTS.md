@@ -63,7 +63,7 @@ Keep dependency changes deliberate and preserve lock hashes. Review the actual
 upstream terms and bundled notices; see `legal/README.md`. The project is MIT;
 dependency and market-data permissions remain separate.
 
-The repository stays private during open-source preparation. A successful CI run
-may deliver private build artifacts; it does not authorize making the repository
-public, publishing packages, or changing live services. Follow the user's current
+The repository is public. Treat every pushed branch, commit and CI log as public.
+A successful CI run does not authorize publishing packages or releases, or changing
+live services. Follow the user's current
 Git identity and publishing-account instructions for every authorized remote write.

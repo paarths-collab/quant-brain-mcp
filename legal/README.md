@@ -1,9 +1,7 @@
 # Open-source licensing decision
 
-Quant Brain retains its existing [MIT license](../LICENSE). The project is being
-prepared for an open-source release and is not being sold commercially at present.
-The repository stays private during preparation; that visibility setting does not
-change the permissions granted by MIT to copies already received.
+Quant Brain is public under its existing [MIT license](../LICENSE) and is not being
+sold commercially at present.
 
 ## Options considered
 

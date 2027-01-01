@@ -20,6 +20,6 @@ or starting it. `ops/update-personal-vps.sh` updates an already migrated single
 HTTP installation; it refuses the retired internal runtime. Neither script signs
 in to a model or deploys changes merely by being present in this repository.
 
-Other command arguments and source permissions are documented in the private
+Other command arguments and source permissions are documented in the
 [documentation index](../docs/README.md). Reusable application code belongs under
 `src/quant_brain`; the application must not depend on this scripts directory.
