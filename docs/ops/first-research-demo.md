@@ -8,7 +8,7 @@ Quant Brain gives an AI assistant tools for looking up filings, reading historic
 
 | Goal | What you need | Implementation and verification status |
 |---|---|---|
-| Run the main project | Access to the private GitHub repo, Git, Python 3.12 and one MCP-capable assistant | Codex completed 17 tool calls on synthetic stored US and NSE data on a recorded release candidate. [Verification record](../engineering/local-first-verification.json) Hermes discovered the 100-tool catalog before the broker quote was added. |
+| Run the main project | Git, Python 3.12 and one MCP-capable assistant | Codex completed 17 tool calls on synthetic stored US and NSE data on a recorded release candidate. [Verification record](../engineering/local-first-verification.json) Hermes discovered the 100-tool catalog before the broker quote was added. |
 | Read US filings | A contact email you are willing to send to the SEC, or a supported filing you already have | The main code supports SEC discovery and importing evidence. Live access depends on the SEC and the host. |
 | Read Indian filings | A supported official NSE results document or permitted access to fetch it | The main code supports imports and reports missing periods. |
 | Compare trading strategies | Historical prices, available through the optional Yahoo provider | A broker's current quote alone cannot run a historical backtest. |
@@ -22,7 +22,7 @@ Quant Brain gives an AI assistant tools for looking up filings, reading historic
 These commands use Terminal on macOS or Linux. On Windows, using Ubuntu in WSL lets you follow the same commands for a client running inside WSL. For a native Windows desktop client, install native Python 3.12 and use the virtual environment's `Scripts\quant-brain-stdio.exe` and Windows paths in its configuration.
 
 1. Install [Git](https://git-scm.com/downloads) and [Python 3.12](https://www.python.org/downloads/). Open Terminal and run `git --version` and `python3.12 --version`.
-2. If this is a fresh installation, run the first block. Private repository access uses your authorized GitHub account. If you already have the intended checkout, open Terminal in that folder and skip the clone.
+2. If this is a fresh installation, run the first block. If you already have the intended checkout, open Terminal in that folder and skip the clone.
 3. Run the second block there. A **virtual environment** is a folder that keeps this project's Python packages together.
 
 ```sh
@@ -181,11 +181,11 @@ Choose **one** hosting route. Local stdio already serves Hermes, Codex and Claud
 | Railway | Managed HTTPS with a persistent volume | [Railway recipe](container-deployment.md#railway-with-a-persistent-volume) |
 | Fly.io | One hosted machine with its own volume | [Fly.io recipe](container-deployment.md#flyio) |
 | AWS Lightsail | A virtual machine with a domain and HTTPS proxy | [Lightsail recipe](container-deployment.md#aws-lightsail) |
-| Render | Deploy from a private GitHub repo with a browser dashboard | Recipe below |
+| Render | Deploy from a GitHub repo with a browser dashboard | Recipe below |
 
 **Render, without a Render file in the repo**
 
-1. In Render, choose **New → Web Service**, connect your authorized private repo, select the intended branch and choose the **Python** runtime. Use the repo root. Select Python **3.12** using a Render-supported full 3.12 patch version. [Python version setting](https://render.com/docs/python-version)
+1. In Render, choose **New → Web Service**, connect your fork or copy of this repo, select the intended branch and choose the **Python** runtime. Use the repo root. Select Python **3.12** using a Render-supported full 3.12 patch version. [Python version setting](https://render.com/docs/python-version)
 2. Set **Build Command** to `python -m pip install --require-hashes -r requirements/research.txt && python -m pip install --no-deps .`. For the historical-price demo, add `&& python -m pip install --require-hashes -r requirements/yfinance.txt` to the build command.
 3. Set **Start Command** to `python -m uvicorn quant_brain.mcp.http:app --host 0.0.0.0 --port "$PORT" --workers 1`. Set **Health Check Path** to `/health`.
 4. For saved research, attach a persistent disk at `/var/data` and set the private variable `QUANT_RESEARCH_DB=/var/data/research.sqlite3`. Render requires a paid service for a persistent disk. Files on its free service can disappear at restart or redeploy. Choose a plan yourself before creating resources. [Render disks](https://render.com/docs/disks)
@@ -202,7 +202,7 @@ codex
 
 ## 9. Connect regular ChatGPT on the web
 
-You can keep the GitHub repo private. ChatGPT needs a reachable **running server**. The GitHub repo URL does not start one.
+ChatGPT needs a reachable **running server**. The GitHub repo URL does not start one.
 
 1. **Check your account.** On ChatGPT web, open **Plugins → + → Add custom MCP server**. Business or Enterprise/Edu workspace permissions can control this action. OpenAI lists read/fetch connections for Pro. The older interface uses **Settings → Apps → Create**. [Current account and setup instructions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt)
 2. **Choose a connection.** Enter the public HTTPS URL ending in `/mcp`, or select a configured Secure MCP Tunnel when available. A tunnel handles network reachability; user sign-in is a separate step.
